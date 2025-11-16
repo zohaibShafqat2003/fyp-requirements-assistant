@@ -1,0 +1,11 @@
+# keep this file in: apps/ui/.dockerignore
+node_modules
+**/node_modules
+.next
+**/.next
+.git
+**/.git
+.gitignore
+.vscode
+npm-debug.log
+pnpm-debug.log
