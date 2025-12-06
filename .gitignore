@@ -13,3 +13,6 @@ coverage/
 .DS_Store
 *.log
 volumes/
+.venv/
+__pycache__/
+*.pyc
