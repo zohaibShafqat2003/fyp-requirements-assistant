@@ -1,11 +1,11 @@
 // apps/ui/src/app/run/[id]/page.tsx
-import RunClient from "./RunClient";
+import { RunClient } from "./RunClient";
 
-export default async function RunPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+type Props = { params: Promise<{ id: string }> };
+
+export default async function RunPage({ params }: Props) {
   const { id } = await params;
-  return <RunClient sid={id} />;
+  const apiBase =
+    process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+  return <RunClient sessionId={id} apiBase={apiBase} />;
 }

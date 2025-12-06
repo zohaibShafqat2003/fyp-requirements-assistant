@@ -1,53 +1,79 @@
-// apps/ui/src/app/run/[id]/RunClient.tsx
 "use client";
+
+import { useEventSource } from "@/hooks/useEventSource";
+import type { TraceEvent, BundleLinks } from "@aimares/contracts";
 import { useEffect, useState } from "react";
+import { getBundleLinks } from "@aimares/client";
 
-export default function RunClient({ sid }: { sid: string }) {
-  const [events, setEvents] = useState<any[]>([]);
-  const [links, setLinks] = useState<any | null>(null);
+type Props = {
+  sessionId: string;
+  apiBase: string;
+};
 
+export function RunClient({ sessionId, apiBase }: Props) {
+  const [links, setLinks] = useState<BundleLinks | null>(null);
+  const [status, setStatus] = useState<"running" | "done">("running");
+
+  const events: TraceEvent[] = useEventSource(
+    `${apiBase}/trace/${sessionId}/stream`
+  );
+
+  // L0 rule: after fixed number of events, fetch artifacts
   useEffect(() => {
-    const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-    const es = new EventSource(`${base}/trace/${sid}/stream`);
-    const onTrace = (e: MessageEvent) => {
-      try {
-        setEvents((prev) => [...prev, JSON.parse(e.data)]);
-      } catch {}
-    };
-    es.addEventListener("trace", onTrace);
-    fetch(`${base}/download/${sid}`).then((r) => r.json()).then(setLinks).catch(() => {});
-    return () => {
-      es.removeEventListener("trace", onTrace as any);
-      es.close();
-    };
-  }, [sid]);
+    if (status === "running" && events.length >= 12) {
+      (async () => {
+        const data = await getBundleLinks(sessionId);
+        setLinks(data);
+        setStatus("done");
+      })();
+    }
+  }, [events.length, status, sessionId]);
 
   return (
-    <div className="p-6 space-y-4">
-      <h1 className="text-xl font-semibold">Run: {sid}</h1>
-
-      <div className="border rounded p-3 max-h-80 overflow-auto bg-white">
-        {events.map((e) => (
-          <div key={e.idx}>
-            <b>#{e.idx}</b> [{e.agent}] — {e.data?.msg}
-          </div>
-        ))}
-        {events.length === 0 && <div className="text-gray-500">Waiting for events…</div>}
+    <div className="max-w-3xl mx-auto py-8 space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold">Session {sessionId}</h1>
+        <span
+          className={
+            status === "running" ? "text-amber-600" : "text-emerald-600"
+          }
+        >
+          {status === "running" ? "Running…" : "Artifacts ready"}
+        </span>
       </div>
 
-      <h2 className="text-lg font-medium">Artifacts</h2>
-      {links ? (
-        <ul className="list-disc pl-6">
-          <li><a className="underline" href={links.stories_url}>Stories</a></li>
-          <li><a className="underline" href={links.srs_url}>SRS</a></li>
-          <li><a className="underline" href={links.matrix_url}>Traceability</a></li>
-          <li><a className="underline" href={links.quality_url}>Quality</a></li>
-          <li><a className="underline" href={links.trace_url}>Trace</a></li>
-          <li><a className="underline" href={links.zip_url}>ZIP Bundle</a></li>
-        </ul>
-      ) : (
-        <p className="text-gray-500">Preparing links…</p>
-      )}
+      <div className="border rounded p-3 max-h-72 overflow-auto text-sm bg-gray-50">
+        {events.map((ev, i) => (
+          <div key={`${ev.idx}-${i}`} className="flex gap-2 py-0.5">
+            <span className="text-gray-500 w-10">#{ev.idx}</span>
+            <span className="font-mono text-xs w-28">{ev.agent}</span>
+            <span>{(ev.data as any)?.msg ?? ""}</span>
+          </div>
+        ))}
+
+        {events.length === 0 && (
+          <p className="text-gray-400">Waiting for events…</p>
+        )}
+      </div>
+
+      <div className="border rounded p-3">
+        <h2 className="font-medium mb-2">Artifacts</h2>
+
+        {!links && (
+          <p className="text-sm text-gray-500">Not ready yet…</p>
+        )}
+
+        {links && (
+          <div className="flex flex-wrap gap-2 text-sm">
+            <a className="underline" href={links.stories_url}>Stories</a>
+            <a className="underline" href={links.srs_url}>SRS</a>
+            <a className="underline" href={links.matrix_url}>Matrix</a>
+            <a className="underline" href={links.quality_url}>Quality</a>
+            <a className="underline" href={links.trace_url}>Trace</a>
+            <a className="underline" href={links.zip_url}>Bundle (ZIP)</a>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

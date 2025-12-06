@@ -1,59 +1,56 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
-import asyncio, datetime as dt, json
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 
-app = FastAPI(title="FYP API", version="0.1.0")
+from routers import sessions, crew, trace, download
+from schemas import ErrorEnvelope, ErrorObj
 
-# CORS so UI (http://localhost:3000) can call API (http://localhost:8000)
+app = FastAPI(title="AIMARES API L0", version="0.1.0")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[
+        "http://localhost:3000",  # Next.js dev
+        # add your Vercel domain later
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-@app.get("/ready")
-def ready():
-    return {"ok": True, "service": "api"}
 
-@app.post("/sessions")
-def create_session():
-    sid = dt.datetime.utcnow().strftime("S-%Y%m%d%H%M%S")
-    return {
-        "session_id": sid,
-        "status": "running",
-        "created_at": dt.datetime.utcnow().isoformat() + "Z",
-    }
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    envelope = ErrorEnvelope(
+        error=ErrorObj(
+            code="VALIDATION_ERROR",
+            message="Request body failed validation.",
+            details={"errors": exc.errors()},
+        )
+    )
+    return JSONResponse(status_code=422, content=envelope.model_dump())
 
-@app.get("/trace/{sid}/stream")
-async def stream(sid: str, request: Request):
-    async def eventgen():
-        idx = 0
-        while True:
-            if await request.is_disconnected():
-                break
-            payload = {
-                "idx": idx,
-                "ts": dt.datetime.utcnow().isoformat() + "Z",
-                "agent": "SystemAnalyst",
-                "type": "info",
-                "data": {"msg": f"step {idx}", "session": sid},
-            }
-            yield f"id: {idx}\nevent: trace\ndata: {json.dumps(payload)}\n\n"
-            idx += 1
-            await asyncio.sleep(0.75)
-    return StreamingResponse(eventgen(), media_type="text/event-stream")
 
-@app.get("/download/{sid}")
-def download_links(sid: str):
-    base = "http://localhost:8000"
-    return {
-        "stories_url": f"{base}/stub/{sid}/stories.md",
-        "srs_url": f"{base}/stub/{sid}/SRS.docx",
-        "matrix_url": f"{base}/stub/{sid}/traceability.csv",
-        "quality_url": f"{base}/stub/{sid}/quality.json",
-        "trace_url": f"{base}/stub/{sid}/trace.jsonl",
-        "zip_url": f"{base}/stub/{sid}/bundle.zip",
-    }
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    # TODO: log exception - https://github.com/your-repo/issues/XXX
+    envelope = ErrorEnvelope(
+        error=ErrorObj(
+            code="INTERNAL_ERROR",
+            message="Unexpected server error.",
+            details={},
+        )
+    )
+    return JSONResponse(status_code=500, content=envelope.model_dump())
+
+
+@app.get("/health")
+async def health():
+    return {"ok": True, "status": "healthy", "version": "0.1.0"}
+
+
+app.include_router(sessions.router, prefix="/sessions", tags=["sessions"])
+app.include_router(crew.router, prefix="/crew", tags=["crew"])
+app.include_router(trace.router, prefix="/trace", tags=["trace"])
+app.include_router(download.router, prefix="/download", tags=["download"])

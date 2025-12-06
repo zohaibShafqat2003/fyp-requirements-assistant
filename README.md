@@ -127,8 +127,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for full JSON schemas.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System design, layers L0-L6, data contracts |
 | [RULES.md](RULES.md) | Engineering standards, determinism rules |
 | [PROGRESS.md](PROGRESS.md) | Current status, roadmap, what's implemented |
-| [docs/API.md](docs/API.md) | HTTP API specification, endpoints, examples |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Railway + Vercel deployment guide |
+| [docs/API.md](docs/API.md) | HTTP API specification, endpoints, examples |
+| [docs/L0-UI-GATEWAY.md](docs/L0-UI-GATEWAY.md) | Layer 0 implementation guide (UI & API Gateway) |
 
 ---
 

@@ -28,37 +28,58 @@ fyp-requirements-assistant/
 │
 ├── 📁 apps/
 │   ├── 📁 api/                      # Backend (FastAPI + Python)
-│   │   ├── main.py                  # API endpoints (stub implementation)
+│   │   ├── main.py                  # App entry + error handlers
+│   │   ├── schemas.py               # Pydantic models (Brief, Session, etc.)
 │   │   ├── requirements.txt         # Python dependencies
-│   │   └── Dockerfile               # Container config
+│   │   ├── Dockerfile               # Container config
+│   │   └── routers/
+│   │       ├── sessions.py          # POST/GET /sessions
+│   │       ├── crew.py              # POST /crew/run/{id}
+│   │       ├── trace.py             # GET /trace/{id}/stream (SSE)
+│   │       └── download.py          # GET /download/{id}
 │   │
 │   └── 📁 ui/                       # Frontend (Next.js + React)
 │       ├── src/
-│       │   └── app/
-│       │       ├── page.tsx         # Brief input form
-│       │       ├── layout.tsx       # Root layout
-│       │       ├── globals.css      # Global styles
-│       │       └── run/
-│       │           └── [id]/
-│       │               ├── page.tsx       # Run page (server component)
-│       │               └── RunClient.tsx  # Live trace viewer (client)
+│       │   ├── app/
+│       │   │   ├── page.tsx         # Brief form (domain, title, scope, constraints)
+│       │   │   ├── layout.tsx       # Root layout
+│       │   │   ├── globals.css      # Global styles
+│       │   │   └── run/
+│       │   │       └── [id]/
+│       │   │           ├── page.tsx       # Run page (server component)
+│       │   │           └── RunClient.tsx  # Live trace viewer (client)
+│       │   └── hooks/
+│       │       └── useEventSource.ts      # SSE hook with reconnect
 │       ├── package.json
 │       ├── tsconfig.json
 │       └── Dockerfile
 │
-├── 📁 packages/                     # Shared code (planned)
-│   ├── 📁 contracts/                # Shared types (Zod + Pydantic)
-│   └── 📁 client/                   # Generated API client
+├── 📁 packages/
+│   ├── 📁 contracts/                # Shared types (Zod schemas)
+│   │   ├── src/index.ts             # BriefSchema, SessionSchema, TraceEventSchema, etc.
+│   │   ├── package.json
+│   │   └── tsconfig.json
+│   │
+│   └── 📁 client/                   # Typed API client for UI
+│       ├── src/
+│       │   ├── index.ts             # Re-exports
+│       │   └── api.ts               # createSession, startRun, getBundleLinks, getSession
+│       ├── package.json
+│       └── tsconfig.json
 │
 ├── 📁 docs/
-│   └── API.md                       # HTTP API specification
+│   ├── API.md                       # HTTP API specification
+│   └── L0-UI-GATEWAY.md             # L0 implementation guide
 │
 ├── 📄 README.md                     # Project overview
 ├── 📄 ARCHITECTURE.md               # Full system architecture (L0-L6)
 ├── 📄 RULES.md                      # Engineering standards
+├── 📄 DEPLOYMENT.md                 # Railway + Vercel deployment guide
 ├── 📄 PROGRESS.md                   # This file
+├── 📄 .cursorrules                  # Cursor AI rules
 ├── 📄 docker-compose.yml            # Multi-container orchestration
 ├── 📄 package.json                  # Root workspace config
+├── 📄 tsconfig.json                 # Root TypeScript config
 ├── 📄 pnpm-workspace.yaml           # pnpm monorepo config
 └── 📄 pnpm-lock.yaml                # Dependency lockfile
 ```
@@ -77,17 +98,24 @@ fyp-requirements-assistant/
 | Data Contracts (v1) | ✅ | Canonical JSON schemas for Story, NFR, API, TraceEvent, etc. |
 | Provider-Agnostic LLM | ✅ | ModelClient abstraction (Gemini default, OpenAI/DeepSeek future) |
 
-### ✅ Phase 2: Basic UI + API Skeleton (COMPLETE)
+### ✅ Phase 2: L0 — UI & API Gateway (COMPLETE)
 
 | Item | Status | Description |
 |------|--------|-------------|
-| Next.js App | ✅ | React 19, TypeScript, Tailwind CSS 4 |
-| Brief Input Page | ✅ | Form with title + scope fields |
-| Run Page | ✅ | Dynamic route `/run/[id]` |
-| Live Trace Viewer | ✅ | SSE-based real-time event display |
-| FastAPI Backend | ✅ | Basic endpoints with CORS |
-| SSE Streaming | ✅ | `/trace/{sid}/stream` endpoint |
-| Session Creation | ✅ | `/sessions` POST endpoint |
+| **Shared Contracts** | ✅ | `@aimares/contracts` — Zod schemas for Brief, Session, TraceEvent, BundleLinks, Error/Ok envelopes |
+| **API Client** | ✅ | `@aimares/client` — createSession, startRun, getBundleLinks, getSession |
+| **FastAPI Routers** | ✅ | `/sessions`, `/crew/run`, `/trace/stream`, `/download` |
+| **Error Envelopes** | ✅ | Global exception handler + ValidationError → `VALIDATION_ERROR` |
+| **Brief Screen** | ✅ | domain_hint select, title, scope, constraints chips, Zod validation |
+| **Progress Screen** | ✅ | Live trace list, status banner (🟡/🟢), artifact links |
+| **SSE Hook** | ✅ | `useEventSource` — simple event accumulator, closes on stream end |
+| **CORS** | ✅ | Configured for localhost:3000 |
+
+**L0 Definition of Done:**
+- ✅ All endpoints return schema-valid payloads with `ok` envelope
+- ✅ SSE trace streams 12 events then closes cleanly
+- ✅ Brief → Trace → Downloads happy path functional
+- ✅ Artifacts fetched automatically when stream completes
 
 ### 🔲 Phase 3: Core Pipeline (NOT STARTED)
 
@@ -115,14 +143,17 @@ User opens localhost:3000
         ▼
 ┌─────────────────────────────┐
 │  Brief Page (page.tsx)      │
+│  - Domain hint (select)     │
 │  - Title input              │
 │  - Scope textarea           │
+│  - Constraints (chips)      │
 │  - "Run" button             │
 └─────────────────────────────┘
         │
         │ User clicks "Run"
         ▼
 POST /sessions → creates session_id
+POST /crew/run/{id} → starts run
         │
         ▼
 Redirect to /run/{session_id}
@@ -131,18 +162,21 @@ Redirect to /run/{session_id}
 ┌─────────────────────────────┐
 │  Run Page (RunClient.tsx)   │
 │  - Live trace viewer (SSE)  │
+│  - Status: 🟡/🟢/🔴         │
 │  - Artifact download links  │
 └─────────────────────────────┘
 ```
 
-### 2. Backend Endpoints (Current)
+### 2. Backend Endpoints (L0)
 
 | Endpoint | Method | What It Does |
 |----------|--------|--------------|
-| `/ready` | GET | Health check |
-| `/sessions` | POST | Creates a new session (returns session_id) |
-| `/trace/{sid}/stream` | GET | SSE stream of trace events |
-| `/download/{sid}` | GET | Returns stub download URLs |
+| `/health` | GET | Health check |
+| `/sessions/` | POST | Creates a new session (returns session_id) |
+| `/sessions/{id}` | GET | Get session status |
+| `/crew/run/{id}` | POST | Start a run for session |
+| `/trace/{id}/stream` | GET | SSE stream of trace events |
+| `/download/{id}` | GET | Returns bundle download URLs |
 
 ### 3. SSE (Server-Sent Events) Explained
 
@@ -153,34 +187,40 @@ Backend                          Frontend
    │                                │
    │  ──── SSE Connection ────►     │
    │                                │
+   │  event: trace                  │
    │  data: {"agent": "SA", ...}    │
    │  ◄─────────────────────────    │
    │                                │
+   │  event: trace                  │
    │  data: {"agent": "BA", ...}    │
    │  ◄─────────────────────────    │
    │                                │
 ```
 
-**Current Implementation (Stub):**
+**Current Implementation (L0 Stub):**
 
 ```python
-# Backend sends fake events every 0.75 seconds
-payload = {
-    "idx": idx,
-    "ts": "2025-12-04T21:00:00Z",
-    "agent": "SystemAnalyst",
-    "type": "info",
-    "data": {"msg": f"step {idx}"}
-}
-yield f"data: {json.dumps(payload)}\n\n"
+# Backend sends 12 events then stops
+while idx < 12:
+    payload = {
+        "idx": idx,
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "agent": "SystemAnalyst" if idx < 6 else "BusinessAnalyst",
+        "type": "info",
+        "data": {"msg": f"step {idx}"}
+    }
+    yield f"event: trace\ndata: {json.dumps(payload)}\n\n"
+    idx += 1
+    await asyncio.sleep(0.5)
 ```
 
 ```typescript
-// Frontend listens and displays
-const es = new EventSource(`${base}/trace/${sid}/stream`);
+// Frontend accumulates events, closes on stream end
+const es = new EventSource(url);
 es.addEventListener("trace", (e) => {
   setEvents(prev => [...prev, JSON.parse(e.data)]);
 });
+es.onerror = () => es.close(); // no reconnect for L0
 ```
 
 ---
@@ -189,7 +229,7 @@ es.addEventListener("trace", (e) => {
 
 | Layer | Name | Purpose | Status |
 |-------|------|---------|--------|
-| L0 | Input & Presentation | UI + API Gateway | ✅ Basic |
+| L0 | Input & Presentation | UI + API Gateway | ✅ Complete |
 | L1 | DDA Subsystem | Domain detection, agent building | 🔲 |
 | L2 | RAG Subsystem | Knowledge retrieval | 🔲 |
 | L3 | Orchestration | Multi-agent pipeline | 🔲 |
@@ -330,7 +370,9 @@ pnpm dev
 | `README.md` | Project overview, quick start |
 | `ARCHITECTURE.md` | Full system design (1200+ lines) |
 | `RULES.md` | Engineering standards |
+| `DEPLOYMENT.md` | Railway + Vercel deployment guide |
 | `docs/API.md` | HTTP API specification |
+| `docs/L0-UI-GATEWAY.md` | Layer 0 implementation guide (UI & API Gateway) |
 | `PROGRESS.md` | This file — current state |
 
 ---
@@ -373,6 +415,7 @@ pnpm dev
 | 2025-12-04 | Determinism rules | ✅ Done | — | — | temp=0.0, seed=42, JSON-only |
 | 2025-12-04 | Orchestrator failure modes | ✅ Done | — | — | Retry once then abort pattern |
 | 2025-12-04 | Deployment guide | ✅ Done | — | — | Railway + Vercel architecture |
+| 2025-12-06 | L0 UI & API Gateway | ✅ Done | — | Start L1 | Full implementation per L0-UI-GATEWAY.md |
 
 ---
 
@@ -421,10 +464,10 @@ Use the **simplified `ok` envelope** (not `success + data + meta`):
 
 ```json
 // Success
-{ "ok": true, "session_id": "uuid", "status": "idle" }
+{ "ok": true, "data": { "session_id": "uuid", "status": "idle" } }
 
 // Error
-{ "ok": false, "error": { "code": "...", "message": "...", "details": {} } }
+{ "ok": false, "error": { "code": "VALIDATION_ERROR", "message": "...", "details": {} } }
 ```
 
 ### Database Strategy
@@ -438,12 +481,18 @@ Start with **in-memory or SQLite** while wiring the orchestrator. Plug in **Post
 
 ---
 
-## Status: Ready for Implementation
+## Status: L0 Complete — Ready for L1
 
-All documentation and contracts are complete. Coding can begin with:
+L0 (UI & API Gateway) is fully implemented:
+- ✅ Shared contracts (`@aimares/contracts`)
+- ✅ Typed API client (`@aimares/client`)
+- ✅ FastAPI with all L0 routers
+- ✅ Next.js UI with brief form + run viewer
+- ✅ SSE streaming (12 events, clean close)
+- ✅ Error envelopes (VALIDATION_ERROR, INTERNAL_ERROR)
 
+Next: Begin L1 (DDA Subsystem) implementation:
 1. **GeminiClient** — Implement the ModelClient interface
 2. **Domain Parser** — Extract domain, roles, flows from brief
 3. **RAG Ingestor** — Set up FAISS with sample documents
 4. **SystemAnalyst Agent** — First agent in the pipeline
-
