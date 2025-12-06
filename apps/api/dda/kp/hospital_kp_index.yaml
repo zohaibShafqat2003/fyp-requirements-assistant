@@ -1,0 +1,22 @@
+version: 1
+domain: hospital
+
+packs:
+  - id: "kp:hospital:roles:patient"
+    path: "hospital/roles_patient.md"
+
+  - id: "kp:hospital:roles:doctor"
+    path: "hospital/roles_doctor.md"
+
+  - id: "kp:hospital:roles:clerk"
+    path: "hospital/roles_clerk.md"
+
+  - id: "kp:hospital:roles:staff"
+    path: "hospital/roles_staff.md"
+
+  - id: "kp:hospital:policies:privacy"
+    path: "hospital/policies_privacy.md"
+
+  - id: "kp:hospital:policies:clinical_billing"
+    path: "hospital/policy_clinical_billing.md"
+

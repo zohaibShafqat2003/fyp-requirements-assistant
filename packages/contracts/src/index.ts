@@ -81,3 +81,8 @@ export type OkEnvelope<T> = {
   ok: true;
   data: T;
 };
+
+/**
+ * L1 DDA Contracts — Domain detection and agent generation
+ */
+export * from "./dda";

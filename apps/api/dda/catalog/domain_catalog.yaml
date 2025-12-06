@@ -1,0 +1,69 @@
+version: 1
+domains:
+  - id: hospital
+    name: "Hospital Management"
+    synonyms:
+      - "hospital management system"
+      - "HMS"
+      - "clinic management"
+      - "OPD system"
+      - "hospital software"
+      - "patient management"
+    strong_keywords:
+      - "patient"
+      - "doctor"
+      - "appointment"
+      - "lab"
+      - "laboratory"
+      - "ward"
+      - "prescription"
+      - "medical record"
+      - "billing"
+      - "invoice"
+      - "test report"
+
+  - id: school
+    name: "School Management"
+    synonyms:
+      - "school management system"
+      - "sms"
+      - "student information system"
+      - "campus management"
+      - "school erp"
+    strong_keywords:
+      - "student"
+      - "teacher"
+      - "class"
+      - "grade"
+      - "exam"
+      - "attendance"
+      - "timetable"
+      - "section"
+      - "fee"
+      - "parent"
+
+  - id: ecommerce
+    name: "E-commerce Platform"
+    synonyms:
+      - "ecommerce system"
+      - "online store"
+      - "shopping cart"
+      - "web shop"
+      - "online marketplace"
+      - "ecommerce app"
+    strong_keywords:
+      - "product"
+      - "catalog"
+      - "cart"
+      - "checkout"
+      - "order"
+      - "orders"
+      - "customer"
+      - "buyer"
+      - "seller"
+      - "merchant"
+      - "payment"
+      - "refund"
+      - "delivery"
+      - "shipment"
+

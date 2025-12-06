@@ -1,0 +1,42 @@
+version: 1
+domain: ecommerce
+
+journeys:
+  - id: browsing
+    name: "Product Browsing"
+    description: "Customer browses catalog, searches, and views product details."
+    verbs:
+      - "browse"
+      - "browsing"
+      - "search"
+      - "filter"
+      - "catalog"
+      - "view product"
+      - "product detail"
+
+  - id: checkout
+    name: "Cart & Checkout"
+    description: "Customer adds items to cart and places order at checkout."
+    verbs:
+      - "cart"
+      - "add to cart"
+      - "checkout"
+      - "place order"
+      - "order"
+      - "shipping address"
+      - "billing address"
+
+  - id: postpurchase
+    name: "Post-purchase & Support"
+    description: "Customer tracks shipment, requests returns, and gets support."
+    verbs:
+      - "track order"
+      - "tracking"
+      - "delivery"
+      - "delivered"
+      - "return"
+      - "refund"
+      - "cancel"
+      - "support"
+      - "help"
+

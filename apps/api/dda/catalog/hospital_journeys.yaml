@@ -1,0 +1,47 @@
+version: 1
+domain: hospital
+
+journeys:
+  - id: opd
+    name: "Outpatient Visit"
+    description: "Patient books an appointment, visits doctor, and receives prescription."
+    verbs:
+      - "book"
+      - "schedule"
+      - "appointment"
+      - "visit"
+      - "consult"
+
+  - id: labs
+    name: "Laboratory Tests"
+    description: "Doctor orders tests, sample is collected, and results are reported."
+    verbs:
+      - "test"
+      - "lab"
+      - "sample"
+      - "report"
+      - "result"
+
+  - id: ipd
+    name: "Inpatient Admission"
+    description: "Patient is admitted, assigned a ward/bed, monitored daily, and discharged."
+    verbs:
+      - "admit"
+      - "admission"
+      - "discharge"
+      - "transfer"
+      - "ward"
+      - "inpatient"
+
+  - id: billing
+    name: "Billing & Payments"
+    description: "Hospital generates bills and patient pays or clears dues."
+    verbs:
+      - "bill"
+      - "billing"
+      - "invoice"
+      - "payment"
+      - "pay"
+      - "charge"
+      - "refund"
+
