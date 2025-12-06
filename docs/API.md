@@ -404,6 +404,154 @@ POST /sessions/{session_id}/preview-dda
 
 ---
 
+### 4.4a DDA Endpoints (L1 — Domain-Driven Agent Layer)
+
+These endpoints provide direct access to L1 domain detection and agent preparation.
+
+#### POST `/dda/detect`
+
+**Purpose:** Detect domain and journey from a brief (rules-first, no LLM in v1).
+
+**Request Body:**
+
+```json
+{
+  "title": "Hospital Management System",
+  "scope": "Patients book appointments with doctors and receive lab test reports and bills.",
+  "constraints": ["HIPAA compliance", "audit logging"],
+  "domain_hint": null
+}
+```
+
+| Field         | Required | Description                              |
+|---------------|----------|------------------------------------------|
+| `title`       | Yes      | System name (min 3 chars)                |
+| `scope`       | Yes      | Functionality description (min 10 chars) |
+| `constraints` | No       | NFR hints                                |
+| `domain_hint` | No       | Optional domain override (e.g., "hospital") |
+
+**Response (200 OK):**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "domain": "Hospital Management",
+    "journey": "opd",
+    "ontology_ref": "hospital-v1",
+    "confidence": 0.45,
+    "rationale": "Domain selected based on keyword matches: patient, doctor, appointment, lab, billing with score=0.45.",
+    "evidence": ["patient", "doctor", "appointment", "lab", "billing"],
+    "version": 1
+  },
+  "error": null
+}
+```
+
+---
+
+#### POST `/dda/prepare`
+
+**Purpose:** Full L1 pipeline — detect domain + build agent kit with DDAs.
+
+**Request Body:** Same as `/dda/detect`.
+
+**Response (200 OK):**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "domain_pack": {
+      "domain": "Hospital Management",
+      "journey": "opd",
+      "ontology_ref": "hospital-v1",
+      "confidence": 0.45,
+      "rationale": "Domain selected based on keyword matches...",
+      "evidence": ["patient", "doctor", "appointment"],
+      "version": 1
+    },
+    "agents": [
+      {
+        "id": "dda:hospital:patient:v1",
+        "role": "Patient",
+        "persona": "Represents a patient using the hospital system...",
+        "goals": ["Book appointments", "View prescriptions", "Track bills"],
+        "guardrails": ["Cannot modify clinical notes", "Cannot override payments"],
+        "kp_ids": ["kp:hospital:roles:patient"],
+        "tools": ["rag.search", "validate.requirements"],
+        "triggers": ["after_domain_detection", "before_ba_stories"],
+        "version": 1
+      },
+      {
+        "id": "dda:hospital:doctor:v1",
+        "role": "Doctor",
+        "persona": "Represents a doctor who diagnoses patients...",
+        "goals": ["View patient history", "Record diagnoses", "Order tests"],
+        "guardrails": ["Cannot modify billing records"],
+        "kp_ids": ["kp:hospital:roles:doctor"],
+        "tools": ["rag.search", "validate.requirements"],
+        "triggers": ["after_ba_stories", "during_srs_refinement"],
+        "version": 1
+      }
+    ],
+    "policies": [
+      "Respect patient privacy and confidentiality.",
+      "Separate clinical responsibilities from billing responsibilities.",
+      "Apply least-privilege access to all patient data."
+    ],
+    "routing_hints": {},
+    "version": 1
+  },
+  "error": null
+}
+```
+
+---
+
+#### GET `/dda/ontology`
+
+**Purpose:** Get ontology for a given domain.
+
+**Query Parameters:**
+
+| Param    | Required | Description                |
+|----------|----------|----------------------------|
+| `domain` | Yes      | Domain ID (e.g., "hospital") |
+
+**Request Example:**
+
+```
+GET /dda/ontology?domain=hospital
+```
+
+**Response (200 OK):**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "version": 1,
+    "domain": "hospital",
+    "id": "hospital-v1",
+    "entities": [
+      { "id": "patient", "name": "Patient", "attributes": ["mrn", "name", "date_of_birth"] },
+      { "id": "appointment", "name": "Appointment", "attributes": ["datetime", "doctor_id", "patient_id"] }
+    ],
+    "roles": [
+      { "id": "patient", "label": "Patient", "description": "End user receiving care..." },
+      { "id": "doctor", "label": "Doctor", "description": "Clinical user responsible for diagnosis..." }
+    ],
+    "constraints": [
+      { "id": "clinical_billing_separation", "description": "Clinical actors cannot modify billing records." }
+    ]
+  },
+  "error": null
+}
+```
+
+---
+
 ### 4.5 Start Run (Main RE Pipeline)
 
 ```
@@ -929,19 +1077,22 @@ curl -X POST /api/v1/runs \
 
 ### Endpoint Quick Reference
 
-| Method | Endpoint                              | Purpose                    |
-|--------|---------------------------------------|----------------------------|
-| GET    | `/health`                             | Health check               |
-| GET    | `/models`                             | List supported providers   |
-| POST   | `/sessions`                           | Create session             |
-| GET    | `/sessions/{session_id}`              | Get session + runs         |
-| POST   | `/sessions/{session_id}/preview-dda`  | Preview domain & DDAs      |
-| POST   | `/runs`                               | Start pipeline run         |
-| GET    | `/runs/{run_id}`                      | Get run status & summary   |
-| GET    | `/runs/{run_id}/artifacts`            | Get full SRS bundle        |
-| GET    | `/runs/{run_id}/trace`                | Get trace events (polling) |
-| GET    | `/runs/{run_id}/trace/stream`         | Live trace (SSE)           |
-| GET    | `/download/{session_id}`              | Get download links         |
+| Method | Endpoint                              | Purpose                    | Layer |
+|--------|---------------------------------------|----------------------------|-------|
+| GET    | `/health`                             | Health check               | L0    |
+| GET    | `/models`                             | List supported providers   | L0    |
+| POST   | `/sessions`                           | Create session             | L0    |
+| GET    | `/sessions/{session_id}`              | Get session + runs         | L0    |
+| POST   | `/sessions/{session_id}/preview-dda`  | Preview domain & DDAs      | L1    |
+| POST   | `/dda/detect`                         | Detect domain from brief   | L1 ✅ |
+| POST   | `/dda/prepare`                        | Full L1 pipeline → AgentKit| L1 ✅ |
+| GET    | `/dda/ontology`                       | Get domain ontology        | L1 ✅ |
+| POST   | `/runs`                               | Start pipeline run         | L3    |
+| GET    | `/runs/{run_id}`                      | Get run status & summary   | L3    |
+| GET    | `/runs/{run_id}/artifacts`            | Get full SRS bundle        | L5    |
+| GET    | `/runs/{run_id}/trace`                | Get trace events (polling) | L0    |
+| GET    | `/runs/{run_id}/trace/stream`         | Live trace (SSE)           | L0    |
+| GET    | `/download/{session_id}`              | Get download links         | L5    |
 
 ---
 

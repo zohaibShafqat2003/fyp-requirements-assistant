@@ -1,0 +1,112 @@
+version: 1
+domain: ecommerce
+id: "ecommerce-v1"
+
+entities:
+  - id: customer
+    name: "Customer"
+    attributes:
+      - "customer_id"
+      - "name"
+      - "email"
+      - "phone"
+      - "shipping_address"
+      - "billing_address"
+
+  - id: seller
+    name: "Seller"
+    attributes:
+      - "seller_id"
+      - "name"
+      - "store_name"
+      - "contact_email"
+      - "contact_phone"
+
+  - id: product
+    name: "Product"
+    attributes:
+      - "product_id"
+      - "name"
+      - "sku"
+      - "price"
+      - "stock"
+      - "description"
+      - "category"
+
+  - id: cart
+    name: "Cart"
+    attributes:
+      - "cart_id"
+      - "customer_id"
+      - "items"
+      - "subtotal"
+      - "discount"
+      - "total"
+
+  - id: order
+    name: "Order"
+    attributes:
+      - "order_id"
+      - "customer_id"
+      - "items"
+      - "total"
+      - "status"
+      - "placed_at"
+      - "paid_at"
+
+  - id: payment
+    name: "Payment"
+    attributes:
+      - "payment_id"
+      - "order_id"
+      - "amount"
+      - "method"
+      - "status"
+      - "transaction_reference"
+
+  - id: shipment
+    name: "Shipment"
+    attributes:
+      - "shipment_id"
+      - "order_id"
+      - "carrier"
+      - "tracking_number"
+      - "status"
+      - "shipped_at"
+      - "delivered_at"
+
+roles:
+  - id: customer
+    label: "Customer"
+    description: "End user buying products from the platform."
+
+  - id: seller
+    label: "Seller"
+    description: "Merchant listing and fulfilling products."
+
+  - id: support
+    label: "Support"
+    description: "Support agent handling customer issues and returns."
+
+verbs:
+  - "browse products"
+  - "add to cart"
+  - "place order"
+  - "pay"
+  - "process payment"
+  - "ship order"
+  - "track order"
+  - "cancel order"
+  - "request refund"
+  - "handle return"
+
+constraints:
+  - id: payment_security
+    description: "Payment data must be handled securely and not stored in plain text."
+
+  - id: data_privacy
+    description: "Customer personal data may only be used for order processing and support."
+
+  - id: seller_policy
+    description: "Sellers must not see sensitive payment details beyond what is required for fulfillment."
+
