@@ -32,40 +32,11 @@ fyp-requirements-assistant/
 │   │   ├── schemas.py               # Pydantic models (Brief, Session, etc.)
 │   │   ├── requirements.txt         # Python dependencies
 │   │   ├── Dockerfile               # Container config
-│   │   ├── routers/
-│   │   │   ├── sessions.py          # POST/GET /sessions + preview-dda
-│   │   │   ├── dda.py               # POST /dda/detect, /dda/prepare, GET /dda/ontology
-│   │   │   ├── crew.py              # POST /crew/run/{id}
-│   │   │   ├── trace.py             # GET /trace/{id}/stream (SSE)
-│   │   │   └── download.py          # GET /download/{id}
-│   │   ├── dda/                     # L1 — Domain-Driven Agent Subsystem
-│   │   │   ├── __init__.py          # Public exports
-│   │   │   ├── models.py            # BriefInput, DomainPack, AgentConfig, AgentKit
-│   │   │   ├── detector.py          # Rules-first domain & journey detection
-│   │   │   ├── factory.py           # Agent factory (builds DDAs from DomainPack)
-│   │   │   ├── loaders.py           # YAML/MD catalog & KP loaders
-│   │   │   ├── trace.py             # Trace event emission
-│   │   │   ├── utils.py             # Alias for loaders
-│   │   │   ├── catalog/             # Domain & journey YAML definitions
-│   │   │   │   ├── domain_catalog.yaml
-│   │   │   │   ├── hospital_journeys.yaml
-│   │   │   │   ├── school_journeys.yaml
-│   │   │   │   └── ecommerce_journeys.yaml
-│   │   │   ├── ontology/            # Domain ontology YAML files
-│   │   │   │   ├── hospital-v1.yaml
-│   │   │   │   ├── school-v1.yaml
-│   │   │   │   └── ecommerce-v1.yaml
-│   │   │   └── kp/                  # Knowledge packs (Markdown)
-│   │   │       ├── hospital_kp_index.yaml
-│   │   │       ├── hospital/        # Patient, Doctor, Clerk, Staff roles
-│   │   │       ├── school_kp_index.yaml
-│   │   │       ├── school/          # Student, Teacher, Admin roles
-│   │   │       ├── ecommerce_kp_index.yaml
-│   │   │       └── ecommerce/       # Customer, Seller, Support roles
-│   │   └── tests/                   # L1 unit & integration tests
-│   │       ├── test_dda_detector.py
-│   │       ├── test_dda_factory.py
-│   │       └── test_dda_api.py
+│   │   └── routers/
+│   │       ├── sessions.py          # POST/GET /sessions
+│   │       ├── crew.py              # POST /crew/run/{id}
+│   │       ├── trace.py             # GET /trace/{id}/stream (SSE)
+│   │       └── download.py          # GET /download/{id}
 │   │
 │   └── 📁 ui/                       # Frontend (Next.js + React)
 │       ├── src/
@@ -85,9 +56,7 @@ fyp-requirements-assistant/
 │
 ├── 📁 packages/
 │   ├── 📁 contracts/                # Shared types (Zod schemas)
-│   │   ├── src/
-│   │   │   ├── index.ts             # Re-exports all schemas
-│   │   │   └── dda.ts               # L1 contracts: BriefInput, DomainPack, AgentConfig, AgentKit
+│   │   ├── src/index.ts             # BriefSchema, SessionSchema, TraceEventSchema, etc.
 │   │   ├── package.json
 │   │   └── tsconfig.json
 │   │
@@ -100,9 +69,7 @@ fyp-requirements-assistant/
 │
 ├── 📁 docs/
 │   ├── API.md                       # HTTP API specification
-│   ├── L0-UI-GATEWAY.md             # L0 implementation guide
-│   └── layers/
-│       └── L1-DDA.md                # L1 Domain-Driven Agent layer spec
+│   └── L0-UI-GATEWAY.md             # L0 implementation guide
 │
 ├── 📄 README.md                     # Project overview
 ├── 📄 ARCHITECTURE.md               # Full system architecture (L0-L6)
@@ -150,38 +117,13 @@ fyp-requirements-assistant/
 - ✅ Brief → Trace → Downloads happy path functional
 - ✅ Artifacts fetched automatically when stream completes
 
-### ✅ Phase 3a: L1 — Domain-Driven Agent Layer (COMPLETE)
-
-| Item | Status | Description |
-|------|--------|-------------|
-| **L1 Contracts** | ✅ | `BriefInput`, `DomainPack`, `AgentConfig`, `AgentKit` (Python + TypeScript) |
-| **Domain Catalog** | ✅ | YAML definitions for Hospital, School, E-commerce domains |
-| **Journey Catalogs** | ✅ | Verb-based journey detection (OPD, Labs, IPD, Billing, etc.) |
-| **Ontology Store** | ✅ | Entities, roles, constraints per domain (v1) |
-| **Knowledge Packs** | ✅ | Role-based markdown KPs for all 3 domains |
-| **Domain Detector** | ✅ | Rules-first keyword matching, deterministic scoring |
-| **Journey Detector** | ✅ | Verb matching for journey selection |
-| **Agent Factory** | ✅ | Builds domain-specific DDAs with personas, goals, guardrails, KP bindings |
-| **L1 API Endpoints** | ✅ | `POST /dda/detect`, `POST /dda/prepare`, `GET /dda/ontology` |
-| **Session Preview** | ✅ | `POST /sessions/{id}/preview-dda` |
-| **Trace Events** | ✅ | Lightweight trace emission for detection and factory |
-| **Unit Tests** | ✅ | 20 tests covering detector, factory, API (determinism verified) |
-| **UI Integration** | ✅ | DDA Preview panel at `/sessions/demo` |
-
-**L1 Definition of Done:**
-- ✅ Rules-first domain detection (no LLM in v1)
-- ✅ Hospital → 4 DDAs (Patient, Doctor, Clerk, Staff)
-- ✅ School → 3 DDAs (Student, Teacher, SchoolAdmin)
-- ✅ E-commerce → 3 DDAs (Customer, Seller, Support)
-- ✅ Same input → identical output (determinism verified)
-- ✅ All outputs include `version` field
-- ✅ Trace events emitted for key decisions
-
-### 🔲 Phase 3b: Core Pipeline (NOT STARTED)
+### 🔲 Phase 3: Core Pipeline (NOT STARTED)
 
 | Item | Status | Description |
 |------|--------|-------------|
 | LLM Client | 🔲 | Gemini API wrapper |
+| Domain Parser (L1) | 🔲 | Extract domain, roles, flows from brief |
+| DDA Builder (L1) | 🔲 | Generate Dynamic Domain Agents |
 | RAG System (L2) | 🔲 | FAISS + embeddings for context |
 | Orchestrator (L3) | 🔲 | MAF workflow runner |
 | Core Agents | 🔲 | SA, BA, UIUX, LeadDev, Validator, Gap, Composer |
@@ -288,7 +230,7 @@ es.onerror = () => es.close(); // no reconnect for L0
 | Layer | Name | Purpose | Status |
 |-------|------|---------|--------|
 | L0 | Input & Presentation | UI + API Gateway | ✅ Complete |
-| L1 | DDA Subsystem | Domain detection, agent building | ✅ Complete (v1: rules-only) |
+| L1 | DDA Subsystem | Domain detection, agent building | 🔲 |
 | L2 | RAG Subsystem | Knowledge retrieval | 🔲 |
 | L3 | Orchestration | Multi-agent pipeline | 🔲 |
 | L4 | Quality & Governance | INVEST scoring, validation | 🔲 |
@@ -404,8 +346,8 @@ pnpm dev
 ## Next Steps (Roadmap)
 
 ### Immediate (Week 1-2)
-1. [x] ~~Set up Gemini API client wrapper~~ (deferred to L3)
-2. [x] ~~Implement Domain Parser (L1)~~ ✅ Done
+1. [ ] Set up Gemini API client wrapper
+2. [ ] Implement Domain Parser (L1)
 3. [ ] Create basic RAG with FAISS (L2)
 4. [ ] Build first agent: SystemAnalyst
 
@@ -431,7 +373,6 @@ pnpm dev
 | `DEPLOYMENT.md` | Railway + Vercel deployment guide |
 | `docs/API.md` | HTTP API specification |
 | `docs/L0-UI-GATEWAY.md` | Layer 0 implementation guide (UI & API Gateway) |
-| `docs/layers/L1-DDA.md` | Layer 1 DDA subsystem spec & implementation guide |
 | `PROGRESS.md` | This file — current state |
 
 ---
@@ -475,7 +416,6 @@ pnpm dev
 | 2025-12-04 | Orchestrator failure modes | ✅ Done | — | — | Retry once then abort pattern |
 | 2025-12-04 | Deployment guide | ✅ Done | — | — | Railway + Vercel architecture |
 | 2025-12-06 | L0 UI & API Gateway | ✅ Done | — | Start L1 | Full implementation per L0-UI-GATEWAY.md |
-| 2025-12-06 | L1 DDA Subsystem | ✅ Done | — | Start L2 | Rules-first detection, 3 domains (Hospital/School/E-commerce), 10 DDAs total, trace events |
 
 ---
 
@@ -541,9 +481,9 @@ Start with **in-memory or SQLite** while wiring the orchestrator. Plug in **Post
 
 ---
 
-## Status: L0 + L1 Complete — Ready for L2
+## Status: L0 Complete — Ready for L1
 
-### L0 (UI & API Gateway) ✅
+L0 (UI & API Gateway) is fully implemented:
 - ✅ Shared contracts (`@aimares/contracts`)
 - ✅ Typed API client (`@aimares/client`)
 - ✅ FastAPI with all L0 routers
@@ -551,21 +491,8 @@ Start with **in-memory or SQLite** while wiring the orchestrator. Plug in **Post
 - ✅ SSE streaming (12 events, clean close)
 - ✅ Error envelopes (VALIDATION_ERROR, INTERNAL_ERROR)
 
-### L1 (Domain-Driven Agent Layer) ✅
-- ✅ L1 contracts in Python (Pydantic) and TypeScript (Zod)
-- ✅ Rules-first domain detection (keyword matching, no LLM)
-- ✅ Journey detection via verb matching
-- ✅ 3 domains: Hospital (4 DDAs), School (3 DDAs), E-commerce (3 DDAs)
-- ✅ Ontology + Knowledge Packs for all domains
-- ✅ FastAPI endpoints: `/dda/detect`, `/dda/prepare`, `/dda/ontology`
-- ✅ Session preview: `/sessions/{id}/preview-dda`
-- ✅ Trace event emission for observability
-- ✅ 20 unit + integration tests (determinism verified)
-- ✅ UI preview panel at `/sessions/demo`
-
-### Next: Begin L2 (RAG Subsystem) implementation:
-1. **Embedding Model** — Set up sentence-transformers (all-MiniLM-L6-v2)
-2. **Document Ingestion** — Load SRS templates & domain examples
-3. **FAISS Index** — Build vector store for similarity search
-4. **RAG Retriever** — Implement `/rag/search` endpoint
-5. **Glossary Store** — Implement `/rag/glossary/:domain` endpoint
+Next: Begin L1 (DDA Subsystem) implementation:
+1. **GeminiClient** — Implement the ModelClient interface
+2. **Domain Parser** — Extract domain, roles, flows from brief
+3. **RAG Ingestor** — Set up FAISS with sample documents
+4. **SystemAnalyst Agent** — First agent in the pipeline

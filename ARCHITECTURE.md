@@ -155,77 +155,57 @@ Session, AgentConfig, Story, NFR, API, QualityReport, GapReport, SRS, TraceEvent
 
 ---
 
-### L1 — DDA Subsystem (Domain-Driven Agent Builder) ✅ IMPLEMENTED
+### L1 — DDA Subsystem (Domain-Driven Agent Builder)
 
 **Purpose**: Interpret the brief and extract domain, key roles, main journeys. Construct Dynamic Domain Agent (DDA) definitions per role.
 
-**Status**: v1 complete (rules-only, no LLM). See `docs/layers/L1-DDA.md` for full specification.
-
 #### Components
 
-| Component          | Input                     | Output                                   | Status |
-|--------------------|---------------------------|------------------------------------------|--------|
-| Domain Detector    | `BriefInput`              | `DomainPack` (domain, journey, confidence) | ✅ |
-| Ontology Catalog   | `domain`                  | `entities[], journeys[], roles[]` (YAML) | ✅ |
-| Knowledge Packs    | `domain`, `role`          | Role-specific markdown (capabilities, restrictions) | ✅ |
-| Agent Factory      | `DomainPack`              | `AgentKit` with `AgentConfig[]`          | ✅ |
+| Component          | Input                     | Output                                   |
+|--------------------|---------------------------|------------------------------------------|
+| Domain Parser      | `{brief}`                 | `{domain_name, roles[], flows[]}`        |
+| Ontology Catalog   | `domain`                  | `entities[], journeys[], roles[]` (YAML) |
+| Knowledge Packs    | `domain`                  | Tagged markdown bullets (MRN, TAT, WCAG) |
+| DDA Builder        | `{domain, roles}`         | `DDA[]` with persona, capabilities, constraints |
 
-#### Supported Domains (v1)
+#### Domain Parser
 
-| Domain      | DDAs Generated                              | Journeys                     |
-|-------------|---------------------------------------------|------------------------------|
-| Hospital    | Patient, Doctor, Clerk, Staff (4 agents)    | OPD, Labs, IPD, Billing      |
-| School      | Student, Teacher, SchoolAdmin (3 agents)    | Admissions, Academics, Fees  |
-| E-commerce  | Customer, Seller, Support (3 agents)        | Browsing, Checkout, Post-purchase |
-
-#### Detection Strategy (v1 — Rules-Only)
-
-1. **Keyword matching**: Score domains by `strong_keywords` hits in brief
-2. **Domain hint**: If `domain_hint` provided, use with high confidence
-3. **Journey detection**: Match verbs against journey catalog
-4. **Ontology binding**: Derive `ontology_ref` from domain ID
-
-**Note**: Embedding-based detection and LLM fallback deferred to v1.1.
+Uses LLM (via Gemini client) + simple rules to extract:
+- `domain_name` (Hospital, Hotel, Sports booking, etc.)
+- `roles` (actors: doctor, patient, admin, receptionist, etc.)
+- `flows` (high-level: booking, registration, payment)
 
 #### DDA Builder Output
 
 ```json
 {
-  "id": "dda:hospital:patient:v1",
-  "role": "Patient",
-  "persona": "Represents a patient using the hospital system...",
-  "goals": ["Book appointments", "View prescriptions", "Track bills"],
-  "guardrails": ["Cannot modify clinical notes", "Cannot override payments"],
-  "kp_ids": ["kp:hospital:roles:patient"],
-  "tools": ["rag.search"],
-  "triggers": ["after_domain_detection"],
+  "agent_id": "uuid",
+  "role": "Doctor",
+  "persona": "Medical professional managing patient appointments and diagnosis",
+  "capabilities": ["view_appointments", "update_diagnosis"],
+  "constraints": ["cannot_modify_billing_records"],
   "version": 1
 }
 ```
 
-#### API Endpoints
+#### Detection Strategy
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/dda/detect` | POST | Detect domain + journey from brief |
-| `/dda/prepare` | POST | Full L1 pipeline → `AgentKit` |
-| `/dda/ontology` | GET | Get ontology for domain |
-| `/sessions/{id}/preview-dda` | POST | Session-bound preview |
+1. **Rules-first**: Fire strong signals (e.g., "FHIR", "ICD-10" → healthcare)
+2. **Embeddings**: Cosine-rank brief vs. domain prototypes; return top-3
+3. **Arbitration**: Tie-break by jurisdiction, standards, data types
+4. **Confidence**: Combine `rules_score`, `embed_score`, `coverage_score`
+5. **Journey**: Choose based on verbs + requested artifacts
 
 #### Data Flow
 
-- **IN**: `BriefInput` (title, scope, constraints, domain_hint)
-- **OUT**: `DomainPack` + `AgentKit` → used by RAG (L2) + Orchestrator (L3)
+- **IN**: Raw brief text
+- **OUT**: `DomainModel` + `DDAs[]` → used by RAG (L2) + Orchestrator (L3)
 
-#### Acceptance Criteria (v1 — All Met)
+#### Acceptance Criteria
 
-- ✅ Hospital brief → 4 DDAs with personas, goals, guardrails, KP bindings
-- ✅ School brief → 3 DDAs
-- ✅ E-commerce brief → 3 DDAs
-- ✅ Same input → identical output (determinism verified)
-- ✅ All outputs include `version` field
-- ✅ Trace events emitted for key decisions
-- ✅ 20 unit + integration tests passing
+- For hospital brief → returns 4 DDAs with capabilities and constraints
+- Domain@1 accuracy ≥ 0.8, Journey accuracy ≥ 0.85
+- Zero policy violations on gold set
 
 ---
 
@@ -889,21 +869,21 @@ TOP_P_DEFAULT=0.3
 
 ### Tools (MAF HTTP)
 
-| Tool                    | Purpose                              | Status |
-|-------------------------|--------------------------------------|--------|
-| `dda.detect`            | Domain detection                     | ✅ L1  |
-| `dda.ontology`          | Ontology retrieval                   | ✅ L1  |
-| `dda.prepare`           | Prepare agent configs                | ✅ L1  |
-| `dda.kp`                | Knowledge pack retrieval             | ✅ L1  |
-| `rag.search`            | Vector similarity search             | 🔲 L2  |
-| `rag.glossary`          | Domain glossary lookup               | 🔲 L2  |
-| `validate.requirements` | INVEST/ISO scoring                   | 🔲 L4  |
-| `validate.dedupe`       | Duplicate detection                  | 🔲 L4  |
-| `validate.coverage`     | Coverage audit                       | 🔲 L4  |
-| `compose.stories`       | Stories booklet generation           | 🔲 L5  |
-| `compose.srs`           | SRS document generation              | 🔲 L5  |
-| `compose.traceability`  | Traceability matrix generation       | 🔲 L5  |
-| `download.bundle`       | Export bundle creation               | 🔲 L5  |
+| Tool                    | Purpose                              |
+|-------------------------|--------------------------------------|
+| `rag.search`            | Vector similarity search             |
+| `rag.glossary`          | Domain glossary lookup               |
+| `dda.detect`            | Domain detection                     |
+| `dda.ontology`          | Ontology retrieval                   |
+| `dda.kp`                | Knowledge pack retrieval             |
+| `dda.prepare`           | Prepare agent configs                |
+| `validate.requirements` | INVEST/ISO scoring                   |
+| `validate.dedupe`       | Duplicate detection                  |
+| `validate.coverage`     | Coverage audit                       |
+| `compose.stories`       | Stories booklet generation           |
+| `compose.srs`           | SRS document generation              |
+| `compose.traceability`  | Traceability matrix generation       |
+| `download.bundle`       | Export bundle creation               |
 
 ### Workflow Graph
 

@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 
-from routers import sessions, crew, trace, download, dda
+from routers import sessions, crew, trace, download
 from schemas import ErrorEnvelope, ErrorObj
 
 app = FastAPI(title="AIMARES API L0", version="0.1.0")
@@ -54,4 +54,3 @@ app.include_router(sessions.router, prefix="/sessions", tags=["sessions"])
 app.include_router(crew.router, prefix="/crew", tags=["crew"])
 app.include_router(trace.router, prefix="/trace", tags=["trace"])
 app.include_router(download.router, prefix="/download", tags=["download"])
-app.include_router(dda.router, prefix="/dda", tags=["dda"])
