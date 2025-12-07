@@ -2,6 +2,7 @@ version: 1
 domains:
   - id: hospital
     name: "Hospital Management"
+    label: "Hospital Management"
     synonyms:
       - "hospital management system"
       - "HMS"
@@ -9,6 +10,24 @@ domains:
       - "OPD system"
       - "hospital software"
       - "patient management"
+    keywords:
+      - "patient"
+      - "doctor"
+      - "nurse"
+      - "clinic"
+      - "hospital"
+      - "opd"
+      - "ward"
+      - "pharmacy"
+      - "lab"
+      - "prescription"
+      - "appointment"
+    negative_keywords:
+      - "student"
+      - "classroom"
+      - "course"
+      - "cart"
+      - "checkout"
     strong_keywords:
       - "patient"
       - "doctor"
@@ -24,12 +43,29 @@ domains:
 
   - id: school
     name: "School Management"
+    label: "School / Education"
     synonyms:
       - "school management system"
       - "sms"
       - "student information system"
       - "campus management"
       - "school erp"
+    keywords:
+      - "student"
+      - "teacher"
+      - "class"
+      - "classroom"
+      - "course"
+      - "exam"
+      - "subject"
+      - "grade"
+      - "attendance"
+    negative_keywords:
+      - "patient"
+      - "ward"
+      - "pharmacy"
+      - "cart"
+      - "checkout"
     strong_keywords:
       - "student"
       - "teacher"
@@ -44,6 +80,7 @@ domains:
 
   - id: ecommerce
     name: "E-commerce Platform"
+    label: "E-commerce Platform"
     synonyms:
       - "ecommerce system"
       - "online store"
@@ -51,6 +88,21 @@ domains:
       - "web shop"
       - "online marketplace"
       - "ecommerce app"
+    keywords:
+      - "customer"
+      - "product"
+      - "order"
+      - "cart"
+      - "checkout"
+      - "payment"
+      - "shipping"
+      - "delivery"
+      - "inventory"
+    negative_keywords:
+      - "patient"
+      - "student"
+      - "teacher"
+      - "classroom"
     strong_keywords:
       - "product"
       - "catalog"

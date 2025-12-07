@@ -3,15 +3,31 @@
 import { z } from "zod";
 
 /**
+ * DomainHint
+ * --------------------
+ * Optional domain override provided by the user.
+ * If null/undefined, backend will auto-detect domain from the brief.
+ */
+export const DomainHintEnum = z.enum(["hospital", "school", "ecommerce"]);
+
+export type DomainHint = z.infer<typeof DomainHintEnum>;
+
+/**
  * BriefInput
  * --------------------
  * Input contract for L1 (DDA) – brief provided by user/session.
+ *
+ * - title, scope, constraints: main free-text brief
+ * - domain_hint: optional override; when absent/null, system detects domain dynamically
  */
 export const BriefInputSchema = z.object({
   title: z.string().min(3),
   scope: z.string().min(10),
   constraints: z.array(z.string()).default([]),
-  domain_hint: z.string().nullable().optional(), // null or undefined if no hint
+
+  // Optional override: can be omitted or explicitly null.
+  // When null/undefined, the backend uses rules-based auto detection.
+  domain_hint: DomainHintEnum.nullish(),
 });
 
 export type BriefInput = z.infer<typeof BriefInputSchema>;
@@ -20,6 +36,10 @@ export type BriefInput = z.infer<typeof BriefInputSchema>;
  * DomainPack
  * --------------------
  * Result of rules-first domain detection.
+ *
+ * Note:
+ * - `domain` is the final selected domain name (after any override).
+ * - More detailed detection info (auto vs final, scores, overridden) lives in trace events / preview.
  */
 export const DomainPackSchema = z.object({
   domain: z.string(),                         // e.g. "Hospital Management"
@@ -61,9 +81,8 @@ export const AgentKitSchema = z.object({
   domain_pack: DomainPackSchema,
   agents: z.array(AgentConfigSchema).default([]),
   policies: z.array(z.string()).default([]),
-  routing_hints: z.record(z.unknown()).default({}),
+  routing_hints: z.record(z.string(), z.unknown()).default({}),
   version: z.number().int().min(1).default(1),
 });
 
 export type AgentKit = z.infer<typeof AgentKitSchema>;
-

@@ -5,7 +5,7 @@ This module provides domain detection and dynamic agent generation.
 """
 
 from .models import BriefInput, DomainPack, AgentConfig, AgentKit
-from .detector import detect_domain, detect_journey
+from .detector import detect_domain, detect_domain_from_brief, detect_journey
 from .factory import build_agents, prepare_agentkit
 
 __all__ = [
@@ -16,6 +16,7 @@ __all__ = [
     "AgentKit",
     # Detector
     "detect_domain",
+    "detect_domain_from_brief",
     "detect_journey",
     # Factory
     "build_agents",

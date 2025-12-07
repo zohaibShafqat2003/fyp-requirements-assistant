@@ -1,5 +1,5 @@
 import type {
-  Brief,
+  BriefInput,
   Session,
   BundleLinks,
   OkEnvelope
@@ -27,7 +27,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return json as T;
 }
 
-export async function createSession(brief: Brief) {
+export async function createSession(brief: BriefInput) {
   const resp = await request<OkEnvelope<Session>>("/sessions/", {
     method: "POST",
     body: JSON.stringify(brief)
@@ -42,7 +42,7 @@ export async function getSession(sessionId: string) {
   return resp.data;
 }
 
-export async function startRun(sessionId: string, brief: Brief) {
+export async function startRun(sessionId: string, brief: BriefInput) {
   const resp = await request<OkEnvelope<Record<string, unknown>>>(
     `/crew/run/${sessionId}`,
     {

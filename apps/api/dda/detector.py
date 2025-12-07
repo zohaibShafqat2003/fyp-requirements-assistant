@@ -1,11 +1,8 @@
 """
-L1 DDA Detector — Rules-first domain and journey detection.
+L1 DDA Detector – rules-first domain and journey detection with keyword scoring.
 
-This module provides deterministic detection of:
-- Domain (e.g., Hospital Management, School, E-commerce)
-- Journey (e.g., OPD, Labs, Billing)
-
-Detection is rules-based (no LLM calls) using keyword matching.
+Phase 1 refactor adds keyword/negative keyword scoring via domain_catalog.yaml,
+plus a new DomainDetectionResult for traceability and determinism.
 """
 
 from __future__ import annotations
@@ -19,94 +16,118 @@ from .trace import emit_trace
 
 
 # ============================================================
-# Internal helpers
+# Helpers
 # ============================================================
 
 
 def _normalize(text: str) -> str:
     """Normalize text: lowercase and collapse whitespace."""
-    return " ".join(text.lower().split())
-
-
-def _collect_domain_defs() -> List[Dict[str, Any]]:
-    """
-    Return the list of domain entries from domain_catalog.yaml.
-
-    Each entry is expected to have:
-      - id
-      - name
-      - synonyms
-      - strong_keywords
-    """
-    catalog = load_domain_catalog()
-    return catalog.get("domains", []) or []
-
-
-def _match_domain_hint(
-    hint: str,
-    domains: List[Dict[str, Any]],
-) -> Optional[Dict[str, Any]]:
-    """
-    Try to match a user-provided domain_hint against:
-      - domain id
-      - domain name
-      - synonyms
-
-    Returns the matching domain entry or None.
-    """
-    if not hint:
-        return None
-
-    hint_norm = hint.strip().lower()
-
-    for d in domains:
-        dom_id = str(d.get("id", "")).lower()
-        dom_name = str(d.get("name", "")).lower()
-        synonyms = [str(s).lower() for s in (d.get("synonyms") or [])]
-
-        if hint_norm == dom_id:
-            return d
-        if hint_norm == dom_name:
-            return d
-        if hint_norm in synonyms:
-            return d
-
-    return None
+    return " ".join((text or "").lower().split())
 
 
 @dataclass
-class DomainScore:
-    """Internal data class for domain scoring results."""
+class DomainDetectionResult:
+    """Result of keyword-based domain detection."""
 
-    domain_entry: Dict[str, Any]
-    hits: List[str]
-    score: float
+    domain: str
+    scores: Dict[str, int]
+    confidence: float
+    reason: str = "rules"
 
 
-def _score_domains(text: str, domains: List[Dict[str, Any]]) -> List[DomainScore]:
+def _scoring_catalog() -> Dict[str, Dict[str, Any]]:
     """
-    Compute a simple score per domain based on how many strong_keywords
-    appear in the text.
-
-    score = matched_keywords / total_keywords
+    Build mapping of domain_id -> {label, keywords, negative_keywords}
+    from domain_catalog.yaml.
+    Supports both list-based ("domains": [...]) and flat mappings.
     """
-    normalized = _normalize(text)
-    results: List[DomainScore] = []
+    raw = load_domain_catalog()
 
-    for d in domains:
-        keywords = [str(k).lower() for k in (d.get("strong_keywords") or [])]
-        matched: List[str] = []
+    if isinstance(raw, dict) and "domains" in raw:
+        entries = raw.get("domains", []) or []
+    else:
+        # flattened mapping (domain_id -> cfg)
+        entries = []
+        for dom_id, cfg in (raw or {}).items():
+            if dom_id == "version":
+                continue
+            entries.append({"id": dom_id, **(cfg or {})})
 
-        for kw in keywords:
-            if kw and kw in normalized:
-                matched.append(kw)
+    catalog: Dict[str, Dict[str, Any]] = {}
+    for entry in entries:
+        dom_id = str(entry.get("id", "")).lower()
+        if not dom_id:
+            continue
 
-        score = (len(matched) / len(keywords)) if keywords else 0.0
-        results.append(DomainScore(domain_entry=d, hits=matched, score=score))
+        catalog[dom_id] = {
+            "label": entry.get("label") or entry.get("name") or dom_id.title(),
+            "keywords": [
+                str(k).lower()
+                for k in (
+                    entry.get("keywords")
+                    or entry.get("strong_keywords")
+                    or []
+                )
+            ],
+            "negative_keywords": [
+                str(k).lower() for k in (entry.get("negative_keywords") or [])
+            ],
+        }
 
-    # Sort by score descending
-    results.sort(key=lambda ds: ds.score, reverse=True)
-    return results
+    return catalog
+
+
+def _score_domain(text: str, cfg: Dict[str, Any]) -> Tuple[int, List[str]]:
+    """Return score and matched positive keywords for a domain."""
+    score = 0
+    hits: List[str] = []
+
+    for kw in cfg.get("keywords", []):
+        if kw and kw in text:
+            hits.append(kw)
+            score += 1
+
+    for neg in cfg.get("negative_keywords", []):
+        if neg and neg in text:
+            score -= 2
+
+    return score, hits
+
+
+def detect_domain_from_brief(brief_text: str) -> DomainDetectionResult:
+    """
+    Deterministically detect domain from free-text brief using keyword scoring.
+
+    Confidence heuristic: best_score / (best_score + max(second_score, 0)).
+    Falls back to "hospital" with low confidence if no matches.
+    """
+    text = _normalize(brief_text)
+    catalog = _scoring_catalog()
+    if not catalog:
+        raise RuntimeError("Domain catalog is empty; cannot detect domain.")
+
+    scores: Dict[str, int] = {}
+    for domain, cfg in catalog.items():
+        score, _ = _score_domain(text, cfg)
+        scores[domain] = score
+
+    sorted_items = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+    best_domain, best_score = sorted_items[0]
+    second_score = sorted_items[1][1] if len(sorted_items) > 1 else 0
+
+    denom = max(best_score + max(second_score, 0), 1)
+    confidence = max(min(best_score / denom, 1.0), 0.0)
+
+    if best_score <= 0:
+        best_domain = "hospital"  # safe default
+        confidence = 0.1
+
+    return DomainDetectionResult(
+        domain=best_domain,
+        scores=scores,
+        confidence=confidence,
+        reason="rules",
+    )
 
 
 def _score_journeys(domain_id: str, text: str) -> Optional[Tuple[str, List[str]]]:
@@ -161,6 +182,9 @@ def detect_journey(domain_id: str, text: str) -> Optional[str]:
     Returns:
         journey_id (e.g. 'opd', 'labs', 'billing') or None.
     """
+    if not domain_id:
+        return None
+
     scored = _score_journeys(domain_id, text)
     if scored is None:
         return None
@@ -170,94 +194,55 @@ def detect_journey(domain_id: str, text: str) -> Optional[str]:
 
 def detect_domain(brief: BriefInput) -> DomainPack:
     """
-    Rules-first domain + journey detection.
-
-    Steps:
-      1) Normalize input text (title + scope).
-      2) Load domains from catalog.
-      3) If domain_hint present and matches, use that domain with high confidence.
-      4) Otherwise, score domains by keyword hits and choose best.
-      5) Detect journey within chosen domain using journey verbs.
-      6) Build DomainPack with rationale, evidence, and confidence.
-
-    Args:
-        brief: User brief input containing title, scope, and optional domain_hint.
-
-    Returns:
-        DomainPack with detected domain, journey, ontology_ref, confidence, etc.
-
-    Raises:
-        RuntimeError: If no domains are defined in the catalog.
+    Rules-first domain + journey detection with keyword scoring and overrides.
     """
-    # 1) Normalize text
-    text = f"{brief.title} {brief.scope}"
-    normalized_text = _normalize(text)
+    brief_text = "\n".join(
+        [
+            brief.title or "",
+            brief.scope or "",
+            " ".join(brief.constraints or []),
+        ]
+    )
+    normalized_text = _normalize(brief_text)
 
-    # 2) Get all domains from catalog
-    domains = _collect_domain_defs()
-    if not domains:
-        # Hard failure: no domains defined at all
-        raise RuntimeError("No domains defined in domain_catalog.yaml")
+    detection = detect_domain_from_brief(brief_text)
+    catalog = _scoring_catalog()
 
-    # 3) Try domain_hint first (if provided)
-    selected_domain_entry: Optional[Dict[str, Any]] = None
+    final_domain_id = (
+        brief.domain_hint.strip().lower()
+        if isinstance(brief.domain_hint, str) and brief.domain_hint.strip()
+        else detection.domain
+    )
+    overridden = bool(brief.domain_hint)
+    domain_cfg = catalog.get(final_domain_id)
+
+    domain_label = (
+        domain_cfg["label"] if domain_cfg else final_domain_id.title()
+    )
+
     evidence: List[str] = []
-    confidence: float = 0.0
-    rationale: str
+    if domain_cfg:
+        _, hits = _score_domain(normalized_text, domain_cfg)
+        evidence = hits
 
-    if brief.domain_hint:
-        matched = _match_domain_hint(brief.domain_hint, domains)
-        if matched is not None:
-            selected_domain_entry = matched
-            confidence = 0.9  # high confidence because hint matched
-            rationale = (
-                f"Domain selected using domain_hint={brief.domain_hint!r} "
-                f"matching domain id/name/synonyms."
-            )
-            # Still compute evidence from keywords for transparency
-            scored = _score_domains(normalized_text, [matched])[0]
-            evidence = scored.hits
-        else:
-            # domain_hint provided but not matched; we still continue to scoring
-            rationale = (
-                f"domain_hint={brief.domain_hint!r} did not match any known domain; "
-                f"falling back to keyword-based detection."
-            )
-    else:
-        rationale = "No domain_hint provided; using keyword-based detection."
+    confidence = (
+        max(detection.confidence, 0.9) if overridden else detection.confidence
+    )
+    rationale = (
+        f"Domain selected using domain_hint='{brief.domain_hint}'."
+        if overridden
+        else f"Domain selected based on keyword scores (best='{detection.domain}')."
+    )
 
-    # 4) If no domain selected yet, score all domains and pick best
-    if selected_domain_entry is None:
-        scores = _score_domains(normalized_text, domains)
-        best = scores[0]
-        selected_domain_entry = best.domain_entry
-        evidence = best.hits
-        confidence = float(best.score)
+    journey_id = (
+        detect_journey(final_domain_id, normalized_text)
+        if final_domain_id in catalog
+        else None
+    )
+    ontology_ref = f"{final_domain_id}-v1"
 
-        if best.score == 0.0:
-            # No strong keyword match at all; still choose something but mark low confidence
-            rationale = (
-                "No strong keywords matched any domain; selected the first domain as a fallback "
-                f"with low confidence."
-            )
-            # keep confidence at 0.0 to signal low certainty
-        else:
-            rationale = (
-                f"Domain selected based on keyword matches: {', '.join(best.hits)} "
-                f"with score={best.score:.2f}."
-            )
-
-    # 5) Detect journey for the selected domain
-    domain_id = str(selected_domain_entry.get("id"))
-    domain_name = str(selected_domain_entry.get("name") or domain_id)
-    journey_id = detect_journey(domain_id, normalized_text)
-
-    # 6) Construct ontology_ref from naming convention
-    ontology_ref = f"{domain_id}-v1"
-
-    # Build DomainPack
     domain_pack = DomainPack(
-        domain=domain_name,
+        domain=domain_label,
         journey=journey_id,
         ontology_ref=ontology_ref,
         confidence=confidence,
@@ -266,16 +251,25 @@ def detect_domain(brief: BriefInput) -> DomainPack:
         version=1,
     )
 
-    # Emit trace event for domain detection
     emit_trace(
         {
             "type": "dda.domain.detected",
-            "domain": domain_pack.domain,
-            "journey": domain_pack.journey,
-            "confidence": domain_pack.confidence,
-            "evidence": domain_pack.evidence,
-            "ontology_ref": domain_pack.ontology_ref,
-            "rationale": domain_pack.rationale,
+            "agent": "DomainDetector",
+            # IDs
+            "auto_domain_id": detection.domain,
+            "final_domain_id": final_domain_id,
+            # Names
+            "auto_domain_name": catalog.get(detection.domain, {}).get("label", detection.domain.title()),
+            "final_domain_name": domain_label,
+            # Metrics
+            "confidence": detection.confidence,
+            "scores": detection.scores,
+            "overridden": overridden,
+            # Extras
+            "journey": journey_id,
+            "ontology_ref": ontology_ref,
+            "evidence": evidence,
+            "rationale": rationale,
             "version": domain_pack.version,
         }
     )

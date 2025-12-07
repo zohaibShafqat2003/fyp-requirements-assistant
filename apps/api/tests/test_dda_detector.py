@@ -13,7 +13,7 @@ from pathlib import Path
 # Add apps/api to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from dda.detector import detect_domain, detect_journey
+from dda.detector import detect_domain, detect_domain_from_brief, detect_journey
 from dda.models import BriefInput
 
 
@@ -196,4 +196,34 @@ def test_ecommerce_journey_detection():
     )
     dp_postpurchase = detect_domain(brief_postpurchase)
     assert dp_postpurchase.journey == "postpurchase"
+
+
+def test_detect_domain_from_brief_hospital_scoring():
+    """Keyword scoring should pick hospital when patient/doctor terms appear."""
+    brief_text = "Patients can book appointments with doctors in the hospital OPD."
+    result = detect_domain_from_brief(brief_text)
+
+    assert result.domain == "hospital"
+    assert result.scores["hospital"] >= result.scores["school"]
+    assert result.scores["hospital"] >= result.scores["ecommerce"]
+    assert 0.0 <= result.confidence <= 1.0
+
+
+def test_detect_domain_from_brief_school_scoring():
+    """Keyword scoring should pick school when student/teacher terms appear."""
+    brief_text = "Students and teachers manage classes, exams and attendance."
+    result = detect_domain_from_brief(brief_text)
+
+    assert result.domain == "school"
+    assert result.scores["school"] > result.scores["hospital"]
+    assert result.scores["school"] > result.scores["ecommerce"]
+
+
+def test_detect_domain_from_brief_fallback():
+    """When no keywords are present, fallback domain should still be returned."""
+    brief_text = "This is a very generic system with no clear context."
+    result = detect_domain_from_brief(brief_text)
+
+    assert result.domain in {"hospital"}
+    assert 0.0 <= result.confidence <= 1.0
 

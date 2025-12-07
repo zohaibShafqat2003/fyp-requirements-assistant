@@ -1,24 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { BriefSchema, type Brief } from "@aimares/contracts";
+import { BriefInputSchema, type BriefInput } from "@aimares/contracts";
 import { useRouter } from "next/navigation";
 import { createSession, startRun } from "@aimares/client";
 
 const DOMAIN_OPTIONS = [
-  { value: "", label: "Select a domain (optional)" },
-  { value: "hospital", label: "Hospital Management" },
-  { value: "hotel", label: "Hotel Management" },
-  { value: "school", label: "School / University" },
-  { value: "ecommerce", label: "E-Commerce" },
-  { value: "banking", label: "Banking / Finance" }
+  { value: "", label: "Let system detect automatically" },
+  { value: "hospital", label: "Hospital" },
+  { value: "school", label: "School" },
+  { value: "ecommerce", label: "E-commerce" }
 ];
 
 export default function HomePage() {
   const router = useRouter();
 
-  const [form, setForm] = useState<Brief>({
-    domain_hint: "",
+  const [form, setForm] = useState<BriefInput>({
+    domain_hint: null,
     title: "",
     scope: "",
     constraints: []
@@ -36,8 +34,9 @@ export default function HomePage() {
     };
 
   const onDomainChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const value = e.target.value || undefined;
-    setForm(prev => ({ ...prev, domain_hint: value }));
+    const value = e.target.value;
+    const v = value === "hospital" || value === "school" || value === "ecommerce" ? value : null;
+    setForm(prev => ({ ...prev, domain_hint: v }));
   };
 
   // constraints chip logic
@@ -74,7 +73,7 @@ export default function HomePage() {
     e.preventDefault();
     setError(null);
 
-    const result = BriefSchema.safeParse(form);
+    const result = BriefInputSchema.safeParse(form);
     if (!result.success) {
       setError(result.error.issues[0]?.message ?? "Invalid brief");
       return;
@@ -101,8 +100,11 @@ export default function HomePage() {
         {/* domain_hint select */}
         <div>
           <label className="block text-sm font-medium mb-1">
-            Domain (optional)
+            Domain (optional override)
           </label>
+          <p className="text-xs text-gray-600 mb-1">
+            Leave empty to auto-detect from your brief. Select a value only if you want to force a domain.
+          </p>
           <select
             className="w-full border rounded px-3 py-2 bg-white"
             value={form.domain_hint ?? ""}

@@ -27,94 +27,168 @@ It uses **AI agents** working together in a **deterministic pipeline** to produc
 fyp-requirements-assistant/
 │
 ├── 📁 apps/
-│   ├── 📁 api/                      # Backend (FastAPI + Python)
-│   │   ├── main.py                  # App entry + error handlers
-│   │   ├── schemas.py               # Pydantic models (Brief, Session, etc.)
-│   │   ├── requirements.txt         # Python dependencies
-│   │   ├── Dockerfile               # Container config
-│   │   ├── routers/
-│   │   │   ├── sessions.py          # POST/GET /sessions + preview-dda
-│   │   │   ├── dda.py               # POST /dda/detect, /dda/prepare, GET /dda/ontology
-│   │   │   ├── crew.py              # POST /crew/run/{id}
-│   │   │   ├── trace.py             # GET /trace/{id}/stream (SSE)
-│   │   │   └── download.py          # GET /download/{id}
-│   │   ├── dda/                     # L1 — Domain-Driven Agent Subsystem
-│   │   │   ├── __init__.py          # Public exports
-│   │   │   ├── models.py            # BriefInput, DomainPack, AgentConfig, AgentKit
-│   │   │   ├── detector.py          # Rules-first domain & journey detection
-│   │   │   ├── factory.py           # Agent factory (builds DDAs from DomainPack)
-│   │   │   ├── loaders.py           # YAML/MD catalog & KP loaders
-│   │   │   ├── trace.py             # Trace event emission
-│   │   │   ├── utils.py             # Alias for loaders
-│   │   │   ├── catalog/             # Domain & journey YAML definitions
-│   │   │   │   ├── domain_catalog.yaml
-│   │   │   │   ├── hospital_journeys.yaml
-│   │   │   │   ├── school_journeys.yaml
-│   │   │   │   └── ecommerce_journeys.yaml
-│   │   │   ├── ontology/            # Domain ontology YAML files
-│   │   │   │   ├── hospital-v1.yaml
-│   │   │   │   ├── school-v1.yaml
-│   │   │   │   └── ecommerce-v1.yaml
-│   │   │   └── kp/                  # Knowledge packs (Markdown)
-│   │   │       ├── hospital_kp_index.yaml
-│   │   │       ├── hospital/        # Patient, Doctor, Clerk, Staff roles
-│   │   │       ├── school_kp_index.yaml
-│   │   │       ├── school/          # Student, Teacher, Admin roles
-│   │   │       ├── ecommerce_kp_index.yaml
-│   │   │       └── ecommerce/       # Customer, Seller, Support roles
-│   │   └── tests/                   # L1 unit & integration tests
-│   │       ├── test_dda_detector.py
-│   │       ├── test_dda_factory.py
-│   │       └── test_dda_api.py
 │   │
-│   └── 📁 ui/                       # Frontend (Next.js + React)
-│       ├── src/
-│       │   ├── app/
-│       │   │   ├── page.tsx         # Brief form (domain, title, scope, constraints)
-│       │   │   ├── layout.tsx       # Root layout
-│       │   │   ├── globals.css      # Global styles
-│       │   │   └── run/
-│       │   │       └── [id]/
-│       │   │           ├── page.tsx       # Run page (server component)
-│       │   │           └── RunClient.tsx  # Live trace viewer (client)
-│       │   └── hooks/
-│       │       └── useEventSource.ts      # SSE hook with reconnect
-│       ├── package.json
-│       ├── tsconfig.json
-│       └── Dockerfile
+│   ├── 📁 api/                              # Backend (FastAPI + Python)
+│   │   ├── main.py                          # App entry + error handlers
+│   │   ├── schemas.py                       # Pydantic models (Brief, Session, etc.)
+│   │   ├── requirements.txt                 # Python dependencies
+│   │   ├── Dockerfile                       # Container config
+│   │   │
+│   │   ├── 📁 routers/                      # API route handlers
+│   │   │   ├── sessions.py                  # POST/GET /sessions + preview-dda
+│   │   │   ├── dda.py                       # POST /dda/detect, /dda/prepare, GET /dda/ontology
+│   │   │   ├── crew.py                      # POST /crew/run/{id}
+│   │   │   ├── trace.py                     # GET /trace/{id}/stream (SSE)
+│   │   │   └── download.py                  # GET /download/{id}
+│   │   │
+│   │   ├── 📁 dda/                          # L1 — Domain-Driven Agent Subsystem
+│   │   │   ├── __init__.py                  # Public exports
+│   │   │   ├── models.py                    # BriefInput, DomainPack, AgentConfig, AgentKit
+│   │   │   ├── detector.py                  # Rules-first domain & journey detection
+│   │   │   ├── factory.py                   # Agent factory (builds DDAs from DomainPack)
+│   │   │   ├── loaders.py                   # YAML/MD catalog & KP loaders
+│   │   │   ├── trace.py                     # Trace event emission
+│   │   │   ├── utils.py                     # Alias for loaders
+│   │   │   │
+│   │   │   ├── 📁 catalog/                  # Domain & journey YAML definitions
+│   │   │   │   ├── domain_catalog.yaml      # Main domain definitions
+│   │   │   │   ├── hospital_journeys.yaml   # Hospital journey mappings
+│   │   │   │   ├── school_journeys.yaml     # School journey mappings
+│   │   │   │   └── ecommerce_journeys.yaml  # E-commerce journey mappings
+│   │   │   │
+│   │   │   ├── 📁 ontology/                 # Domain ontology YAML files
+│   │   │   │   ├── hospital-v1.yaml         # Hospital entities, roles, constraints
+│   │   │   │   ├── school-v1.yaml           # School entities, roles, constraints
+│   │   │   │   └── ecommerce-v1.yaml        # E-commerce entities, roles, constraints
+│   │   │   │
+│   │   │   └── 📁 kp/                       # Knowledge Packs (Markdown)
+│   │   │       │
+│   │   │       ├── hospital_kp_index.yaml   # Hospital KP index
+│   │   │       ├── 📁 hospital/             # Hospital role KPs
+│   │   │       │   ├── roles_patient.md     # Patient role knowledge
+│   │   │       │   ├── roles_doctor.md      # Doctor role knowledge
+│   │   │       │   ├── roles_clerk.md       # Clerk role knowledge
+│   │   │       │   ├── roles_staff.md       # Staff role knowledge
+│   │   │       │   ├── policies_privacy.md  # Privacy policies
+│   │   │       │   └── policy_clinical_billing.md  # Clinical billing policies
+│   │   │       │
+│   │   │       ├── school_kp_index.yaml     # School KP index
+│   │   │       ├── 📁 school/               # School role KPs
+│   │   │       │   ├── roles_student.md     # Student role knowledge
+│   │   │       │   ├── roles_teacher.md     # Teacher role knowledge
+│   │   │       │   ├── roles_admin.md       # Admin role knowledge
+│   │   │       │   └── policies_privacy.md  # Privacy policies
+│   │   │       │
+│   │   │       ├── ecommerce_kp_index.yaml  # E-commerce KP index
+│   │   │       └── 📁 ecommerce/            # E-commerce role KPs
+│   │   │           ├── roles_customer.md    # Customer role knowledge
+│   │   │           ├── roles_seller.md      # Seller role knowledge
+│   │   │           ├── roles_support.md     # Support role knowledge
+│   │   │           └── policies_trust_safety.md  # Trust & safety policies
+│   │   │
+│   │   └── 📁 tests/                        # L1 unit & integration tests
+│   │       ├── __init__.py                  # Test package init
+│   │       ├── test_dda_detector.py         # Domain/journey detector tests
+│   │       ├── test_dda_factory.py          # Agent factory tests
+│   │       └── test_dda_api.py              # API endpoint tests
+│   │
+│   └── 📁 ui/                               # Frontend (Next.js + React)
+│       ├── package.json                     # Frontend dependencies
+│       ├── tsconfig.json                    # TypeScript config
+│       ├── next.config.ts                   # Next.js config
+│       ├── postcss.config.mjs               # PostCSS config
+│       ├── eslint.config.mjs                # ESLint config
+│       ├── next-env.d.ts                    # Next.js type definitions
+│       ├── Dockerfile                       # Container config
+│       ├── README.md                        # Frontend readme
+│       │
+│       ├── 📁 public/                       # Static assets
+│       │   ├── file.svg
+│       │   ├── globe.svg
+│       │   ├── next.svg
+│       │   ├── vercel.svg
+│       │   └── window.svg
+│       │
+│       └── 📁 src/
+│           │
+│           ├── 📁 app/                      # Next.js App Router
+│           │   ├── favicon.ico              # Site favicon
+│           │   ├── globals.css              # Global styles
+│           │   ├── layout.tsx               # Root layout
+│           │   ├── page.tsx                 # Brief form (domain, title, scope, constraints)
+│           │   │
+│           │   ├── 📁 run/
+│           │   │   └── 📁 [id]/
+│           │   │       ├── page.tsx         # Run page (server component)
+│           │   │       └── RunClient.tsx    # Live trace viewer (client)
+│           │   │
+│           │   └── 📁 sessions/
+│           │       └── 📁 [sessionId]/
+│           │           ├── page.tsx         # Session detail page
+│           │           └── DdaPreviewPanel.tsx  # DDA preview UI component
+│           │
+│           ├── 📁 hooks/
+│           │   └── useEventSource.ts        # SSE hook with reconnect
+│           │
+│           ├── 📁 lib/
+│           │   └── 📁 api/
+│           │       └── dda.ts               # DDA API client functions
+│           │
+│           └── 📁 types/
+│               └── ddaPreview.ts            # DDA preview TypeScript types
 │
 ├── 📁 packages/
-│   ├── 📁 contracts/                # Shared types (Zod schemas)
-│   │   ├── src/
-│   │   │   ├── index.ts             # Re-exports all schemas
-│   │   │   └── dda.ts               # L1 contracts: BriefInput, DomainPack, AgentConfig, AgentKit
-│   │   ├── package.json
-│   │   └── tsconfig.json
 │   │
-│   └── 📁 client/                   # Typed API client for UI
-│       ├── src/
-│       │   ├── index.ts             # Re-exports
-│       │   └── api.ts               # createSession, startRun, getBundleLinks, getSession
-│       ├── package.json
-│       └── tsconfig.json
+│   ├── 📁 contracts/                        # Shared types (Zod schemas)
+│   │   ├── package.json                     # Package config
+│   │   ├── tsconfig.json                    # TypeScript config
+│   │   │
+│   │   ├── 📁 src/
+│   │   │   ├── index.ts                     # Re-exports all schemas
+│   │   │   └── dda.ts                       # L1 contracts: BriefInput, DomainPack, AgentConfig, AgentKit
+│   │   │
+│   │   └── 📁 dist/                         # Compiled output
+│   │       ├── index.js
+│   │       ├── index.d.ts
+│   │       ├── index.d.ts.map
+│   │       ├── dda.js
+│   │       ├── dda.d.ts
+│   │       └── dda.d.ts.map
+│   │
+│   └── 📁 client/                           # Typed API client for UI
+│       ├── package.json                     # Package config
+│       ├── tsconfig.json                    # TypeScript config
+│       │
+│       ├── 📁 src/
+│       │   ├── index.ts                     # Re-exports
+│       │   └── api.ts                       # createSession, startRun, getBundleLinks, getSession
+│       │
+│       └── 📁 dist/                         # Compiled output
+│           ├── index.js
+│           ├── index.d.ts
+│           ├── index.d.ts.map
+│           ├── api.js
+│           ├── api.d.ts
+│           └── api.d.ts.map
 │
 ├── 📁 docs/
-│   ├── API.md                       # HTTP API specification
-│   ├── L0-UI-GATEWAY.md             # L0 implementation guide
-│   └── layers/
-│       └── L1-DDA.md                # L1 Domain-Driven Agent layer spec
+│   ├── API.md                               # HTTP API specification
+│   ├── L0-UI-GATEWAY.md                     # L0 implementation guide
+│   │
+│   └── 📁 layers/
+│       ├── L1-DDA.md                        # L1 Domain-Driven Agent layer spec
+│       └── L1-domain-detection-refactor.md  # L1 dynamic domain detection refactor spec
 │
-├── 📄 README.md                     # Project overview
-├── 📄 ARCHITECTURE.md               # Full system architecture (L0-L6)
-├── 📄 RULES.md                      # Engineering standards
-├── 📄 DEPLOYMENT.md                 # Railway + Vercel deployment guide
-├── 📄 PROGRESS.md                   # This file
-├── 📄 .cursorrules                  # Cursor AI rules
-├── 📄 docker-compose.yml            # Multi-container orchestration
-├── 📄 package.json                  # Root workspace config
-├── 📄 tsconfig.json                 # Root TypeScript config
-├── 📄 pnpm-workspace.yaml           # pnpm monorepo config
-└── 📄 pnpm-lock.yaml                # Dependency lockfile
+├── 📄 README.md                             # Project overview
+├── 📄 ARCHITECTURE.md                       # Full system architecture (L0-L6)
+├── 📄 RULES.md                              # Engineering standards
+├── 📄 DEPLOYMENT.md                         # Railway + Vercel deployment guide
+├── 📄 PROGRESS.md                           # This file
+├── 📄 docker-compose.yml                    # Multi-container orchestration
+├── 📄 package.json                          # Root workspace config
+├── 📄 tsconfig.json                         # Root TypeScript config
+├── 📄 pnpm-workspace.yaml                   # pnpm monorepo config
+└── 📄 pnpm-lock.yaml                        # Dependency lockfile
 ```
 
 ---
@@ -165,7 +239,7 @@ fyp-requirements-assistant/
 | **L1 API Endpoints** | ✅ | `POST /dda/detect`, `POST /dda/prepare`, `GET /dda/ontology` |
 | **Session Preview** | ✅ | `POST /sessions/{id}/preview-dda` |
 | **Trace Events** | ✅ | Lightweight trace emission for detection and factory |
-| **Unit Tests** | ✅ | 20 tests covering detector, factory, API (determinism verified) |
+| **Unit Tests** | ✅ | 24 tests covering detector, factory, API (determinism verified) |
 | **UI Integration** | ✅ | DDA Preview panel at `/sessions/demo` |
 
 **L1 Definition of Done:**
@@ -432,6 +506,7 @@ pnpm dev
 | `docs/API.md` | HTTP API specification |
 | `docs/L0-UI-GATEWAY.md` | Layer 0 implementation guide (UI & API Gateway) |
 | `docs/layers/L1-DDA.md` | Layer 1 DDA subsystem spec & implementation guide |
+| `docs/layers/L1-domain-detection-refactor.md` | L1 dynamic domain detection refactor spec |
 | `PROGRESS.md` | This file — current state |
 
 ---
@@ -476,6 +551,7 @@ pnpm dev
 | 2025-12-04 | Deployment guide | ✅ Done | — | — | Railway + Vercel architecture |
 | 2025-12-06 | L0 UI & API Gateway | ✅ Done | — | Start L1 | Full implementation per L0-UI-GATEWAY.md |
 | 2025-12-06 | L1 DDA Subsystem | ✅ Done | — | Start L2 | Rules-first detection, 3 domains (Hospital/School/E-commerce), 10 DDAs total, trace events |
+| 2025-12-08 | L1 detection + UI enhancements | ✅ Done | — | Begin L2 (RAG) | Trace payload expanded (IDs, names, journey); UI brief domain becomes optional override with auto-detect default; preview banner shows domain, confidence, journey, rationale; all tests passing (24) |
 
 ---
 
@@ -560,7 +636,7 @@ Start with **in-memory or SQLite** while wiring the orchestrator. Plug in **Post
 - ✅ FastAPI endpoints: `/dda/detect`, `/dda/prepare`, `/dda/ontology`
 - ✅ Session preview: `/sessions/{id}/preview-dda`
 - ✅ Trace event emission for observability
-- ✅ 20 unit + integration tests (determinism verified)
+- ✅ 24 unit + integration tests (determinism verified)
 - ✅ UI preview panel at `/sessions/demo`
 
 ### Next: Begin L2 (RAG Subsystem) implementation:

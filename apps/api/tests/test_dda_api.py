@@ -138,3 +138,22 @@ def test_sessions_preview_dda_endpoint_shape():
     assert "tools" in first_agent
     assert "triggers" in first_agent
 
+
+def test_dda_detect_respects_domain_hint_override():
+    """domain_hint should override auto detection for /dda/detect."""
+    payload = {
+        "title": "Online student management system",
+        "scope": "Students enroll and view grades with teachers managing classes.",
+        "constraints": [],
+        "domain_hint": "hospital",  # intentionally wrong to test override
+    }
+
+    resp = client.post("/dda/detect", json=payload)
+    assert resp.status_code == 200
+
+    body = resp.json()
+    assert body["ok"] is True
+    data = body["data"]
+    # Domain should follow the override (hospital label)
+    assert data["domain"].lower().startswith("hospital")
+
