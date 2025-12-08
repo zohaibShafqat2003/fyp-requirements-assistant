@@ -41,6 +41,8 @@ fyp-requirements-assistant/
 │   │   │   ├── trace.py                     # GET /trace/{id}/stream (SSE)
 │   │   │   └── download.py                  # GET /download/{id}
 │   │   │
+│   │   │   └── rag.py                       # GET /rag/ready, /rag/glossary/{domain}; POST /rag/search
+│   │   │
 │   │   ├── 📁 dda/                          # L1 — Domain-Driven Agent Subsystem
 │   │   │   ├── __init__.py                  # Public exports
 │   │   │   ├── models.py                    # BriefInput, DomainPack, AgentConfig, AgentKit
@@ -86,6 +88,23 @@ fyp-requirements-assistant/
 │   │   │           ├── roles_support.md     # Support role knowledge
 │   │   │           └── policies_trust_safety.md  # Trust & safety policies
 │   │   │
+│   │   ├── 📁 rag/                          # L2 — RAG Subsystem
+│   │   │   ├── __init__.py                  # Package init
+│   │   │   ├── models.py                    # StoryDocRaw, StoryDocIndexed, search request/response
+│   │   │   ├── glossary.py                  # Domain glossary loader + normalizer
+│   │   │   ├── ingest.py                    # normalize → dedupe → embed → index → manifest
+│   │   │   ├── index.py                     # FAISS loading + search
+│   │   │   ├── manifest.py                  # Build deterministic manifest.json
+│   │   │   │
+│   │   │   ├── 📁 data/
+│   │   │   │   └── 📁 hospital/
+│   │   │   │       ├── stories.jsonl        # Domain stories corpus
+│   │   │   │       └── domain-glossary.yaml # Terms, synonyms, stop-phrases
+│   │   │   │
+│   │   │   └── 📁 build/                    # RAG artifacts
+│   │   │       ├── chunks.parquet           # Normalized chunks
+│   │   │       ├── vectors.faiss            # FAISS FlatIP index
+│   │   │       └── manifest.json            # Build manifest
 │   │   └── 📁 tests/                        # L1 unit & integration tests
 │   │       ├── __init__.py                  # Test package init
 │   │       ├── test_dda_detector.py         # Domain/journey detector tests
@@ -177,7 +196,8 @@ fyp-requirements-assistant/
 │   │
 │   └── 📁 layers/
 │       ├── L1-DDA.md                        # L1 Domain-Driven Agent layer spec
-│       └── L1-domain-detection-refactor.md  # L1 dynamic domain detection refactor spec
+│       ├── L1-domain-detection-refactor.md  # L1 dynamic domain detection refactor spec
+│       └── L2-RAG.md                        # L2 RAG subsystem spec & implementation guide
 │
 ├── 📄 README.md                             # Project overview
 ├── 📄 ARCHITECTURE.md                       # Full system architecture (L0-L6)
@@ -639,9 +659,20 @@ Start with **in-memory or SQLite** while wiring the orchestrator. Plug in **Post
 - ✅ 24 unit + integration tests (determinism verified)
 - ✅ UI preview panel at `/sessions/demo`
 
-### Next: Begin L2 (RAG Subsystem) implementation:
-1. **Embedding Model** — Set up sentence-transformers (all-MiniLM-L6-v2)
-2. **Document Ingestion** — Load SRS templates & domain examples
-3. **FAISS Index** — Build vector store for similarity search
-4. **RAG Retriever** — Implement `/rag/search` endpoint
-5. **Glossary Store** — Implement `/rag/glossary/:domain` endpoint
+### L2 (RAG Subsystem) ✅
+- ✅ Dependencies added: `faiss-cpu`, `pandas`, `pyarrow`, `sentence-transformers`
+- ✅ Data layout: `apps/api/rag/data/hospital/{stories.jsonl, domain-glossary.yaml}`
+- ✅ Ingest pipeline: normalize → dedupe (SHA256) → embed (MiniLM) → index (FAISS FlatIP) → manifest
+- ✅ Artifacts generated: `apps/api/rag/build/{chunks.parquet, vectors.faiss, manifest.json}`
+- ✅ API endpoints:
+   - `GET /rag/ready` — returns ready when artifacts load
+   - `GET /rag/glossary/{domain}` — domain-scoped glossary
+   - `POST /rag/search` — semantic retrieval with hard domain filters
+- ✅ Router wiring: `app.include_router(rag.router, prefix="/rag", tags=["rag"])`
+- ✅ Verified via Postman: all three endpoints return 200
+- ✅ Determinism: stable manifest fields, consistent hit ordering for same query
+
+Next: L3 (Context Assembly)
+1. Build prompt/context assembly using L2 hits
+2. Add cache + observability for query latency and FAISS timings
+3. UI integration: connect `/rag/search` to preview panels
