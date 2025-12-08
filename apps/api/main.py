@@ -3,7 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 
-from routers import sessions, crew, trace, download, dda
+# same pattern as before, just with rag added
+from routers import sessions, crew, trace, download, dda, rag
 from schemas import ErrorEnvelope, ErrorObj
 
 app = FastAPI(title="AIMARES API L0", version="0.1.0")
@@ -50,8 +51,24 @@ async def health():
     return {"ok": True, "status": "healthy", "version": "0.1.0"}
 
 
+@app.get("/debug/routes")
+async def debug_routes():
+    return {
+        "routes": [
+            {"path": route.path, "name": route.name, "methods": list(route.methods)}
+            for route in app.routes
+            if hasattr(route, "methods")
+        ]
+    }
+
+
+# ---------- Routers ----------
 app.include_router(sessions.router, prefix="/sessions", tags=["sessions"])
 app.include_router(crew.router, prefix="/crew", tags=["crew"])
 app.include_router(trace.router, prefix="/trace", tags=["trace"])
 app.include_router(download.router, prefix="/download", tags=["download"])
 app.include_router(dda.router, prefix="/dda", tags=["dda"])
+
+# ⭐ RAG router
+app.include_router(rag.router, prefix="/rag", tags=["rag"])
+

@@ -1,0 +1,35 @@
+glossary_version: "1.0.0"
+
+domains:
+  hospital:
+    canonicals:
+      patient:
+        synonyms: ["pt", "customer"]
+        definition: "A person receiving care."
+        examples:
+          - "Patient books an appointment."
+      appointment:
+        synonyms: ["booking", "slot"]
+        definition: "Scheduled interaction between patient and doctor."
+        examples:
+          - "Appointment is confirmed via SMS."
+      billing:
+        synonyms: ["payment", "invoice"]
+        definition: "The process of charging the patient."
+        examples:
+          - "Patient pays the bill via online portal."
+    verbs:
+      - "book"
+      - "admit"
+      - "discharge"
+      - "pay"
+    entities:
+      - name: "Patient"
+        attributes: ["id", "name", "mrn"]
+      - name: "Doctor"
+        attributes: ["id", "name", "specialty"]
+    stop_terms:
+      - "the"
+      - "system"
+      - "module"
+      - "screen"

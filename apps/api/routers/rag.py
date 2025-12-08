@@ -1,0 +1,69 @@
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException
+
+from rag.models import RagSearchRequest, RagSearchResponse
+from rag.index import search as rag_search, is_ready
+from rag.glossary import load_glossary, DomainGlossary
+
+router = APIRouter(tags=["rag"])
+
+# api/routers/rag.py  -> parent = api  -> /rag/data
+DATA_DIR = Path(__file__).parents[1] / "rag" / "data"
+
+
+@router.get("/ready")
+def rag_ready():
+    if is_ready():
+        return {"ok": True, "data": {"ready": True}}
+    raise HTTPException(status_code=503, detail="RAG index not ready")
+
+
+@router.post("/search")
+def rag_search_endpoint(req: RagSearchRequest):
+    if not req.filters.domain:
+        raise HTTPException(status_code=400, detail="Domain is required")
+
+    try:
+        hits, manifest = rag_search(
+            query=req.query,
+            filters=req.filters,
+            k=req.k,
+        )
+    except ValueError as e:
+        # e.g. unknown domain from index/glossary
+        raise HTTPException(status_code=404, detail=str(e))
+
+    resp = RagSearchResponse(
+        hits=hits,
+        corpus_version=manifest["corpus_version"],
+        index_type=manifest["faiss_type"],
+        index_params=manifest["faiss_params"],
+    )
+    return {"ok": True, "data": resp}
+
+
+@router.get("/glossary/{domain}")
+def rag_glossary(domain: str):
+    # dynamic: look for data/<domain>/domain-glossary.yaml
+    glossary_path = DATA_DIR / domain / "domain-glossary.yaml"
+    if not glossary_path.exists():
+        raise HTTPException(status_code=404, detail="Glossary not found for this domain")
+
+    glossary: DomainGlossary = load_glossary(glossary_path)
+
+    if domain not in glossary.list_domains():
+        raise HTTPException(status_code=404, detail="Unknown domain in glossary")
+
+    dom = glossary.get_domain(domain)
+    return {
+        "ok": True,
+        "data": {
+            "domain": domain,
+            "glossary_version": glossary.glossary_version,
+            "canonicals": dom.get("canonicals", {}),
+            "verbs": dom.get("verbs", []),
+            "entities": dom.get("entities", []),
+            "stop_terms": dom.get("stop_terms", []),
+        },
+    }

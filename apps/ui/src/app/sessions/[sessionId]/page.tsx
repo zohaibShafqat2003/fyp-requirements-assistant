@@ -22,6 +22,7 @@ export default function SessionPage({ params }: PageProps) {
           builds dynamic domain agents (DDAs).
         </p>
       </div>
+      
 
       <DdaPreviewPanel sessionId={sessionId} />
     </main>
