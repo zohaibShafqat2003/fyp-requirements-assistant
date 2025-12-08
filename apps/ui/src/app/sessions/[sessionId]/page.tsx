@@ -4,8 +4,8 @@ interface PageProps {
   params: { sessionId: string };
 }
 
-export default function SessionPage({ params }: PageProps) {
-  const { sessionId } = params;
+export default async function SessionPage({ params }: PageProps) {
+  const { sessionId } = await (params as unknown as Promise<{ sessionId: string }>);
 
   return (
     <main className="mx-auto max-w-4xl space-y-6 p-6">
