@@ -3,6 +3,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 
+from dotenv import load_dotenv
+load_dotenv()
+
 # same pattern as before, just with rag added
 from routers import sessions, crew, trace, download, dda, rag
 from schemas import ErrorEnvelope, ErrorObj

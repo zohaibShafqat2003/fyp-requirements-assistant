@@ -105,6 +105,84 @@ fyp-requirements-assistant/
 │   │   │       ├── chunks.parquet           # Normalized chunks
 │   │   │       ├── vectors.faiss            # FAISS FlatIP index
 │   │   │       └── manifest.json            # Build manifest
+│   │   │
+│   │   ├── 📁 orchestrator/                 # L3 — Orchestrator Subsystem
+│   │   │   ├── __init__.py                  # Package init
+│   │   │   ├── client.py                    # ModelClient with GeminiBackend
+│   │   │   ├── state.py                     # RunConfig, ContextPack, StorySet, SrsBundleLite
+│   │   │   ├── runner.py                    # run_brief_pipeline (main L3 pipeline)
+│   │   │   ├── store.py                     # In-memory run state + trace queues
+│   │   │   │
+│   │   │   └── 📁 agents/
+│   │   │       ├── __init__.py              # Agents package
+│   │   │       ├── system_analyst.py        # SystemAnalystAgent
+│   │   │       └── business_analyst.py      # BusinessAnalystAgent
+│   │   │
+│   │   └── 📁 routers/                      # API route handlers
+│   │       ├── sessions.py                  # POST/GET /sessions + preview-dda
+│   │       ├── dda.py                       # POST /dda/detect, /dda/prepare, GET /dda/ontology
+│   │       ├── crew.py                      # POST /crew/run/{id} (triggers L3 pipeline)
+│   │       ├── trace.py                     # GET /trace/{id}/stream (SSE)
+│   │       ├── download.py                  # GET /download/{id} (bundle metadata)
+│   │       └── rag.py                       # GET /rag/ready, /rag/glossary/{domain}; POST /rag/search
+│   │
+│   │   └── 📁 tests/                        # L1 unit & integration tests
+│   │       ├── __init__.py                  # Test package init
+│   │       ├── test_dda_detector.py         # Domain/journey detector tests
+│   │       ├── test_dda_factory.py          # Agent factory tests
+│   │       └── test_dda_api.py              # API endpoint tests
+│   │
+│   └── 📁 ui/                               # Frontend (Next.js + React)
+│       ├── package.json                     # Frontend dependencies
+│       ├── tsconfig.json                    # TypeScript config
+│       ├── next.config.ts                   # Next.js config
+│       ├── postcss.config.mjs               # PostCSS config
+│       ├── eslint.config.mjs                # ESLint config
+│       ├── next-env.d.ts                    # Next.js type definitions
+│       ├── Dockerfile                       # Container config
+│       ├── README.md                        # Frontend readme
+│       │
+│       ├── 📁 public/                       # Static assets
+│       │   ├── file.svg
+│       │   ├── globe.svg
+│       │   ├── next.svg
+│       │   ├── vercel.svg
+│       │   └── window.svg
+│       │
+│       └── 📁 src/
+│           │
+│           ├── 📁 app/                      # Next.js App Router
+│           │   ├── favicon.ico              # Site favicon
+│           │   ├── globals.css              # Global styles
+│           │   ├── layout.tsx               # Root layout
+│           │   ├── page.tsx                 # Brief form (enhanced UI with gradient, hero section)
+│           │   │
+│           │   ├── 📁 run/
+│           │   │   └── 📁 [id]/
+│           │   │       ├── page.tsx         # Run page (server component)
+│           │   │       └── RunClient.tsx    # Live trace viewer (color-coded, expandable details)
+│           │   │
+│           │   └── 📁 sessions/
+│           │       └── 📁 [sessionId]/
+│           │           ├── page.tsx         # Session detail page
+│           │           └── DdaPreviewPanel.tsx  # DDA preview UI component
+│           │
+│           ├── 📁 hooks/
+│           │   └── useEventSource.ts        # SSE hook with reconnect
+│           │
+│           ├── 📁 lib/
+│           │   └── 📁 api/
+│           │       └── dda.ts               # DDA API client functions
+│           │
+│           └── 📁 types/
+│               └── ddaPreview.ts            # DDA preview TypeScript types
+│   │   │   │       ├── stories.jsonl        # Domain stories corpus
+│   │   │   │       └── domain-glossary.yaml # Terms, synonyms, stop-phrases
+│   │   │   │
+│   │   │   └── 📁 build/                    # RAG artifacts
+│   │   │       ├── chunks.parquet           # Normalized chunks
+│   │   │       ├── vectors.faiss            # FAISS FlatIP index
+│   │   │       └── manifest.json            # Build manifest
 │   │   └── 📁 tests/                        # L1 unit & integration tests
 │   │       ├── __init__.py                  # Test package init
 │   │       ├── test_dda_detector.py         # Domain/journey detector tests
@@ -271,14 +349,20 @@ fyp-requirements-assistant/
 - ✅ All outputs include `version` field
 - ✅ Trace events emitted for key decisions
 
-### 🔲 Phase 3b: Core Pipeline (NOT STARTED)
+### ✅ Phase 3b: L3 Orchestrator MVP (COMPLETE)
 
 | Item | Status | Description |
 |------|--------|-------------|
-| LLM Client | 🔲 | Gemini API wrapper |
-| RAG System (L2) | 🔲 | FAISS + embeddings for context |
-| Orchestrator (L3) | 🔲 | MAF workflow runner |
-| Core Agents | 🔲 | SA, BA, UIUX, LeadDev, Validator, Gap, Composer |
+| **LLM Client** | ✅ | ModelClient with GeminiBackend (gemini-2.5-flash, deterministic config) |
+| **RAG System (L2)** | ✅ | FAISS + sentence-transformers for semantic search, domain-filtered retrieval |
+| **Orchestrator (L3)** | ✅ | Two-agent pipeline (SystemAnalyst → BusinessAnalyst) with RAG integration |
+| **State Models** | ✅ | RunConfig, ContextPack, StorySet, SrsBundleLite (Pydantic) |
+| **Core Agents** | ✅ | SystemAnalystAgent (Brief→ContextPack), BusinessAnalystAgent (Context→Stories) |
+| **Pipeline Runner** | ✅ | `run_brief_pipeline` integrating L1 (DDA) + L2 (RAG) + L3 (agents) |
+| **Run Store** | ✅ | In-memory dictionaries with asyncio.Queue for trace events |
+| **API Integration** | ✅ | `/crew/run/{id}` triggers background task, `/trace/{id}/stream` SSE, `/download/{id}/info` |
+| **Trace Enrichment** | ✅ | All events include `message` field + structured data (DDA preview, RAG snippets, story samples) |
+| **UI Enhancement** | ✅ | Card-based trace display with expandable details, color-coded agents, gradient backgrounds |
 | Quality Engine (L4) | 🔲 | INVEST scoring, dedupe, coverage |
 | Artifact Composer (L5) | 🔲 | SRS, Stories, Traceability generation |
 | Storage (L6) | 🔲 | PostgreSQL, FAISS persistence |
@@ -572,6 +656,9 @@ pnpm dev
 | 2025-12-06 | L0 UI & API Gateway | ✅ Done | — | Start L1 | Full implementation per L0-UI-GATEWAY.md |
 | 2025-12-06 | L1 DDA Subsystem | ✅ Done | — | Start L2 | Rules-first detection, 3 domains (Hospital/School/E-commerce), 10 DDAs total, trace events |
 | 2025-12-08 | L1 detection + UI enhancements | ✅ Done | — | Begin L2 (RAG) | Trace payload expanded (IDs, names, journey); UI brief domain becomes optional override with auto-detect default; preview banner shows domain, confidence, journey, rationale; all tests passing (24) |
+| 2025-12-08 | L2 RAG Subsystem | ✅ Done | — | Begin L3 | FAISS vector search, sentence-transformers embeddings, domain-filtered retrieval, glossary normalization |
+| 2025-12-08 | L3 Orchestrator MVP | ✅ Done | — | Begin L4 | Two-agent pipeline (SystemAnalyst → BusinessAnalyst), ModelClient with Gemini, RAG integration, enriched trace events with 0.2s delays, UI enhancements (home + run pages) |
+| 2025-12-13 | Zod v4 migration fix | ✅ Done | — | — | Fixed `z.record()` syntax in contracts package (now requires two args: `z.record(z.string(), z.unknown())`), rebuilt TypeScript definitions |
 
 ---
 
@@ -672,7 +759,40 @@ Start with **in-memory or SQLite** while wiring the orchestrator. Plug in **Post
 - ✅ Verified via Postman: all three endpoints return 200
 - ✅ Determinism: stable manifest fields, consistent hit ordering for same query
 
-Next: L3 (Context Assembly)
-1. Build prompt/context assembly using L2 hits
-2. Add cache + observability for query latency and FAISS timings
-3. UI integration: connect `/rag/search` to preview panels
+### L3 (Orchestrator MVP) ✅
+- ✅ **ModelClient**: Abstraction layer with GeminiBackend (gemini-2.5-flash, temp=0.0, seed=42)
+- ✅ **State Models**: RunConfig, ContextPack, StorySet, SrsBundleLite with Pydantic validation
+- ✅ **SystemAnalystAgent**: Generates ContextPack from Brief + DomainPack + AgentKit + RAG hits
+- ✅ **BusinessAnalystAgent**: Generates StorySet (canonical Story v1) from ContextPack
+- ✅ **Pipeline Runner**: `run_brief_pipeline` sequence:
+   1. L1: `prepare_agentkit(brief)` → AgentKit + DomainPack
+   2. L2: `rag_search(domain, brief.scope)` → top 8 similar stories
+   3. L3a: SystemAnalyst → ContextPack (goals, personas, journeys, risks, assumptions)
+   4. L3b: BusinessAnalyst → StorySet (≤10 stories for MVP)
+   5. Compose SrsBundleLite (domain, summary, stats, stories)
+- ✅ **Run Store**: In-memory (RUN_STATUS, RUN_RESULTS, RUN_ERRORS) + asyncio.Queue for trace
+- ✅ **API Integration**:
+   - `POST /crew/run/{id}` — triggers background L3 pipeline
+   - `GET /trace/{id}/stream` — SSE streaming from trace queue
+   - `GET /download/{id}/info` — returns bundle metadata + URLs
+- ✅ **Trace Enrichment**: All events include `message` field + structured preview data:
+   - `domain_detected`: domain, journey, confidence
+   - `agent_kit_built`: DDA preview (roles, goals, journey)
+   - `rag_hits_retrieved`: top 3 snippets with scores
+   - `context_assembled`: brief excerpt + RAG snippets (SystemAgent event)
+   - `context_pack_generated`: goals, personas, journeys
+   - `stories_generated`: top 3 full stories with acceptance criteria
+- ✅ **Import Fixes**: All modules use relative imports (from dda.*, from rag.*, from orchestrator.*)
+- ✅ **RAG Domain Mapping**: `_normalize_domain_for_rag()` maps "Hospital Management" → "hospital"
+- ✅ **Session Sync**: Orchestrator updates both run status and session status
+- ✅ **0.2s Delays**: Added `asyncio.sleep(0.2)` after each trace for live UI feel
+- ✅ **UI Enhancements**:
+   - **Home Page**: Gradient background, hero section, enhanced form inputs, info cards
+   - **Run Page**: Color-coded agent cards, expandable JSON details, dark theme for code
+   - **Status Indicators**: Animated badges (pulsing dot when running, checkmark when done)
+   - **Artifacts Grid**: Icon-based cards with hover effects
+
+Next: L4 (Quality Engine)
+1. INVEST scoring for user stories
+2. Deduplication and coverage analysis
+3. Gap detection and recommendations

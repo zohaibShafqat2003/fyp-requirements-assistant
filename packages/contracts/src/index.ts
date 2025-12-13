@@ -36,8 +36,8 @@ export const TraceEventSchema = z.object({
   idx: z.number(),
   ts: z.string(), // ISO-8601
   agent: z.string(),
-  type: z.enum(["info", "warn", "error"]),
-  data: z.unknown()
+  type: z.string(), // event type: domain_detected, run_started, run_completed, run_failed, etc.
+  data: z.record(z.string(), z.unknown()) // flexible object with optional "message" field
 });
 export type TraceEvent = z.infer<typeof TraceEventSchema>;
 

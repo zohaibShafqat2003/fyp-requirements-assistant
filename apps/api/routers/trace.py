@@ -1,33 +1,37 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
-import asyncio
 import json
-from datetime import datetime, timezone
+from typing import Any
+
+from orchestrator.store import get_trace_queue
 
 router = APIRouter()
 
-@router.get("/{sid}/stream")
-async def stream(sid: str, request: Request):
-    async def eventgen():
-        idx = 0
-        # L0: send 12 events and then stop cleanly
-        while idx < 12:
+
+@router.get("/{session_id}/stream")
+async def stream_trace(session_id: str, request: Request) -> StreamingResponse:
+    """
+    SSE endpoint that streams trace events for a given session/run.
+
+    For MVP, we assume:
+    - session_id == run_id
+    - events are pushed into an asyncio.Queue by the orchestrator.
+    """
+
+    queue = get_trace_queue(session_id)
+
+    async def eventgen() -> Any:
+        while True:
             if await request.is_disconnected():
                 break
 
-            payload = {
-                "idx": idx,
-                "ts": datetime.now(timezone.utc).isoformat(),
-                "agent": "SystemAnalyst" if idx < 6 else "BusinessAnalyst",
-                "type": "info",
-                "data": {"msg": f"step {idx}"}
-            }
+            event = await queue.get()
 
-            yield f"event: trace\ndata: {json.dumps(payload)}\n\n"
-            idx += 1
-            await asyncio.sleep(0.5)
+            # Standard SSE format
+            yield f"event: trace\ndata: {json.dumps(event)}\n\n"
 
-        # L0: after sending a fixed number of events, naturally stop
-        return
+            # Optionally stop on run_completed / run_failed
+            if event.get("type") in {"run_completed", "run_failed"}:
+                break
 
     return StreamingResponse(eventgen(), media_type="text/event-stream")

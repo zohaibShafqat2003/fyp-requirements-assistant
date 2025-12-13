@@ -113,14 +113,26 @@ def detect_domain_from_brief(brief_text: str) -> DomainDetectionResult:
 
     sorted_items = sorted(scores.items(), key=lambda x: x[1], reverse=True)
     best_domain, best_score = sorted_items[0]
-    second_score = sorted_items[1][1] if len(sorted_items) > 1 else 0
 
-    denom = max(best_score + max(second_score, 0), 1)
-    confidence = max(min(best_score / denom, 1.0), 0.0)
-
+    # No positive evidence anywhere → fallback
     if best_score <= 0:
-        best_domain = "hospital"  # safe default
-        confidence = 0.1
+        return DomainDetectionResult(
+            domain="hospital",
+            scores=scores,
+            confidence=0.1,
+            reason="rules",
+        )
+
+    # Use all positive scores to compute confidence
+    positive_scores = [max(s, 0) for _, s in sorted_items]
+    total_positive = sum(positive_scores)
+
+    # Denominator:
+    # - total_positive when multiple domains have hits
+    # - at least best_score + 1 so we never hit exactly 1.0
+    denom = max(total_positive, best_score + 1, 1)
+    confidence = best_score / denom
+    confidence = max(min(confidence, 0.99), 0.0)  # clamp, cap at 0.99
 
     return DomainDetectionResult(
         domain=best_domain,

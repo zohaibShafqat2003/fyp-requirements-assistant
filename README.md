@@ -36,17 +36,21 @@ docker-compose up --build
 ```
 
 - **UI**: http://localhost:3000
-- **API**: http://localhost:8000
+- **API**: http://localhost:8000/docs
 
 ### Run Locally
 
 ```bash
 # Terminal 1: Backend
 cd apps/api
+python -m venv .venv
+.venv\Scripts\activate  # Windows
+source .venv/bin/activate  # macOS/Linux
 pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 
 # Terminal 2: Frontend
+cd apps/ui
 pnpm install
 pnpm dev
 ```
@@ -54,25 +58,34 @@ pnpm dev
 ### Full Developer Setup
 
 ```bash
-# 1. Install all dependencies
+# 1. Clone repository
+git clone <repo-url>
+cd fyp-requirements-assistant
+
+# 2. Install frontend dependencies
 pnpm install
-pip install -r apps/api/requirements.txt
 
-# 2. Setup database (when implemented)
-# alembic upgrade head
+# 3. Setup Python environment
+cd apps/api
+python -m venv .venv
+.venv\Scripts\activate  # Windows
+pip install -r requirements.txt
 
-# 3. Set environment variables
-cp .env.example .env
-# Edit .env with your GEMINI_API_KEY
+# 4. Set environment variables (create .env in apps/api)
+GEMINI_API_KEY=your_key_here
+GEMINI_MODEL_ID=gemini-2.5-flash
+LLM_TEMPERATURE=0.0
+ORCHESTRATOR_SEED=42
 
-# 4. Run backend
-cd apps/api && uvicorn main:app --reload --port 8000
+# 5. Run backend (from apps/api)
+uvicorn main:app --reload --port 8000
 
-# 5. Run frontend (new terminal)
+# 6. Run frontend (new terminal, from root)
 pnpm dev
 
-# 6. Run orchestrator (when implemented)
-# python orchestrator/run.py
+# 7. Test the pipeline
+# Open http://localhost:3000
+# Fill brief form → Run → Watch live trace → Download artifacts
 ```
 
 ---
@@ -97,11 +110,12 @@ aimares/
 
 | Component | Technology |
 |-----------|------------|
-| Frontend  | Next.js 16, React 19, TypeScript, Tailwind CSS |
-| Backend   | FastAPI, Python, Pydantic |
-| LLM       | Gemini 2.0 Flash (provider-agnostic) |
-| RAG       | FAISS, sentence-transformers |
-| Orchestration | Microsoft Agentic Framework (MAF) |
+| Frontend  | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
+| Backend   | FastAPI, Python 3.10, Pydantic v2 |
+| LLM       | Gemini 2.5 Flash (via ModelClient abstraction) |
+| RAG       | FAISS, sentence-transformers (all-MiniLM-L6-v2) |
+| Vector DB | FAISS FlatIP index with L2 normalization |
+| Orchestration | Custom two-agent pipeline (SystemAnalyst → BusinessAnalyst) |
 
 ---
 
@@ -126,10 +140,13 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for full JSON schemas.
 |----------|-------------|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System design, layers L0-L6, data contracts |
 | [RULES.md](RULES.md) | Engineering standards, determinism rules |
-| [PROGRESS.md](PROGRESS.md) | Current status, roadmap, what's implemented |
+| [PROGRESS.md](PROGRESS.md) | **✅ Current status (L0+L1+L2+L3 complete), roadmap** |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Railway + Vercel deployment guide |
 | [docs/API.md](docs/API.md) | HTTP API specification, endpoints, examples |
 | [docs/L0-UI-GATEWAY.md](docs/L0-UI-GATEWAY.md) | Layer 0 implementation guide (UI & API Gateway) |
+| [docs/layers/L1-DDA.md](docs/layers/L1-DDA.md) | Layer 1 DDA subsystem spec & implementation |
+| [docs/layers/L2-RAG.md](docs/layers/L2-RAG.md) | Layer 2 RAG subsystem spec & implementation |
+| [docs/L3-MVP-Orchestrator.md](docs/L3-MVP-Orchestrator.md) | Layer 3 Orchestrator MVP specification |
 
 ---
 

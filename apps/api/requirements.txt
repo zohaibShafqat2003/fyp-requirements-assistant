@@ -10,3 +10,5 @@ faiss-cpu==1.8.0
 pandas==2.2.3
 pyarrow==17.0.0
 sentence-transformers==3.2.1
+google-generativeai
+python-dotenv

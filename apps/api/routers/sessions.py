@@ -186,3 +186,19 @@ def preview_dda_for_session(
     )
 
     return _success_response(preview.model_dump())
+
+
+# ============================================================
+# Session status helper (used by orchestrator)
+# ============================================================
+
+
+def set_session_status(session_id: str, status: str) -> None:
+    """
+    Update session status for orchestrator integration.
+    Called from crew router when run completes/fails.
+    """
+    session = _SESSIONS.get(session_id)
+    if session is None:
+        return
+    session.status = status  # type: ignore

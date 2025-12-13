@@ -42,6 +42,23 @@ class ErrorObj(BaseModel):
     details: Dict[str, Any] | None = None
 
 
+class Story(BaseModel):
+    """
+    Canonical v1 Story contract from RULES.md.
+    """
+    id: str
+    journey: str
+    persona: str
+    title: str
+    story: str
+    objective: str
+    flow: list[str]
+    ac: list[str]  # ≤ 6 items
+    tags: list[str]
+    links: Dict[str, Any] = {}
+    linked_nfr_ids: list[str] = []
+
+
 class ErrorEnvelope(BaseModel):
     ok: Literal[False] = False
     error: ErrorObj
