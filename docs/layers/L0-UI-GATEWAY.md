@@ -162,51 +162,95 @@ For validation errors, map to:
 { "ok": false, "error": { "code": "VALIDATION_ERROR", ... } }
 ```
 
-### 4.3 SSE Endpoint (Stub)
+### 4.3 SSE Endpoint (Real Implementation with Orchestrator)
 
 ```python
-from fastapi import APIRouter, Request
-from fastapi.responses import StreamingResponse
-import asyncio, json, datetime as dt
+from fastapi import APIRouter
+from sse_starlette.sse import EventSourceResponse
+from orchestrator.store import get_trace_stream
 
 router = APIRouter(prefix="/trace", tags=["trace"])
 
-@router.get("/{sid}/stream")
-async def stream(sid: str, request: Request):
-    async def eventgen():
-        idx = 0
-        while True:
-            if await request.is_disconnected():
-                break
-            payload = {
-                "idx": idx,
-                "ts": dt.datetime.utcnow().isoformat() + "Z",
-                "agent": "SystemAnalyst",
-                "type": "info",
-                "data": {"msg": f"step {idx}"},
+@router.get("/{session_id}/stream")
+async def stream_trace(session_id: str):
+    """
+    Real SSE implementation that streams trace events from L3 orchestrator.
+    Events include:
+    - DDA detection results
+    - RAG search results
+    - Agent execution updates (SystemAnalyst, BusinessAnalyst)
+    - Story generation progress
+    """
+    async def event_generator():
+        async for event in get_trace_stream(session_id):
+            yield {
+                "event": "trace",
+                "data": event.model_dump_json()
             }
-            yield f"id: {idx}\nevent: trace\ndata: {json.dumps(payload)}\n\n"
-            idx += 1
-            await asyncio.sleep(0.75)
-
-    return StreamingResponse(eventgen(), media_type="text/event-stream")
+    
+    return EventSourceResponse(event_generator())
 ```
 
-### 4.4 /crew/run Stub
+**Current trace events include:**
+- `dda_preview` - Domain detection results with roles/journeys
+- `rag_search` - RAG context retrieval with snippet previews
+- `agent_start` - Agent execution beginning (SA, BA)
+- `agent_complete` - Agent execution completion with output samples
+- `stories_generated` - Story count and samples
+- `run_completed` / `run_failed` - Final status
+
+### 4.4 /crew/run Real Implementation
 
 ```python
+from orchestrator.runner import run_brief_pipeline
+from orchestrator.store import init_run, set_status, RunStatus
+
 @router.post("/run/{session_id}")
-async def start_run(session_id: str, brief: BriefModel):
-    # L0: Just acknowledge and let SSE stub handle the "progress"
+async def start_run(session_id: str, brief: BriefInput, background_tasks: BackgroundTasks):
+    """
+    Real L3 orchestrator integration:
+    1. Initializes run in store
+    2. Launches background pipeline:
+       - Domain detection (L1)
+       - RAG context retrieval (L2)
+       - SystemAnalyst → ContextPack
+       - BusinessAnalyst → Stories
+    3. Emits real-time trace events via SSE
+    """
+    init_run(session_id)
+    set_status(session_id, RunStatus.RUNNING)
+    
+    # Real orchestrator in background
+    background_tasks.add_task(_background_run, session_id, brief)
+    
     return {
         "ok": True,
         "data": {
-            "run_id": f"run-{session_id}",
-            "session_id": session_id,
+            "run_id": session_id,
             "status": "running",
-        },
+            "message": "L3 pipeline started"
+        }
     }
+
+async def _background_run(session_id: str, brief: BriefInput):
+    """Executes real 2-agent pipeline with Gemini LLM calls"""
+    try:
+        # Real orchestrator execution
+        bundle = await run_brief_pipeline(session_id=session_id, brief=brief)
+        store_result(session_id, bundle)
+        set_status(session_id, RunStatus.COMPLETED)
+    except Exception as e:
+        store_error(session_id, str(e))
+        set_status(session_id, RunStatus.FAILED)
 ```
+
+**Current Implementation Details:**
+- ✅ Real Gemini 2.5 Flash API integration
+- ✅ DDA domain detection with 3 domains (hospital, school, ecommerce)
+- ✅ RAG semantic search with FAISS
+- ✅ 2-agent pipeline (SystemAnalyst + BusinessAnalyst)
+- ✅ Trace events with structured data (not stub messages)
+- ✅ Background task execution with asyncio
 
 ### 4.5 /download/{id} Stub
 

@@ -75,7 +75,7 @@ def load_journeys(domain: str) -> Dict[str, Any]:
       domain='ecommerce' -> catalog/ecommerce_journeys.yaml
 
     Args:
-        domain: Domain identifier (e.g., 'hospital')
+        domain: Domain identifier (e.g., 'hospital') or full name (e.g., 'Hospital Management')
 
     Returns:
         Dict containing 'version', 'domain', and 'journeys' list.
@@ -83,7 +83,9 @@ def load_journeys(domain: str) -> Dict[str, Any]:
     Raises:
         FileNotFoundError: If the journeys file doesn't exist.
     """
-    filename = f"{domain.lower()}_journeys.yaml"
+    # Normalize domain name: "Hospital Management" -> "hospital", "E-commerce" -> "ecommerce"
+    domain_normalized = domain.lower().split()[0].replace("-", "")
+    filename = f"{domain_normalized}_journeys.yaml"
     path = CATALOG_DIR / filename
     return _load_yaml(path)
 
@@ -107,7 +109,7 @@ def load_ontology(domain: str, version: int = 1) -> Dict[str, Any]:
       domain='ecommerce', version=1 -> ontology/ecommerce-v1.yaml
 
     Args:
-        domain: Domain identifier (e.g., 'hospital')
+        domain: Domain identifier (e.g., 'hospital') or full name (e.g., 'Hospital Management')
         version: Ontology version (default: 1)
 
     Returns:
@@ -117,15 +119,17 @@ def load_ontology(domain: str, version: int = 1) -> Dict[str, Any]:
         FileNotFoundError: If the ontology file doesn't exist.
         ValueError: If the ontology domain doesn't match the requested domain.
     """
-    filename = f"{domain.lower()}-v{version}.yaml"
+    # Normalize domain name: "Hospital Management" -> "hospital", "E-commerce" -> "ecommerce"
+    domain_normalized = domain.lower().split()[0].replace("-", "")
+    filename = f"{domain_normalized}-v{version}.yaml"
     path = ONTOLOGY_DIR / filename
     data = _load_yaml(path)
 
-    expected_domain = domain.lower()
-    actual_domain = str(data.get("domain", "")).lower()
-    if actual_domain != expected_domain:
+    # Validate domain match using normalized comparison
+    actual_domain = str(data.get("domain", "")).lower().split()[0].replace("-", "")
+    if actual_domain != domain_normalized:
         raise ValueError(
-            f"Ontology domain mismatch in {path}: {actual_domain!r} != {expected_domain!r}"
+            f"Ontology domain mismatch in {path}: {actual_domain!r} != {domain_normalized!r}"
         )
 
     return data

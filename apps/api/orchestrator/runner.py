@@ -21,7 +21,114 @@ from orchestrator.state import ContextPack, StorySet, SrsBundleLite
 from orchestrator.agents import SystemAnalystAgent, BusinessAnalystAgent
 from orchestrator.store import emit_trace
 
+# L4 validation components (Phase 4)
+from validate.models import (
+    StoryForValidation,
+    QualityReport,
+    GapReport,
+    StoryQuality,
+    GlobalQualitySummary,
+)
+from validate.rules import score_invest, score_iso, aggregate_scores
+from validate.ambiguity import detect_ambiguities
+from validate.dedupe import dedupe_stories
+from validate.coverage import compute_coverage
+
 logger = logging.getLogger(__name__)
+
+
+def _to_story_for_validation(story) -> StoryForValidation:
+    """
+    Convert Story schema to StoryForValidation.
+    Uses defensive getattr to handle potential field variations.
+    """
+    # Defensive: handle 'story', 'text', or 'body' field names
+    story_text = (
+        getattr(story, "story", None)
+        or getattr(story, "text", None)
+        or getattr(story, "body", None)
+        or ""
+    )
+    
+    return StoryForValidation(
+        id=story.id,
+        title=getattr(story, "title", ""),
+        story=story_text,
+        persona=getattr(story, "persona", None),
+        journey=getattr(story, "journey", None),
+        objective=getattr(story, "objective", None),
+        ac=getattr(story, "ac", []) or [],
+        tags=getattr(story, "tags", []) or [],
+    )
+
+
+def _run_quality_and_gaps(
+    stories: list,
+    domain: str,
+    ontology_ref: str,
+    session_id: str,
+) -> tuple[QualityReport, GapReport]:
+    """
+    Execute L4 validation: quality scoring, dedupe, and coverage auditing.
+    Returns (QualityReport, GapReport) tuple for inclusion in SrsBundleLite.
+    """
+    # Convert to validation format
+    validation_stories = [_to_story_for_validation(s) for s in stories]
+    
+    # Phase 1: Quality scoring (INVEST + ISO + ambiguity)
+    story_qualities = []
+    for vs in validation_stories:
+        invest = score_invest(vs)
+        iso = score_iso(vs)
+        avg_score, status, thresholds_met = aggregate_scores(invest, iso)
+        story_qualities.append(
+            StoryQuality(
+                story_id=vs.id,
+                invest=invest,
+                iso=iso,
+                avg_score=avg_score,
+                status=status,
+                thresholds_met=thresholds_met,
+            )
+        )
+    
+    # Global summary
+    total_stories = len(story_qualities)
+    passed = sum(1 for sq in story_qualities if sq.status == "pass")
+    warned = sum(1 for sq in story_qualities if sq.status == "warn")
+    failed = sum(1 for sq in story_qualities if sq.status == "fail")
+    avg_global = sum(sq.avg_score for sq in story_qualities) / total_stories if total_stories > 0 else 0.0
+    
+    global_summary = GlobalQualitySummary(
+        total_stories=total_stories,
+        passed=passed,
+        warned=warned,
+        failed=failed,
+        avg_score_global=avg_global,
+    )
+    
+    # Detect ambiguities
+    ambiguities = detect_ambiguities(validation_stories)
+    
+    quality_report = QualityReport(
+        story_qualities=story_qualities,
+        global_summary=global_summary,
+        ambiguities=ambiguities,
+    )
+    
+    # Phase 2: Dedupe
+    dedupe_result = dedupe_stories(validation_stories)
+    
+    # Phase 3: Coverage
+    coverage_result = compute_coverage(validation_stories, domain, ontology_ref)
+    
+    # Combine into GapReport
+    gap_report = GapReport(
+        dedupe=dedupe_result,
+        coverage=coverage_result,
+    )
+    
+    return quality_report, gap_report
 
 
 class OrchestratorError(Exception):
@@ -329,6 +436,37 @@ async def run_brief_pipeline(
         logger.error("BusinessAnalystAgent failed", exc_info=e)
         raise OrchestratorError(f"BusinessAnalystAgent failed: {e}") from e
 
+    # 5b) L4: Quality & Governance validation (Phase 4)
+    try:
+        quality_report, gap_report = _run_quality_and_gaps(
+            stories=story_set.stories,
+            domain=domain_pack.domain,
+            ontology_ref=f"{domain_pack.domain}-v1",
+            session_id=session_id,
+        )
+        await emit_trace(
+            session_id,
+            agent="QualityValidator",
+            type="validation_completed",
+            data={
+                "message": "L4 quality scoring, dedupe, and coverage auditing complete",
+                "passed": quality_report.global_summary.passed,
+                "warned": quality_report.global_summary.warned,
+                "failed": quality_report.global_summary.failed,
+                "avg_score_global": quality_report.global_summary.avg_score_global,
+                "ambiguities_found": len(quality_report.ambiguities),
+                "merges": len(gap_report.dedupe.merges),
+                "clusters": len(gap_report.dedupe.clusters),
+                "total_gaps": len(gap_report.coverage.gaps),
+            },
+        )
+        await asyncio.sleep(0.2)
+    except Exception as e:  # noqa: BLE001
+        logger.error("L4 validation failed", exc_info=e)
+        # Non-fatal: log but continue with None reports
+        quality_report = None
+        gap_report = None
+
     # 6) Compose SrsBundleLite (minimal bundle for MVP)
     try:
         summary = _build_summary(domain_pack, story_set)
@@ -340,6 +478,8 @@ async def run_brief_pipeline(
             stats=stats,
             stories=story_set.stories,
             version=1,
+            quality_report=quality_report,
+            gap_report=gap_report,
         )
     except ValidationError as e:
         logger.error("Failed to build SrsBundleLite", exc_info=e)

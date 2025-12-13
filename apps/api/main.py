@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # same pattern as before, just with rag added
-from routers import sessions, crew, trace, download, dda, rag
+from routers import sessions, crew, trace, download, dda, rag, validate
 from schemas import ErrorEnvelope, ErrorObj
 
 app = FastAPI(title="AIMARES API L0", version="0.1.0")
@@ -74,4 +74,7 @@ app.include_router(dda.router, prefix="/dda", tags=["dda"])
 
 # ⭐ RAG router
 app.include_router(rag.router, prefix="/rag", tags=["rag"])
+
+# ⭐ L4 Validate router
+app.include_router(validate.router, prefix="/validate", tags=["validate"])
 

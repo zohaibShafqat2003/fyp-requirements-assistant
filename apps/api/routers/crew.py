@@ -27,7 +27,9 @@ async def _background_run(session_id: str, brief: BriefInput) -> None:
     try:
         await emit_run_event(session_id, type="run_started", data={"message": "L3 pipeline started"})
         bundle = await run_brief_pipeline(session_id=session_id, brief=brief)
+        logger.info(f"Pipeline completed, storing bundle with quality_report={bundle.quality_report is not None}, gap_report={bundle.gap_report is not None}")
         store_result(session_id, bundle)
+        logger.info(f"Bundle stored successfully for session {session_id}")
         set_status(session_id, RunStatus.COMPLETED)
         set_session_status(session_id, "completed")
         await emit_run_event(

@@ -152,24 +152,24 @@ alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000
 
 Railway fully supports Server-Sent Events.
 
-**FastAPI endpoint:**
+**FastAPI endpoint (actual implementation):**
 
 ```python
 from sse_starlette.sse import EventSourceResponse
 
-@app.get("/runs/{run_id}/trace/stream")
-async def sse_trace(run_id: str):
-    return EventSourceResponse(event_generator(run_id))
+@app.get("/trace/{session_id}/stream")
+async def sse_trace(session_id: str):
+    return EventSourceResponse(event_generator(session_id))
 ```
 
 **Frontend listener:**
 
 ```javascript
-const evt = new EventSource(`${API_URL}/runs/${runId}/trace/stream`);
-evt.onmessage = (e) => {
+const evt = new EventSource(`${API_URL}/trace/${sessionId}/stream`);
+evt.addEventListener("trace", (e) => {
   const event = JSON.parse(e.data);
-  // Update trace viewer
-};
+  // Update trace viewer with real agent events
+});
 ```
 
 ### 2.7 Storage (Exports / ZIP Bundles)
@@ -242,7 +242,7 @@ vercel --prod
 Vercel supports SSE from external APIs. No special config needed.
 
 ```javascript
-const evt = new EventSource(`${process.env.NEXT_PUBLIC_API_URL}/runs/${id}/trace/stream`);
+const evt = new EventSource(`${process.env.NEXT_PUBLIC_API_URL}/trace/${sessionId}/stream`);
 ```
 
 ---
@@ -347,12 +347,13 @@ Set in Railway dashboard:
 ### Backend (Railway)
 
 - [ ] FastAPI builds successfully
-- [ ] FAISS index accessible at `/data/faiss`
-- [ ] Orchestrator L3 runner can execute end-to-end
-- [ ] Postgres connected (`DATABASE_URL` set)
-- [ ] Alembic migrations applied
-- [ ] SSE trace works on real run
-- [ ] Download bundle endpoint returns ZIP
+- [ ] FAISS index accessible (hospital RAG corpus loaded)
+- [ ] Orchestrator L3 MVP can execute 2-agent pipeline
+- [ ] Gemini API key configured (`GEMINI_API_KEY`)
+- [ ] SSE trace works on real run (`/trace/{id}/stream`)
+- [ ] DDA endpoints functional (`/dda/detect`, `/dda/prepare`, `/dda/ontology`)
+- [ ] RAG endpoints functional (`/rag/search`, `/rag/glossary/{domain}`, `/rag/ready`)
+- [ ] Download bundle endpoint returns links (`/download/{id}`)
 - [ ] CORS allows Vercel origin
 
 ### Frontend (Vercel)
@@ -364,10 +365,12 @@ Set in Railway dashboard:
 
 ### System-Level
 
-- [ ] Golden Session produces deterministic output
-- [ ] No extra keys in JSON output (RULES.md compliance)
-- [ ] RAG, DDA, Validator, GapAgent all functional
+- [ ] Hospital brief generates real stories via Gemini
+- [ ] DDA detects domain correctly (hospital/school/ecommerce)
+- [ ] RAG search returns relevant context
+- [ ] Trace events show real agent activity (not stubs)
 - [ ] Response format uses `ok` envelope
+- [ ] No extra keys in JSON output (RULES.md compliance)
 
 ---
 

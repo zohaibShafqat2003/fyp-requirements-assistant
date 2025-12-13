@@ -42,3 +42,50 @@ async def get_bundle_links(session_id: str):
     }
 
     return OkEnvelope(ok=True, data=data)
+
+
+@router.get("/{session_id}/info", response_model=OkEnvelope)
+async def get_run_info(session_id: str):
+    """
+    Extended endpoint for UI to get full run information including L4 reports.
+    
+    Returns bundle metadata + quality_report + gap_report for UI tabs.
+    """
+    status = get_status(session_id)
+    bundle = get_result(session_id)
+    
+    if bundle is None:
+        return OkEnvelope(
+            ok=True,
+            data={
+                "session_id": session_id,
+                "status": status.value if status else "unknown",
+                "bundle": None,
+                "quality_report": None,
+                "gap_report": None,
+            },
+        )
+    
+    # Build bundle info
+    bundle_data = {
+        "domain": bundle.domain,
+        "summary": bundle.summary,
+        "stats": bundle.stats,
+        "story_count": len(bundle.stories),
+        "version": bundle.version,
+    }
+    
+    # Extract L4 reports (may be None if validation failed)
+    quality_report = bundle.quality_report.model_dump() if bundle.quality_report else None
+    gap_report = bundle.gap_report.model_dump() if bundle.gap_report else None
+    
+    return OkEnvelope(
+        ok=True,
+        data={
+            "session_id": session_id,
+            "status": status.value if status else "unknown",
+            "bundle": bundle_data,
+            "quality_report": quality_report,
+            "gap_report": gap_report,
+        },
+    )

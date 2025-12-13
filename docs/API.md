@@ -555,17 +555,21 @@ GET /dda/ontology?domain=hospital
 ### 4.5 Start Run (Main RE Pipeline)
 
 ```
-POST /runs
+POST /crew/run/{session_id}
 ```
 
 **Purpose:** Start a new deterministic L3 run for a given session.
+
+**Note:** In the current MVP implementation, `session_id` serves as both the session and run identifier.
 
 **Request Body:**
 
 ```json
 {
-  "session_id": "uuid",
-  "brief_override": "optional; use if you want to tweak the brief for this run only",
+  "title": "Hospital Management System",
+  "scope": "Patients book appointments with doctors...",
+  "constraints": ["HIPAA compliance", "audit logging"],
+  "domain_hint": "hospital",
   "options": {
     "target_stack": "web_rest",
     "include_nfr": true,
@@ -583,8 +587,10 @@ POST /runs
 
 | Field           | Required | Description                              |
 |-----------------|----------|------------------------------------------|
-| `session_id`    | Yes      | Session to run pipeline for              |
-| `brief_override`| No       | Custom brief text for this run only      |
+| `title`         | Yes      | Brief title                              |
+| `scope`         | Yes      | Brief scope description                  |
+| `constraints`   | No       | List of constraints                      |
+| `domain_hint`   | No       | Domain hint for detection                |
 | `options`       | No       | Pipeline options (NFR, APIs, UI)         |
 | `model_config`  | No       | LLM settings (uses defaults if omitted)  |
 
@@ -638,10 +644,10 @@ When using the same `(session_id, brief, provider, model_id, seed, temperature)`
 ### 4.6 Get Run Status & Summary
 
 ```
-GET /runs/{run_id}
+GET /sessions/{session_id}
 ```
 
-**Purpose:** Get run status and SRS bundle summary when available.
+**Purpose:** Get session with run status and SRS bundle summary when available.
 
 **Response (while running):**
 
@@ -837,10 +843,10 @@ Return `400` with `error.code = "RUN_NOT_READY"`.
 ### 4.8 Get Trace Events (Polling)
 
 ```
-GET /runs/{run_id}/trace
+GET /trace/{session_id}
 ```
 
-**Purpose:** Retrieve trace events for a run (for simple polling).
+**Purpose:** Retrieve trace events for a session (for simple polling).
 
 **Query Params:**
 
@@ -892,7 +898,7 @@ GET /runs/{run_id}/trace
 ### 4.9 Live Trace Streaming (SSE)
 
 ```
-GET /runs/{run_id}/trace/stream
+GET /trace/{session_id}/stream
 ```
 
 **Content-Type:** `text/event-stream`
@@ -1062,10 +1068,11 @@ def get_model_client(provider: str = None, model_id: str = None):
 
 ```bash
 # Using OpenAI instead of Gemini (future feature)
-curl -X POST /api/v1/runs \
+curl -X POST /api/v1/crew/run/{session_id} \
   -H "Content-Type: application/json" \
   -d '{
-    "session_id": "uuid",
+    "title": "Hospital Management System",
+    "scope": "Patients book appointments...",
     "model_config": {
       "provider": "openai",
       "model_id": "gpt-4.1-mini",
@@ -1075,24 +1082,23 @@ curl -X POST /api/v1/runs \
   }'
 ```
 
-### Endpoint Quick Reference
+### Endpoint Quick Reference (Actual Implementation)
 
-| Method | Endpoint                              | Purpose                    | Layer |
-|--------|---------------------------------------|----------------------------|-------|
-| GET    | `/health`                             | Health check               | L0    |
-| GET    | `/models`                             | List supported providers   | L0    |
-| POST   | `/sessions`                           | Create session             | L0    |
-| GET    | `/sessions/{session_id}`              | Get session + runs         | L0    |
-| POST   | `/sessions/{session_id}/preview-dda`  | Preview domain & DDAs      | L1    |
-| POST   | `/dda/detect`                         | Detect domain from brief   | L1 ✅ |
-| POST   | `/dda/prepare`                        | Full L1 pipeline → AgentKit| L1 ✅ |
-| GET    | `/dda/ontology`                       | Get domain ontology        | L1 ✅ |
-| POST   | `/runs`                               | Start pipeline run         | L3    |
-| GET    | `/runs/{run_id}`                      | Get run status & summary   | L3    |
-| GET    | `/runs/{run_id}/artifacts`            | Get full SRS bundle        | L5    |
-| GET    | `/runs/{run_id}/trace`                | Get trace events (polling) | L0    |
-| GET    | `/runs/{run_id}/trace/stream`         | Live trace (SSE)           | L0    |
-| GET    | `/download/{session_id}`              | Get download links         | L5    |
+| Method | Endpoint                              | Purpose                    | Status |
+|--------|---------------------------------------|----------------------------|--------|
+| GET    | `/health`                             | Health check               | ✅     |
+| POST   | `/sessions`                           | Create session             | ✅     |
+| GET    | `/sessions/{session_id}`              | Get session                | ✅     |
+| POST   | `/sessions/{session_id}/preview-dda`  | Preview domain & DDAs      | ✅ L1  |
+| POST   | `/dda/detect`                         | Detect domain from brief   | ✅ L1  |
+| POST   | `/dda/prepare`                        | Full L1 pipeline → AgentKit| ✅ L1  |
+| GET    | `/dda/ontology`                       | Get domain ontology        | ✅ L1  |
+| POST   | `/crew/run/{session_id}`              | Start pipeline run         | ✅ L3  |
+| GET    | `/trace/{session_id}/stream`          | Live trace (SSE)           | ✅     |
+| GET    | `/download/{session_id}`              | Get bundle download links  | ✅     |
+| POST   | `/rag/search`                         | Semantic search            | ✅ L2  |
+| GET    | `/rag/ready`                          | RAG health check           | ✅ L2  |
+| GET    | `/rag/glossary/{domain}`              | Get domain glossary        | ✅ L2  |
 
 ---
 

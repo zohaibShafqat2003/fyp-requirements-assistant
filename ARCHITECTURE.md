@@ -109,18 +109,18 @@ All of this runs through a **deterministic, traceable, multi-agent pipeline** bu
 - `run_status`: `pending` | `running` | `completed` | `failed`
 - List of trace events (JSON)
 
-#### FastAPI Gateway
+#### FastAPI Gateway (Actual Routes)
 
-| Router           | Endpoints                                              |
-|------------------|--------------------------------------------------------|
-| `/sessions`      | `POST /` create session                                |
-| `/runs`          | `POST /` start RE run, `GET /:run_id` fetch bundle     |
-| `/runs/:id/trace`| `GET` stream trace events (SSE)                        |
-| `/dda/*`         | `/detect`, `/ontology`, `/prepare`                     |
-| `/rag/*`         | `/search`, `/glossary/:domain`                         |
-| `/validate/*`    | `/requirements`, `/dedupe`, `/coverage`                |
-| `/compose/*`     | `/stories`, `/srs`, `/traceability/:session_id`        |
-| `/download/*`    | `GET /:id` returns `BundleLinks`                       |
+| Router           | Endpoints                                              | Status |
+|------------------|--------------------------------------------------------|--------|
+| `/sessions`      | `POST /` create, `GET /{id}` get                       | ✅     |
+| `/crew`          | `POST /run/{session_id}` start run                     | ✅     |
+| `/trace`         | `GET /{session_id}/stream` SSE trace                   | ✅     |
+| `/dda/*`         | `/detect`, `/ontology`, `/prepare`                     | ✅ L1  |
+| `/rag/*`         | `/search`, `/glossary/{domain}`, `/ready`              | ✅ L2  |
+| `/download/*`    | `GET /{session_id}` returns bundle links               | ✅     |
+| `/validate/*`    | `/requirements`, `/dedupe`, `/coverage`                | 📦     |
+| `/compose/*`     | `/stories`, `/srs`, `/traceability`                    | 📦     |
 
 **Gateway Duties**:
 - Validate inputs (Pydantic)
@@ -159,7 +159,12 @@ Session, AgentConfig, Story, NFR, API, QualityReport, GapReport, SRS, TraceEvent
 
 **Purpose**: Interpret the brief and extract domain, key roles, main journeys. Construct Dynamic Domain Agent (DDA) definitions per role.
 
-**Status**: v1 complete (rules-only, no LLM). See `docs/layers/L1-DDA.md` for full specification.
+**Status**: ✅ **v1 COMPLETE** (rules-based detection, agent factory, knowledge packs, ontology catalog)
+
+**Implementation Date**: December 2025  
+**Test Coverage**: 20+ unit & integration tests passing
+
+See `docs/layers/L1-DDA.md` for full specification.
 
 #### Components
 
@@ -229,9 +234,18 @@ Session, AgentConfig, Story, NFR, API, QualityReport, GapReport, SRS, TraceEvent
 
 ---
 
-### L2 — RAG Subsystem (Shared Retrieval)
+### L2 — RAG Subsystem (Shared Retrieval) ✅ IMPLEMENTED
 
 **Purpose**: Provide contextual knowledge to agents — requirements templates, domain samples, RE guidelines.
+
+**Status**: ✅ **COMPLETE** (FAISS index, glossary, ingest pipeline, search endpoint)
+
+**Implementation Details:**
+- FAISS FlatIP index with sentence-transformers embeddings
+- Domain-filtered semantic search
+- Glossary-based query normalization  
+- Manifest-tracked deterministic builds
+- `/rag/search`, `/rag/glossary/{domain}`, `/rag/ready` endpoints operational
 
 #### Document Ingestion
 
@@ -322,9 +336,20 @@ Returns canonicals, synonyms, normalization rules.
 
 ---
 
-### L3 — Orchestration (MAF Workflow Runner)
+### L3 — Orchestration (MAF Workflow Runner) ✅ IMPLEMENTED MVP
 
 **Purpose**: Turn a brief into a structured SRS bundle through a deterministic, replayable multi-agent pipeline.
+
+**Status**: ✅ **MVP COMPLETE** (2-agent pipeline with real LLM integration)
+
+**Current Implementation (December 2025):**
+- SystemAnalystAgent: Brief → ContextPack (with RAG integration)
+- BusinessAnalystAgent: ContextPack → User Stories
+- Real Gemini 2.5 Flash API calls
+- Deterministic configuration (temperature=0.0, seed=42)
+- Trace event emission
+- Background task execution
+- SSE streaming
 
 **Framework**: Microsoft Agentic Framework (MAF)
 **Mode**: Sequential workflow (no parallel branching)
@@ -345,15 +370,17 @@ Returns canonicals, synonyms, normalization rules.
 
 Each agent has: a **role**, a **goal**, optional **tools** (RAG, validator), and a **strict JSON output schema**.
 
-| Agent               | Input                              | Output                                   |
-|---------------------|------------------------------------|------------------------------------------|
-| **SystemAnalystAgent** | brief, DDAs, domain             | ContextPack, refined requirement understanding |
-| **BusinessAnalystAgent** | brief, DDAs, ContextPack      | User stories (title, description, persona, objective, flow, ACs), SRS skeleton |
-| **UIUXAnalystAgent** | BA output, domain, DDAs           | Screen list, UI flows, UI-related ACs    |
-| **LeadDeveloperAgent** | stories, UI flows, domain, tech stack | API endpoints, schemas (req/res), major components |
-| **ValidatorAgent**  | stories, APIs, NFRs candidate      | Validated stories (INVEST-scored), quality issues, improvements |
-| **GapFinderAgent**  | validated stories, domain, ContextPack | Missing flows, additional stories, edge cases |
-| **ComposerAgent**   | all validated content              | SRSBundle JSON (final assembly)          |
+| Agent               | Status | Input                              | Output                                   |
+|---------------------|--------|------------------------------------| -----------------------------------------|
+| **SystemAnalystAgent** | ✅     | brief, DDAs, domain             | ContextPack, refined requirement understanding |
+| **BusinessAnalystAgent** | ✅     | brief, DDAs, ContextPack      | User stories (title, description, persona, objective, flow, ACs), SRS skeleton |
+| **UIUXAnalystAgent** | 📦     | BA output, domain, DDAs           | Screen list, UI flows, UI-related ACs    |
+| **LeadDeveloperAgent** | 📦     | stories, UI flows, domain, tech stack | API endpoints, schemas (req/res), major components |
+| **ValidatorAgent**  | 📦     | stories, APIs, NFRs candidate      | Validated stories (INVEST-scored), quality issues, improvements |
+| **GapFinderAgent**  | 📦     | validated stories, domain, ContextPack | Missing flows, additional stories, edge cases |
+| **ComposerAgent**   | 📦     | all validated content              | SRSBundle JSON (final assembly)          |
+
+**Legend**: ✅ Implemented | 📦 Planned
 
 **Tools available to agents**: RAG retriever, quality checker, trace manager
 
@@ -443,9 +470,11 @@ priority = (invest_delta * 0.4) + (coverage_delta * 0.4) + (novelty_score * 0.2)
 
 ---
 
-### L4 — Quality & Governance
+### L4 — Quality & Governance 📦 NOT YET IMPLEMENTED
 
 **Purpose**: Evaluate and enforce requirements quality with measurable signals.
+
+**Status**: 📦 **PLANNED** (design complete, implementation pending)
 
 #### INVEST Checker
 
@@ -522,9 +551,11 @@ Ensure coverage across:
 
 ---
 
-### L5 — Artifact Composer (Output)
+### L5 — Artifact Composer (Output) 📦 NOT YET IMPLEMENTED
 
 **Purpose**: Assemble all validated content into export-ready bundles.
+
+**Status**: 📦 **PLANNED** (design complete, implementation pending)
 
 #### Artifacts
 
@@ -627,9 +658,16 @@ story_id, ac_id, nfr_id, api_id, test_id, coverage_flag, notes
 
 ---
 
-### L6 — Storage & Ops
+### L6 — Storage & Ops 📦 PARTIAL IMPLEMENTATION
 
 **Purpose**: Persist everything needed to replay and inspect runs.
+
+**Status**: 📦 **PARTIAL** (in-memory store only, no PostgreSQL yet)
+
+**Current Storage:**
+- In-memory dictionaries for runs and sessions
+- asyncio.Queue for trace events
+- No database persistence yet
 
 #### Postgres Schema
 

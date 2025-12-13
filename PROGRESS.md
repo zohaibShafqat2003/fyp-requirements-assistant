@@ -110,7 +110,7 @@ fyp-requirements-assistant/
 │   │   │   ├── __init__.py                  # Package init
 │   │   │   ├── client.py                    # ModelClient with GeminiBackend
 │   │   │   ├── state.py                     # RunConfig, ContextPack, StorySet, SrsBundleLite
-│   │   │   ├── runner.py                    # run_brief_pipeline (main L3 pipeline)
+│   │   │   ├── runner.py                    # run_brief_pipeline (main L3+L4 pipeline)
 │   │   │   ├── store.py                     # In-memory run state + trace queues
 │   │   │   │
 │   │   │   └── 📁 agents/
@@ -118,12 +118,20 @@ fyp-requirements-assistant/
 │   │   │       ├── system_analyst.py        # SystemAnalystAgent
 │   │   │       └── business_analyst.py      # BusinessAnalystAgent
 │   │   │
+│   │   ├── 📁 validate/                     # L4 — Quality & Governance Subsystem
+│   │   │   ├── __init__.py                  # Package init
+│   │   │   ├── models.py                    # StoryForValidation, QualityReport, GapReport, etc.
+│   │   │   ├── rules.py                     # INVEST + ISO scoring engine
+│   │   │   ├── ambiguity.py                 # Ambiguity detection
+│   │   │   ├── dedupe.py                    # Story deduplication (embeddings + cosine)
+│   │   │   └── coverage.py                  # Coverage auditing (journeys/roles/NFRs)
+│   │   │
 │   │   └── 📁 routers/                      # API route handlers
 │   │       ├── sessions.py                  # POST/GET /sessions + preview-dda
 │   │       ├── dda.py                       # POST /dda/detect, /dda/prepare, GET /dda/ontology
-│   │       ├── crew.py                      # POST /crew/run/{id} (triggers L3 pipeline)
+│   │       ├── crew.py                      # POST /crew/run/{id} (triggers L3+L4 pipeline)
 │   │       ├── trace.py                     # GET /trace/{id}/stream (SSE)
-│   │       ├── download.py                  # GET /download/{id} (bundle metadata)
+│   │       ├── download.py                  # GET /download/{id} (bundle + quality/gap reports)
 │   │       └── rag.py                       # GET /rag/ready, /rag/glossary/{domain}; POST /rag/search
 │   │
 │   │   └── 📁 tests/                        # L1 unit & integration tests
@@ -160,12 +168,16 @@ fyp-requirements-assistant/
 │           │   ├── 📁 run/
 │           │   │   └── 📁 [id]/
 │           │   │       ├── page.tsx         # Run page (server component)
-│           │   │       └── RunClient.tsx    # Live trace viewer (color-coded, expandable details)
+│           │   │       └── RunClient.tsx    # Live trace viewer with Quality/Gaps tabs
 │           │   │
 │           │   └── 📁 sessions/
 │           │       └── 📁 [sessionId]/
 │           │           ├── page.tsx         # Session detail page
 │           │           └── DdaPreviewPanel.tsx  # DDA preview UI component
+│           │
+│           ├── 📁 components/
+│           │   ├── QualityPanel.tsx         # L4 Quality report visualization (INVEST+ISO scores)
+│           │   └── GapPanel.tsx             # L4 Gap report visualization (coverage+duplicates)
 │           │
 │           ├── 📁 hooks/
 │           │   └── useEventSource.ts        # SSE hook with reconnect
@@ -175,7 +187,9 @@ fyp-requirements-assistant/
 │           │       └── dda.ts               # DDA API client functions
 │           │
 │           └── 📁 types/
-│               └── ddaPreview.ts            # DDA preview TypeScript types
+│               ├── ddaPreview.ts            # DDA preview TypeScript types
+│               ├── quality.ts               # Quality report types (L4)
+│               └── gaps.ts                  # Gap report types (L4)
 │   │   │   │       ├── stories.jsonl        # Domain stories corpus
 │   │   │   │       └── domain-glossary.yaml # Terms, synonyms, stop-phrases
 │   │   │   │
@@ -363,7 +377,7 @@ fyp-requirements-assistant/
 | **API Integration** | ✅ | `/crew/run/{id}` triggers background task, `/trace/{id}/stream` SSE, `/download/{id}/info` |
 | **Trace Enrichment** | ✅ | All events include `message` field + structured data (DDA preview, RAG snippets, story samples) |
 | **UI Enhancement** | ✅ | Card-based trace display with expandable details, color-coded agents, gradient backgrounds |
-| Quality Engine (L4) | 🔲 | INVEST scoring, dedupe, coverage |
+| Quality Engine (L4) | ✅ | INVEST scoring, dedupe, coverage (integrated into orchestrator pipeline) |
 | Artifact Composer (L5) | 🔲 | SRS, Stories, Traceability generation |
 | Storage (L6) | 🔲 | PostgreSQL, FAISS persistence |
 
@@ -467,9 +481,9 @@ es.onerror = () => es.close(); // no reconnect for L0
 |-------|------|---------|--------|
 | L0 | Input & Presentation | UI + API Gateway | ✅ Complete |
 | L1 | DDA Subsystem | Domain detection, agent building | ✅ Complete (v1: rules-only) |
-| L2 | RAG Subsystem | Knowledge retrieval | 🔲 |
-| L3 | Orchestration | Multi-agent pipeline | 🔲 |
-| L4 | Quality & Governance | INVEST scoring, validation | 🔲 |
+| L2 | RAG Subsystem | Knowledge retrieval | ✅ Complete |
+| L3 | Orchestration | Multi-agent pipeline | ✅ Complete |
+| L4 | Quality & Governance | INVEST scoring, validation | ✅ Complete (Phase 4) |
 | L5 | Artifact Composer | SRS, Stories, Matrix generation | 🔲 |
 | L6 | Storage & Ops | PostgreSQL, FAISS, exports | 🔲 |
 
@@ -611,6 +625,11 @@ pnpm dev
 | `docs/L0-UI-GATEWAY.md` | Layer 0 implementation guide (UI & API Gateway) |
 | `docs/layers/L1-DDA.md` | Layer 1 DDA subsystem spec & implementation guide |
 | `docs/layers/L1-domain-detection-refactor.md` | L1 dynamic domain detection refactor spec |
+| `docs/layers/L2-RAG.md` | Layer 2 RAG subsystem spec |
+| `docs/layers/L3-MVP-Orchestrator.md` | Layer 3 orchestrator spec |
+| `docs/layers/L4-QUALITY.md` | Layer 4 quality & governance spec |
+| `PHASE4-IMPLEMENTATION.md` | L4 backend implementation guide |
+| `L4-UI-INTEGRATION.md` | L4 frontend integration guide |
 | `PROGRESS.md` | This file — current state |
 
 ---
@@ -659,6 +678,7 @@ pnpm dev
 | 2025-12-08 | L2 RAG Subsystem | ✅ Done | — | Begin L3 | FAISS vector search, sentence-transformers embeddings, domain-filtered retrieval, glossary normalization |
 | 2025-12-08 | L3 Orchestrator MVP | ✅ Done | — | Begin L4 | Two-agent pipeline (SystemAnalyst → BusinessAnalyst), ModelClient with Gemini, RAG integration, enriched trace events with 0.2s delays, UI enhancements (home + run pages) |
 | 2025-12-13 | Zod v4 migration fix | ✅ Done | — | — | Fixed `z.record()` syntax in contracts package (now requires two args: `z.record(z.string(), z.unknown())`), rebuilt TypeScript definitions |
+| 2025-12-13 | L4 Quality & Governance | ✅ Done | — | Begin L5 | **COMPLETE**: INVEST + ISO scoring, ambiguity detection, deduplication (embeddings + cosine similarity), coverage auditing (journeys/roles/NFRs), integrated into orchestrator pipeline, `/download/{id}/info` endpoint extended, UI with Quality+Gaps tabs, improved readability (better contrast, larger text), all field mismatches fixed (roles_covered/roles_missing, type/id, story_qualities/ambiguities), domain normalization handles "Hospital Management" → "hospital", 29 unit tests passing |
 
 ---
 
@@ -792,7 +812,40 @@ Start with **in-memory or SQLite** while wiring the orchestrator. Plug in **Post
    - **Status Indicators**: Animated badges (pulsing dot when running, checkmark when done)
    - **Artifacts Grid**: Icon-based cards with hover effects
 
-Next: L4 (Quality Engine)
-1. INVEST scoring for user stories
-2. Deduplication and coverage analysis
-3. Gap detection and recommendations
+### L4 (Quality & Governance Layer) ✅ COMPLETE
+- ✅ **Phase 4.0-4.2**: Backend implementation complete
+  - INVEST scoring (Independent, Negotiable, Valuable, Estimable, Small, Testable)
+  - ISO-29148 scoring (Necessary, Unambiguous, Verifiable, Achievable, Traceable)
+  - Ambiguity detection with suggestions
+  - Story deduplication using sentence embeddings + cosine similarity
+  - Coverage auditing: journeys, roles, NFR categories
+  - Models: `StoryForValidation`, `QualityReport`, `GapReport`, `CoverageSummary`
+- ✅ **Phase 4.3**: API Layer
+  - Extended `/download/{id}/info` endpoint to return `quality_report` and `gap_report`
+  - Proper model serialization with `model_dump()`
+- ✅ **Phase 4.4**: Frontend Integration
+  - TypeScript interfaces: `quality.ts`, `gaps.ts`
+  - `QualityPanel` component: Global summary, per-story INVEST+ISO scores, ambiguities
+  - `GapPanel` component: Coverage summary (journeys/roles/NFRs), gap items, duplicates
+  - Three-tab navigation: Trace | Quality | Gaps
+  - Improved UI: Better contrast, larger text, color-coded badges, clear visual hierarchy
+- ✅ **Bug Fixes Applied**:
+  - Fixed `_to_story_for_validation()` field mapping with defensive `getattr()`
+  - Fixed `aggregate_scores()` to accept single objects (not just lists)
+  - Fixed model field mismatches: `StoryQuality`, `GlobalQualitySummary`, `QualityReport`, `CoverageResult`
+  - Fixed frontend interfaces: `roles_covered`/`roles_missing` (not personas), `type`/`id` (not gap_type/gap_id)
+  - Fixed domain normalization: "Hospital Management" → "hospital" in loaders
+  - Fixed `compute_coverage()` to extract domain from `ontology_ref` parameter
+  - Removed async complexity from `_run_quality_and_gaps()` helper
+- ✅ **Testing**: 29 unit tests passing
+- ✅ **Documentation**: `L4-QUALITY.md`, `PHASE4-IMPLEMENTATION.md`, `L4-UI-INTEGRATION.md`
+
+**🎉 L4 is fully operational!** Pipeline now runs: L1 (DDA) → L2 (RAG) → L3 (Orchestrator) → L4 (Quality + Governance)
+
+---
+
+## Next: L5 (Artifact Composer)
+1. SRS document generation (IEEE-830 format)
+2. User stories export (Markdown/JSON)
+3. Traceability matrix generation
+4. API specification generation
