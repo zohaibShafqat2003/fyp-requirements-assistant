@@ -551,63 +551,98 @@ Ensure coverage across:
 
 ---
 
-### L5 — Artifact Composer (Output) 📦 NOT YET IMPLEMENTED
+### L5 — Artifact Composer (Output) 📦 ✅ COMPLETE
 
-**Purpose**: Assemble all validated content into export-ready bundles.
+**Purpose**: Convert pipeline outputs (ContextPack, StorySet, QualityReport, GapReport, DomainPack) into finalized, deterministic engineering artifacts ready for hand-off to development teams.
 
-**Status**: 📦 **PLANNED** (design complete, implementation pending)
+**Status**: ✅ **IMPLEMENTED** (Phase 6 complete)
 
-#### Artifacts
+#### Implementation Snapshot
 
-- **SRSBundle** (main JSON structure)
-- **StorySet** (flattened list, grouped by actor/feature)
-- **TraceabilityMatrix** (requirement ↔ user story ↔ API ↔ UI)
-- **Compact SRS Text View** (for UI rendering)
+- **Module**: `apps/api/composer/`
+- **Entry Point**: `compose_all(run_id, context_pack, story_set, quality_report, gap_report, domain_pack) → BundleArtifacts`
+- **Determinism**: All generators use stable sorting (journey → title → id), fixed CSV headers, alphabetical resource ordering
+- **API Exposure**:
+  - `GET /download/{id}/info` — Returns artifact metadata and URLs
+  - `GET /download/{id}/artifact/{name}` — Downloads individual artifact files
+- **Testing**: 19 unit tests covering all artifact types
 
-#### SRSBundle JSON Structure
+#### Artifacts Generated
 
+| Artifact | Format | Description |
+|----------|--------|-------------|
+| `stories.json` | JSON | Canonical story export with v1 schema, deterministic ordering |
+| `stories.md` | Markdown | Human-readable story document grouped by journey |
+| `srs.md` | Markdown | IEEE-830 compliant SRS document |
+| `traceability.csv` | CSV | Story ↔ Persona ↔ Journey ↔ NFR Tags ↔ AC matrix |
+| `api_spec.md` | Markdown | Draft REST API specification inferred from stories |
+| `quality.json` | JSON | L4 quality metrics and validation results |
+| `trace.jsonl` | JSON Lines | Complete pipeline execution trace (1 event per line) |
+| `manifest.json` | JSON | Artifact manifest with metadata, sizes, SHA-256 hashes |
+| `bundle.zip` | ZIP | Complete archive of all artifacts + manifest |
+
+#### SRS Document Structure (srs.md)
+
+Generated SRS follows IEEE-830 / ISO-29148 structure:
+
+**Section 1 — Introduction**
+- Purpose
+- Scope
+- Definitions / Abbreviations
+
+**Section 2 — Overall Description**
+- User Classes & Personas
+- System Goals
+- Assumptions & Constraints
+
+**Section 3 — Functional Requirements**
+- Stories grouped by journey (deterministic ordering)
+- Each story includes: FR-{id}, title, persona, description, acceptance criteria
+- Journey subsections (3.1, 3.2, etc.)
+
+**Section 4 — Quality Requirements**
+- L4 quality summary (total stories, passed/warned/failed, average score)
+- References to INVEST and ISO-29148 metrics
+
+**Section 5 — Known Gaps**
+- Reference to L4 Gap Report
+- Coverage issues (missing journeys, roles, NFR categories)
+
+**Section 6 — Appendix**
+- Revision history
+- Glossary (placeholder for future expansion)
+
+#### Story Exports (stories.json + stories.md)
+
+**stories.json**:
 ```json
 {
-  "id": "bundle-uuid",
-  "version": 1,
-  "checksum": "sha256...",
-  "domain": "Hospital Management",
-  "stories": [...],
-  "nfrs": [...],
-  "apis": [...],
-  "ui_screens": [...],
-  "traceability": [...]
+  "version": "v1",
+  "stories": [
+    {
+      "id": "story-001",
+      "title": "Book appointment",
+      "journey": "appointment booking",
+      "persona": "Patient",
+      "story": "As a Patient, I want to...",
+      "objective": "Enable appointment scheduling",
+      "flow": [...],
+      "ac": [...],
+      "tags": [...]
+    }
+  ]
 }
 ```
 
-#### User Stories Booklet — `/compose/stories`
+**stories.md** — Grouped by journey with headers, tags, and formatted AC lists
 
-**Outputs**: `stories.md`, `stories.pdf`, `stories.csv`
+#### Traceability Matrix (traceability.csv)
 
-**Grouping**: Journey (A→Z) → Persona → story_id (lexicographic)
+CSV with columns: `story_id, title, persona, journey, nfr_tags, acceptance_criteria`
 
-**Content per story**:
-- Header: story_id, title, journey, persona, tags[]
-- Description: 2–4 lines, terminology normalized
-- Acceptance Criteria: ≤ 6, Given–When–Then format
-- Trace links: nfr_ids[], api_ids[]
-
-**CSV Schema**:
-```
-story_id, title, journey, persona, tags, description, ac_1...ac_6, api_ids, nfr_ids, updated_at, source_hash
-```
-
-#### SRS Assembler — `/compose/srs`
-
-**Outputs**: `SRS.docx`, `SRS.pdf` (optional)
-
-**Section Map (IEEE-830 / ISO-29148)**:
-
-| Section | Content                                              |
-|---------|------------------------------------------------------|
-| 1       | Introduction (purpose, scope, definitions, refs)     |
-| 2       | Overall Description (perspective, users, assumptions)|
-| 3       | System Features (map to stories)                     |
+- Stories sorted by ID for stability
+- Multiple ACs joined with ` || ` delimiter
+- NFR tags comma-separated
 | 4       | External Interface Requirements (UI, API, HW, Comm)  |
 | 5       | Nonfunctional Requirements (Perf, Security, etc.)    |
 | 6       | Data Requirements (entities, schemas, retention)     |

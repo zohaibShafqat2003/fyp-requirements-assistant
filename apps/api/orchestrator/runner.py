@@ -19,7 +19,7 @@ from rag.models import RagSearchFilters
 from orchestrator.client import ModelClient, ModelConfig
 from orchestrator.state import ContextPack, StorySet, SrsBundleLite
 from orchestrator.agents import SystemAnalystAgent, BusinessAnalystAgent
-from orchestrator.store import emit_trace
+from orchestrator.store import emit_trace, store_artifacts
 
 # L4 validation components (Phase 4)
 from validate.models import (
@@ -33,6 +33,9 @@ from validate.rules import score_invest, score_iso, aggregate_scores
 from validate.ambiguity import detect_ambiguities
 from validate.dedupe import dedupe_stories
 from validate.coverage import compute_coverage
+
+# L5 composer components (Phase 1/2)
+from composer import compose_all
 
 logger = logging.getLogger(__name__)
 
@@ -466,6 +469,42 @@ async def run_brief_pipeline(
         # Non-fatal: log but continue with None reports
         quality_report = None
         gap_report = None
+
+    # 5c) L5: Composer - Generate downloadable artifacts (Phase 1/2)
+    try:
+        await emit_trace(
+            session_id,
+            agent="Composer",
+            type="composer_started",
+            data={
+                "message": "L5 Composer started - generating artifacts",
+            },
+        )
+        
+        artifacts = compose_all(
+            run_id=session_id,
+            context_pack=context_pack,
+            story_set=story_set,
+            quality_report=quality_report,
+            gap_report=gap_report,
+            domain_pack=domain_pack,
+        )
+        
+        store_artifacts(session_id, artifacts)
+        
+        await emit_trace(
+            session_id,
+            agent="Composer",
+            type="composer_done",
+            data={
+                "message": "L5 Composer completed",
+                "artifact_count": len(artifacts.artifacts),
+            },
+        )
+        await asyncio.sleep(0.2)
+    except Exception as e:  # noqa: BLE001
+        logger.error("L5 Composer failed", exc_info=e)
+        # Non-fatal: log but continue without artifacts
 
     # 6) Compose SrsBundleLite (minimal bundle for MVP)
     try:

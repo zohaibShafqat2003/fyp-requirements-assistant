@@ -26,6 +26,12 @@ type RunInfo = {
   } | null;
   quality_report?: QualityReport | null;
   gap_report?: GapReport | null;
+  artifacts?: Array<{
+    name: string;
+    content_type: string;
+    size_bytes: number;
+    url: string;
+  }>;
 };
 
 // Agent color mapping for visual distinction
@@ -275,36 +281,104 @@ export function RunClient({ sessionId, apiBase }: Props) {
             Generated Artifacts
           </h2>
 
-          {!links ? (
-            <div className="flex items-center gap-3 text-slate-500 bg-slate-50 p-4 rounded-lg">
-              <svg className="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              <span>Artifacts will be ready once the pipeline completes…</span>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {[
-                { label: "User Stories", url: links.stories_url, icon: "📝" },
-                { label: "SRS Document", url: links.srs_url, icon: "📄" },
-                { label: "Matrix", url: links.matrix_url, icon: "📊" },
-                { label: "Quality Report", url: links.quality_url, icon: "✅" },
-                { label: "Trace Log", url: links.trace_url, icon: "🔍" },
-                { label: "Bundle (ZIP)", url: links.zip_url, icon: "📦" },
-              ].map((item) => (
-                <a
-                  key={item.label}
-                  href={item.url}
-                  className="flex items-center gap-2 p-3 border border-slate-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors group"
-                >
-                  <span className="text-2xl">{item.icon}</span>
-                  <span className="text-sm font-medium text-slate-700 group-hover:text-blue-700">
-                    {item.label}
-                  </span>
-                </a>
-              ))}
-            </div>
-          )}
+          {(() => {
+            // Helper to find artifact by name
+            const findArtifact = (name: string) =>
+              runInfo?.artifacts?.find((a) => a.name === name);
+
+            // Define all possible artifact cards
+            const artifactCards = [
+              {
+                id: "stories-md",
+                label: "User Stories",
+                description: "All generated user stories (Markdown)",
+                icon: "📝",
+                artifactName: "stories.md",
+              },
+              {
+                id: "srs",
+                label: "SRS Document",
+                description: "IEEE-style SRS (Markdown)",
+                icon: "📄",
+                artifactName: "srs.md",
+              },
+              {
+                id: "matrix",
+                label: "Traceability Matrix",
+                description: "Story → Journey → Persona (CSV)",
+                icon: "📊",
+                artifactName: "traceability.csv",
+              },
+              {
+                id: "api-spec",
+                label: "API Specification",
+                description: "Inferred REST endpoints (Markdown)",
+                icon: "🔌",
+                artifactName: "api_spec.md",
+              },
+              {
+                id: "quality",
+                label: "Quality Report",
+                description: "Validation metrics (JSON)",
+                icon: "✅",
+                artifactName: "quality.json",
+              },
+              {
+                id: "trace",
+                label: "Trace Log",
+                description: "Full pipeline trace (JSON Lines)",
+                icon: "🔍",
+                artifactName: "trace.jsonl",
+              },
+              {
+                id: "bundle",
+                label: "Bundle (ZIP)",
+                description: "All artifacts + manifest",
+                icon: "📦",
+                artifactName: "bundle.zip",
+              },
+            ];
+
+            return (
+              <div className="grid gap-4 md:grid-cols-3">
+                {artifactCards.map((card) => {
+                  const artifact = findArtifact(card.artifactName);
+                  const disabled = !artifact;
+
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      onClick={() => artifact && window.open(`${apiBase}${artifact.url}`, "_blank")}
+                      disabled={disabled}
+                      className={`flex flex-col items-start rounded-xl border p-4 text-left transition ${
+                        disabled
+                          ? "cursor-not-allowed opacity-60 bg-slate-50"
+                          : "cursor-pointer hover:border-blue-500 hover:bg-blue-50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-2">
+                        <span className="text-2xl">{card.icon}</span>
+                        <div className="text-sm font-semibold text-slate-800">{card.label}</div>
+                      </div>
+                      <p className="text-xs text-slate-500 mb-2">
+                        {card.description}
+                      </p>
+                      {!disabled && artifact ? (
+                        <p className="text-[11px] text-slate-400">
+                          {(artifact.size_bytes / 1024).toFixed(1)} KB · {artifact.content_type}
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-slate-400">
+                          {runInfo?.artifacts ? "Not available for this run" : "Waiting for pipeline to complete…"}
+                        </p>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

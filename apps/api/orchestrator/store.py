@@ -6,6 +6,7 @@ from enum import Enum
 from typing import Any, Dict, Optional, List
 
 from orchestrator.state import SrsBundleLite
+from composer.models import BundleArtifacts
 
 
 class RunStatus(str, Enum):
@@ -19,10 +20,12 @@ class RunStatus(str, Enum):
 RUN_STATUS: Dict[str, RunStatus] = {}
 RUN_RESULTS: Dict[str, SrsBundleLite] = {}
 RUN_ERRORS: Dict[str, str] = {}
+RUN_ARTIFACTS: Dict[str, BundleArtifacts] = {}
 
 # Per-run trace streams
 TRACE_QUEUES: Dict[str, asyncio.Queue] = {}
 TRACE_IDX: Dict[str, int] = {}
+RUN_TRACES: Dict[str, List[Dict[str, Any]]] = {}  # Mirrored trace events for L5
 
 
 def init_run(session_id: str) -> None:
@@ -104,7 +107,14 @@ async def emit_trace(
     }
 
     TRACE_IDX[session_id] = idx + 1
+    
+    # 1) Live SSE (existing behavior)
     await queue.put(event)
+    
+    # 2) Mirror to RUN_TRACES for L5 trace.jsonl artifact
+    if session_id not in RUN_TRACES:
+        RUN_TRACES[session_id] = []
+    RUN_TRACES[session_id].append(event)
 
 
 async def emit_run_event(
@@ -132,3 +142,26 @@ def snapshot_trace_events(session_id: str) -> List[Dict[str, Any]]:
     # NOTE: For MVP we are streaming from the queue only.
     # You can maintain a separate list if you want durable history.
     return []
+
+
+def store_artifacts(run_id: str, artifacts: BundleArtifacts) -> None:
+    """
+    Save all L5 artifacts for a run in memory.
+    Called from run_brief_pipeline after composer finishes.
+    """
+    RUN_ARTIFACTS[run_id] = artifacts
+
+
+def get_artifacts(run_id: str) -> Optional[BundleArtifacts]:
+    """
+    Retrieve artifacts for a run, or None if not available.
+    """
+    return RUN_ARTIFACTS.get(run_id)
+
+
+def get_trace_records(run_id: str) -> Optional[List[Dict[str, Any]]]:
+    """
+    Get all trace records for a run, or None if none stored.
+    Used by L5 Composer to generate trace.jsonl.
+    """
+    return RUN_TRACES.get(run_id)
