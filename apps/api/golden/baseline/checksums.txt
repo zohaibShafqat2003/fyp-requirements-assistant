@@ -1,0 +1,3 @@
+# PLACEHOLDER - Populated after first golden run
+# Format: <sha256>  <filename>
+# Replace this file with actual checksums.txt from first golden run

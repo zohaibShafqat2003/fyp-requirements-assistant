@@ -1,0 +1,38 @@
+{
+  "_comment": "Golden Run Configuration - DO NOT MODIFY without updating baseline",
+  "schema_version": "golden-config/v1",
+  
+  "determinism": {
+    "seed": 42,
+    "temperature": 0.0,
+    "top_p": 0.3,
+    "_note": "temperature=0.0 ensures deterministic LLM outputs"
+  },
+  
+  "rag": {
+    "k_default": 10,
+    "score_threshold": 0.4,
+    "domain_filter": true,
+    "_note": "domain_filter=true ensures only hospital chunks retrieved"
+  },
+  
+  "validation": {
+    "dedupe_similarity_threshold": 0.85,
+    "quality_invest_min": 3.0,
+    "quality_iso_min": 3.0,
+    "gap_coverage_min": 0.7
+  },
+  
+  "versions": {
+    "rules_version": "v1.0",
+    "glossary_version": "v1.0",
+    "index_version": "latest",
+    "prompts_hash": null,
+    "_note": "prompts_hash computed at runtime from prompt templates"
+  },
+  
+  "model": {
+    "provider": "gemini",
+    "model_id": "gemini-2.5-flash"
+  }
+}

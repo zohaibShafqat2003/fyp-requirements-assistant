@@ -28,12 +28,12 @@ class TraceEvent(BaseModel):
 
 
 class BundleLinks(BaseModel):
-    stories_url: str
-    srs_url: str
-    matrix_url: str
-    quality_url: str
-    trace_url: str
-    zip_url: str
+    stories_url: str | None = None
+    srs_url: str | None = None
+    matrix_url: str | None = None
+    quality_url: str | None = None
+    trace_url: str | None = None
+    zip_url: str | None = None
 
 
 class ErrorObj(BaseModel):

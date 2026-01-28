@@ -4,6 +4,15 @@
 
 AIMARES transforms high-level project briefs into comprehensive software requirements artifacts using a deterministic, multi-agent AI pipeline.
 
+## Current Status
+
+✅ **L1 (DDA)** — Complete  
+✅ **L2 (RAG)** — Complete  
+✅ **L3 (Orchestrator)** — Complete  
+✅ **L4 (Quality)** — Complete  
+✅ **L5 (Composer)** — Complete  
+✅ **L6 (Storage & Ops)** — Complete (DB, Storage, FAISS, Observability, Golden Run)
+
 ---
 
 ## What It Does
@@ -90,17 +99,41 @@ pnpm dev
 
 ---
 
-## Project Structure
+## Project Structure (Folders)
 
 ```
 aimares/
 ├── apps/
-│   ├── api/          # FastAPI backend
-│   └── ui/           # Next.js frontend
+│   ├── api/                  # FastAPI backend
+│   │   ├── dda/              # L1: Domain-Driven Agent subsystem
+│   │   ├── rag/              # L2: RAG subsystem (FAISS, manifests)
+│   │   ├── orchestrator/     # L3: Pipeline runner, trace, persistence
+│   │   ├── validate/         # L4: Quality & governance
+│   │   ├── composer/         # L5: Artifact composer (SRS, stories, matrix)
+│   │   ├── observability/    # L6: Logging, metrics, health, run stats, correlation
+│   │   ├── golden/           # L6: Golden-run inputs + baselines
+│   │   └── routers/          # FastAPI routers (sessions, crew, rag, download, health, trace)
+│   │
+│   └── ui/                   # Next.js frontend (brief form, run viewer, quality/gaps)
+│
 ├── packages/
-│   ├── contracts/    # Shared types
-│   └── client/       # API client
-├── docs/             # Documentation
+│   ├── contracts/            # Shared TS/Python contracts (Story, NFR, TraceEvent, etc.)
+│   └── client/               # Typed API client for UI
+│
+├── docs/                     # Design docs per layer
+│   ├── API.md                # HTTP API spec
+│   └── layers/
+│       ├── L1-DDA.md
+│       ├── L1-domain-detection-refactor.md
+│       ├── L2-RAG.md
+│       ├── L3-MVP-Orchestrator.md
+│       ├── L4-QUALITY.md
+│       ├── L5-COMPOSER.md
+│       └── L6-STORAGE-OPS.md
+│
+├── ARCHITECTURE.md           # End-to-end architecture (L0–L6)
+├── PROGRESS.md               # Timeline, phase status, decision log
+├── L6-IMPLEMENTATION-REPORT.md  # Detailed L6 implementation (DB, storage, observability, golden run)
 └── docker-compose.yml
 ```
 
@@ -134,19 +167,37 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for full JSON schemas.
 
 ---
 
-## Documentation
+## Documentation Map
+
+### High-level
 
 | Document | Description |
 |----------|-------------|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System design, layers L0-L6, data contracts |
-| [RULES.md](RULES.md) | Engineering standards, determinism rules |
-| [PROGRESS.md](PROGRESS.md) | **✅ Current status (L0+L1+L2+L3 complete), roadmap** |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System design, layers L0–L6, runtime diagrams, data contracts |
+| [PROGRESS.md](PROGRESS.md) | Current status, phase checklist, decision log |
+| [RULES.md](RULES.md) | Engineering standards, determinism rules, coding conventions |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Railway + Vercel deployment guide |
-| [docs/API.md](docs/API.md) | HTTP API specification, endpoints, examples |
-| [docs/L0-UI-GATEWAY.md](docs/L0-UI-GATEWAY.md) | Layer 0 implementation guide (UI & API Gateway) |
-| [docs/layers/L1-DDA.md](docs/layers/L1-DDA.md) | Layer 1 DDA subsystem spec & implementation |
-| [docs/layers/L2-RAG.md](docs/layers/L2-RAG.md) | Layer 2 RAG subsystem spec & implementation |
-| [docs/L3-MVP-Orchestrator.md](docs/L3-MVP-Orchestrator.md) | Layer 3 Orchestrator MVP specification |
+
+### Layer-by-layer specs (`docs/`, `docs/layers/`)
+
+| Document | Layer | Description |
+|----------|-------|-------------|
+| [docs/API.md](docs/API.md) | L0 | HTTP API specification, envelopes, examples |
+| [docs/L0-UI-GATEWAY.md](docs/L0-UI-GATEWAY.md) | L0 | UI & API gateway implementation guide |
+| [docs/layers/L1-DDA.md](docs/layers/L1-DDA.md) | L1 | DDA subsystem spec & implementation |
+| [docs/layers/L1-domain-detection-refactor.md](docs/layers/L1-domain-detection-refactor.md) | L1 | Dynamic domain detection refactor spec |
+| [docs/layers/L2-RAG.md](docs/layers/L2-RAG.md) | L2 | RAG subsystem (ingest, index, search) |
+| [docs/layers/L3-MVP-Orchestrator.md](docs/layers/L3-MVP-Orchestrator.md) | L3 | Orchestrator pipeline & agents |
+| [docs/layers/L4-QUALITY.md](docs/layers/L4-QUALITY.md) | L4 | Quality & governance (INVEST, ISO, gaps) |
+| [docs/layers/L5-COMPOSER.md](docs/layers/L5-COMPOSER.md) | L5 | Artifact composer (SRS, stories, matrix, API spec) |
+| [docs/layers/L6-STORAGE-OPS.md](docs/layers/L6-STORAGE-OPS.md) | L6 | Storage, DB, RAG packaging, ops design |
+
+### L6 deep dives & golden run
+
+| Document | Description |
+|----------|-------------|
+| [L6-IMPLEMENTATION-REPORT.md](L6-IMPLEMENTATION-REPORT.md) | Detailed L6 implementation (DB, storage, observability, golden run) |
+| [apps/api/golden/README.md](apps/api/golden/README.md) | Golden-run acceptance testing guide |
 
 ---
 

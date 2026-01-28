@@ -4,16 +4,20 @@ from typing import List, Optional
 from uuid import uuid4
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Path
+from fastapi import APIRouter, HTTPException, Path, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session as DBSession
 
 from schemas import Brief, Session, OkEnvelope, ErrorEnvelope, ErrorObj
 from dda import BriefInput, AgentKit, prepare_agentkit
+from db.session import get_db
+from db import repo
+from db.models import SessionDB
 
 router = APIRouter()
 
-# In-memory store for L0
+# In-memory store for L0 (keep for backward compatibility during transition)
 _SESSIONS: dict[str, Session] = {}
 
 
@@ -100,19 +104,41 @@ def _error_response(message: str, code: str = "INTERNAL_ERROR", status_code: int
 
 
 @router.post("/", response_model=OkEnvelope)
-async def create_session(brief: Brief):
+async def create_session(brief: Brief, db: DBSession = Depends(get_db)):
     session_id = str(uuid4())
+    
+    # Persist to database
+    db_session = repo.create_session(
+        db,
+        title=brief.title,
+        brief=brief.scope,  # Store the full brief scope
+        domain_hint=None,  # Can be added to Brief model later
+    )
+    
+    # Also keep in memory for backward compatibility
     session = Session(
-        session_id=session_id,
+        session_id=db_session.id,
         status="idle",
-        created_at=datetime.now(timezone.utc),
+        created_at=db_session.created_at,
     )
     _SESSIONS[session_id] = session
+    
     return OkEnvelope(ok=True, data=session)
 
 
 @router.get("/{session_id}", response_model=OkEnvelope)
-async def get_session(session_id: str):
+async def get_session(session_id: str, db: DBSession = Depends(get_db)):
+    # Try database first
+    db_session = db.get(SessionDB, session_id)
+    if db_session:
+        session = Session(
+            session_id=db_session.id,
+            status="idle",  # Could be enhanced to track actual status
+            created_at=db_session.created_at,
+        )
+        return OkEnvelope(ok=True, data=session)
+    
+    # Fallback to in-memory (for backward compatibility)
     session = _SESSIONS.get(session_id)
     if not session:
         envelope = ErrorEnvelope(

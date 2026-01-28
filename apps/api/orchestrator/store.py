@@ -10,10 +10,23 @@ from composer.models import BundleArtifacts
 
 
 class RunStatus(str, Enum):
+    """
+    Run status enum for in-memory SSE streaming.
+    
+    Note: DB status (runs.status) uses more granular values:
+    - running, persisted_db, persisted_storage, completed_with_storage_errors, failed
+    
+    This enum is kept simple for frontend SSE compatibility.
+    """
     PENDING = "pending"
     RUNNING = "running"
-    COMPLETED = "completed"
+    COMPLETED = "completed"  # SSE: signals frontend that results are available
     FAILED = "failed"
+    
+    # Step 2: Extended statuses (for observability, maps to DB status)
+    PERSISTED_DB = "persisted_db"
+    PERSISTED_STORAGE = "persisted_storage"
+    COMPLETED_WITH_STORAGE_ERRORS = "completed_with_storage_errors"
 
 
 # In-memory stores (MVP, single-process only)
@@ -27,18 +40,55 @@ TRACE_QUEUES: Dict[str, asyncio.Queue] = {}
 TRACE_IDX: Dict[str, int] = {}
 RUN_TRACES: Dict[str, List[Dict[str, Any]]] = {}  # Mirrored trace events for L5
 
+# Map session_id -> run_id (for Phase 3 transition)
+SESSION_TO_RUN: Dict[str, str] = {}
 
-def init_run(session_id: str) -> None:
+
+def init_run(session_id: str, run_id: str | None = None) -> None:
     """
     Initialize a run for a given session_id.
-    For MVP, we treat session_id as run_id.
+    
+    Args:
+        session_id: Session identifier (for SSE streaming compatibility)
+        run_id: Optional persistent run identifier (Phase 3+)
     """
+    if run_id:
+        SESSION_TO_RUN[session_id] = run_id
+        # Use run_id for trace idx tracking
+        if run_id not in TRACE_IDX:
+            TRACE_IDX[run_id] = 0
+    
     if session_id not in RUN_STATUS:
         RUN_STATUS[session_id] = RunStatus.PENDING
     if session_id not in TRACE_QUEUES:
         TRACE_QUEUES[session_id] = asyncio.Queue()
     if session_id not in TRACE_IDX:
         TRACE_IDX[session_id] = 0
+
+
+def next_trace_idx(run_id: str) -> int:
+    """
+    Get next trace index for a run and increment counter.
+    
+    This guarantees deterministic ordering of trace events.
+    """
+    idx = TRACE_IDX.get(run_id, 0)
+    TRACE_IDX[run_id] = idx + 1
+    return idx
+
+
+def reset_trace_idx(run_id: str) -> None:
+    """
+    Reset trace index counter for a run.
+    
+    Useful for testing deterministic trace ordering.
+    """
+    TRACE_IDX[run_id] = 0
+
+
+def get_run_id_for_session(session_id: str) -> str | None:
+    """Get the run_id for a session (if set)."""
+    return SESSION_TO_RUN.get(session_id)
 
 
 def set_status(session_id: str, status: RunStatus) -> None:
@@ -85,6 +135,9 @@ async def emit_trace(
 ) -> None:
     """
     Push a trace event onto the per-run queue.
+    
+    NOTE: This is the legacy function that doesn't persist to DB.
+    For Phase 3+, use emit_trace_persistent() instead.
 
     Event shape matches your existing TraceEvent schema:
     {
@@ -112,6 +165,21 @@ async def emit_trace(
     await queue.put(event)
     
     # 2) Mirror to RUN_TRACES for L5 trace.jsonl artifact
+    if session_id not in RUN_TRACES:
+        RUN_TRACES[session_id] = []
+    RUN_TRACES[session_id].append(event)
+
+
+async def push_trace_event(session_id: str, event: Dict[str, Any]) -> None:
+    """
+    Push a pre-constructed trace event to SSE queue.
+    
+    Used by trace_sink after persistence.
+    """
+    queue = get_trace_queue(session_id)
+    await queue.put(event)
+    
+    # Also mirror to RUN_TRACES
     if session_id not in RUN_TRACES:
         RUN_TRACES[session_id] = []
     RUN_TRACES[session_id].append(event)

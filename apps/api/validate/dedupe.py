@@ -12,24 +12,8 @@ from validate.models import (
     DedupeResult,
 )
 
-# If you already have a shared embedding backend in your RAG layer,
-# you can import and reuse it instead of SentenceTransformer.
-#
-# Example:
-# from rag.embedding import get_embedder
-#
-# For now, we keep a simple internal embedder.
-
-
-try:
-    from sentence_transformers import SentenceTransformer
-
-    _EMBED_MODEL = SentenceTransformer("all-MiniLM-L6-v2")
-except Exception:
-    # Fallback: very naive embedding if sentence-transformers is not available.
-    # This is deterministic but not semantically strong; you should replace
-    # it with your real RAG embedding backend in production.
-    _EMBED_MODEL = None
+# Use centralized embedding backend from RAG layer for consistency
+from rag.embeddings import get_embed_model as _get_embed_model
 
 
 def _canonicalize_story(story: StoryForValidation) -> str:
@@ -63,7 +47,8 @@ def _embed_texts(texts: List[str]) -> np.ndarray:
     Embed a list of texts into vectors.
     Prefer using the same model as L2 RAG (MiniLM).
     """
-    if _EMBED_MODEL is None:
+    model = _get_embed_model()
+    if model is None:
         # Naive, deterministic fallback: character histogram vector
         # NOTE: this is only to avoid runtime crashes if sentence-transformers
         # is not installed. You should replace this with your real embedding backend.
@@ -74,7 +59,7 @@ def _embed_texts(texts: List[str]) -> np.ndarray:
             vectors.append(v)
         return np.array(vectors, dtype=float)
 
-    embeddings = _EMBED_MODEL.encode(texts, convert_to_numpy=True, normalize_embeddings=True)
+    embeddings = model.encode(texts, convert_to_numpy=True, normalize_embeddings=True)
     return embeddings.astype(float)
 
 

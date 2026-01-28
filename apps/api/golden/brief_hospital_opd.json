@@ -1,0 +1,6 @@
+{
+  "title": "Hospital OPD Management System",
+  "brief": "Build an outpatient department (OPD) management system for a mid-sized hospital. The system should handle patient registration, appointment scheduling, doctor allocation, consultation workflow, prescription management, billing, and pharmacy integration. Key stakeholders include patients, front-desk clerks, doctors, nurses, pharmacists, and hospital administrators. The system must comply with healthcare data privacy requirements and support both walk-in and pre-booked appointments. Include reporting capabilities for department heads to track patient flow, average wait times, and doctor utilization. The prescription workflow should integrate with the pharmacy module for dispensing medications and tracking inventory.",
+  "domain_hint": "hospital",
+  "journey_hint": "opd_visit"
+}

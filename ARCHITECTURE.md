@@ -693,16 +693,42 @@ story_id, ac_id, nfr_id, api_id, test_id, coverage_flag, notes
 
 ---
 
-### L6 — Storage & Ops 📦 PARTIAL IMPLEMENTATION
+### L6 — Storage & Ops ✅ COMPLETE
 
-**Purpose**: Persist everything needed to replay and inspect runs.
+**Purpose**: Persist and observe everything needed to replay and inspect runs.
 
-**Status**: 📦 **PARTIAL** (in-memory store only, no PostgreSQL yet)
+**Status**: ✅ **COMPLETE** (Phases 1–7: DB, storage, FAISS packaging, observability, golden run)
 
-**Current Storage:**
-- In-memory dictionaries for runs and sessions
-- asyncio.Queue for trace events
-- No database persistence yet
+**✅ Storage & Persistence (Phases 1–5):**
+- PostgreSQL database via Supabase (connection pooler on port 6543)
+- Supabase Storage for artifacts with signed URLs
+- Core database tables: `sessions`, `runs`, `trace_events`, `artifacts`
+- Phase 5 tables: `stories`, `nfrs`, `apis`, `quality_reports`, `gap_reports`
+- Artifact persistence for 6 types: stories_md, srs_md, quality_json, gaps_json, trace_jsonl, bundle_zip
+- Triple-write trace persistence: database + JSONL file + SSE stream
+- Download endpoints with 1-hour signed URL expiry
+- Storage adapter pattern with graceful degradation
+- Bundle manifest + checksums for tamper-evident downloads
+- **FAISS packaging with versioned indices and manifest pinning**
+- `runs.rag_manifest_hash` column for exact replay
+- `/rag/ready` returns loaded index identity
+- `/version` endpoint with all component versions
+- Alembic migrations applied (init_l6_schema, phase5 normalize, step4_rag_manifest_pinning)
+
+**✅ Observability & Golden Run (Phases 6–7):**
+- Structured logging middleware with JSON logs and correlation IDs (`observability/logging_middleware.py`)
+- Metrics collector and `/metrics` endpoint (Prometheus format) (`observability/metrics.py`, `routers/health.py`)
+- Health endpoints: `/live`, `/ready`, `/metrics/summary` (`observability/health.py`)
+- Correlation header contract and enforcement (`observability/correlation.py`)
+- Per-run stats persisted to `runs.stats_json` (`observability/run_stats.py`)
+- Golden-run folder with frozen brief, config, and RAG pin (`apps/api/golden/*`)
+- Golden baseline structure for manifest, checksums, trace sequence, and summary
+- 28 golden-run acceptance tests (7A–7D) verifying RAG pin, trace ordering, artifact hashes, and content stability
+
+For full L6 details see:
+- `docs/layers/L6-STORAGE-OPS.md` — Layer 6 design
+- `L6-IMPLEMENTATION-REPORT.md` — End-to-end implementation report
+- `apps/api/golden/README.md` — Golden-run acceptance guide
 
 #### Postgres Schema
 
@@ -726,17 +752,29 @@ story_id, ac_id, nfr_id, api_id, test_id, coverage_flag, notes
 - Foreign keys with `ON DELETE RESTRICT`
 - `created_at`, `updated_at` timestamps on all tables
 
-#### FAISS Store
+#### FAISS Store ✅ IMPLEMENTED
 
 **Layout**:
 ```
-/faiss/<domain>/<glossary_version>/<index_version>/
-  vectors.faiss
-  meta.parquet
-  manifest.json
+rag/build/
+├── manifest.json          # Legacy (backward compatible)
+├── chunks.parquet
+├── vectors.faiss
+│
+└── hospital/              # Versioned structure
+    └── 1.0.0/             # glossary_version
+        └── 20260127-223309/   # index_version (timestamp)
+            ├── vectors.faiss
+            ├── meta.parquet
+            ├── manifest.json
+            └── manifest.sha256
 ```
 
-**Pin Policy**: L3/L5 runners record exact manifest fingerprint used.
+**Pin Policy**: 
+- `runs.rag_manifest_hash` stores SHA-256 of manifest used
+- Loader verifies integrity before loading pinned version
+- `RagIndexLoader(pinned_manifest_hash="...")` for exact replay
+- `/version` endpoint reports current loaded manifest hash
 
 #### Object Storage
 

@@ -681,6 +681,7 @@ pnpm dev
 | 2025-12-13 | Zod v4 migration fix | ✅ Done | — | — | Fixed `z.record()` syntax in contracts package (now requires two args: `z.record(z.string(), z.unknown())`), rebuilt TypeScript definitions |
 | 2025-12-13 | L4 Quality & Governance | ✅ Done | — | Begin L5 | **COMPLETE**: INVEST + ISO scoring, ambiguity detection, deduplication (embeddings + cosine similarity), coverage auditing (journeys/roles/NFRs), integrated into orchestrator pipeline, `/download/{id}/info` endpoint extended, UI with Quality+Gaps tabs, improved readability (better contrast, larger text), all field mismatches fixed (roles_covered/roles_missing, type/id, story_qualities/ambiguities), domain normalization handles "Hospital Management" → "hospital", 29 unit tests passing |
 | 2025-12-15 | L5 Artifact Composer | ✅ Done | — | Begin L6 | **COMPLETE**: SRS (IEEE-830 structure with Introduction, Overall Description, Functional Requirements, Quality Summary, Gaps, Appendix), story exports (stories.json, stories.md with journey grouping), traceability matrix (traceability.csv with story ↔ persona ↔ journey ↔ NFR ↔ AC mapping), API specification (api_spec.md with inferred REST endpoints), bundle manifest (manifest.json with artifact metadata and SHA-256 hashes), ZIP packaging (bundle.zip), all artifacts exposed via `/download/{id}/info` and `/download/{id}/artifact/{name}`, deterministic generation (same input = same output), 19 unit tests passing (stories, SRS, traceability, API spec, bundle) |
+| 2026-01-28 | L6 Phase 5 Step 4 | ✅ Done | torch DLL | — | **COMPLETE**: FAISS offline builder with versioned output (`hospital/1.0.0/20260127-223309`), RAG manifest schema v1 with full provenance, `runs.rag_manifest_hash` column for run pinning, `RagIndexLoader` with manifest verification, `/rag/ready` returns index identity, `/version` endpoint added, runner auto-pins manifest hash, all acceptance tests (G/H/I) passing. Fixed torch 2.4.0 for Windows. |
 
 ---
 
@@ -871,8 +872,110 @@ Start with **in-memory or SQLite** while wiring the orchestrator. Plug in **Post
 
 ---
 
-## Next: L6 (Storage & Persistence)
-1. PostgreSQL integration for session/run persistence
-2. FAISS index persistence
-3. Artifact storage in database
-4. Historical run queries
+## ✅ L6 (Storage & Ops) — PHASE 4 COMPLETE
+
+### Database Foundation
+- ✅ PostgreSQL connection via Supabase (transaction mode pooler, port 6543)
+- ✅ 4 core tables: `sessions`, `runs`, `trace_events`, `artifacts`
+- ✅ Alembic migration applied: `09fbe9e74b34_init_l6_schema.py`
+- ✅ SQLAlchemy 2.0+ models with proper foreign key relationships
+
+### Object Storage
+- ✅ Supabase Storage integration with `exports` bucket
+- ✅ Storage adapter pattern (`StorageAdapter` → `SupabaseStorage`)
+- ✅ Artifact upload with SHA-256 checksums
+- ✅ Signed URL generation (3600s expiry)
+
+### Artifact Persistence
+- ✅ 6 artifact types persisted per run:
+  - `stories_md` — User stories in markdown
+  - `srs_md` — Software requirements specification
+  - `quality_json` — Quality assessment report
+  - `gaps_json` — Gap analysis report
+  - `trace_jsonl` — Execution trace log
+  - `bundle_zip` — Complete artifact bundle
+- ✅ Two-step process: upload to storage → create DB record
+- ✅ Graceful degradation: pipeline completes even if storage fails
+
+### Trace Persistence (Triple-Write Strategy)
+- ✅ Database: `trace_events` table with agent/type/data columns
+- ✅ File: JSONL file in `rag/build/sessions/{session_id}/trace.jsonl`
+- ✅ SSE: Real-time streaming to UI during execution
+
+### Download Endpoints
+- ✅ `GET /download/{session_id}` — Returns signed URLs for all artifacts
+- ✅ `GET /download/{session_id}/info` — Extended metadata with quality/gap reports
+- ✅ CORS configured for Next.js frontend (`http://localhost:3000`)
+
+### Configuration
+- ✅ Environment variables in `apps/api/.env`:
+  - `DATABASE_URL` (Supabase pooler connection string)
+  - `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET`
+  - `SIGNED_URL_EXPIRES_SECONDS=3600`
+- ✅ Settings loader updated to read from `apps/api/.env`
+
+### Testing
+- ✅ Database connection validated (PostgreSQL 17.6)
+- ✅ Storage upload/download tested
+- ✅ End-to-end pipeline tested via UI
+- ✅ All 6 artifacts uploading successfully
+- ✅ Signed URLs generating and downloading correctly
+
+### Documentation
+- ✅ `L6-IMPLEMENTATION-REPORT.md` (1000+ lines)
+  - Complete technical specifications
+  - Database models and schemas
+  - Storage adapter implementation
+  - Artifact persistence workflow
+  - Download endpoint documentation
+  - Error handling patterns
+  - 5 technical fixes documented
+  - Performance characteristics
+  - Testing procedures
+
+### Technical Fixes Applied
+1. Database connection: Switched to Supabase pooler (port 6543) to fix DNS issues
+2. Storage upload: Fixed header type error (`"upsert": "true"` instead of `True`)
+3. Pydantic serialization: Added `.model_dump()` calls before JSON encoding
+4. Response validation: Fixed endpoint to return `OkEnvelope` for graceful degradation
+5. Environment loading: Updated `.env` path from workspace root to `apps/api/`
+
+**🎉 L6 Phase 4 is fully operational!** Database and storage infrastructure complete.
+
+### L6 Phase 5 — Normalized Schema & FAISS Packaging (COMPLETE)
+
+**Step 1: Data Model Normalization** ✅
+- Extended `runs` table with determinism fingerprints (rules_version, glossary_version, index_version, prompts_hash)
+- Upgraded `trace_events` to replay-grade (idx ordering, MAF graph fields)
+- Added Phase-5 tables: `stories`, `nfrs`, `apis`, `quality_reports`, `gap_reports`
+- All tables with proper FK constraints, unique constraints, and indexes
+
+**Step 2: Write-Through Persistence** ✅
+- DB-first persistence with `persist_run_outputs()` function
+- Run lifecycle: running → persisted_db → persisted_storage
+- Retry logic for storage uploads (3 attempts, exponential backoff)
+- Storage errors tracked in `runs.stats_json`
+- `/download/{session_id}/info` reads from DB tables as source of truth
+
+**Step 3: Bundle Manifest + Checksums** ✅
+- `manifest.json` with provenance, file hashes, fingerprints
+- `checksums.txt` with SHA-256 per file
+- `/download/{session_id}/verify` endpoint for integrity checks
+- Tamper detection tested and working
+
+**Step 4: FAISS Packaging + Pinning** ✅
+- Offline builder: `rag/builder.py` with versioned output structure
+- Manifest schema v1 with full provenance (embedding, chunking, FAISS params)
+- `runs.rag_manifest_hash` column for run pinning
+- `RagIndexLoader` with manifest verification and pinned version support
+- `/rag/ready` returns loaded index identity
+- `/version` endpoint with all component versions
+- Runner auto-pins RAG manifest hash at run start
+- Acceptance tests (G: integrity, H: pin respected, I: rollback) passing
+
+**Built Index**: `hospital/1.0.0/20260127-223309` with 34 chunks
+**Manifest Hash**: `ac7db3bcb7f597d2809669a14a0c3272a055ce7a4d1f9eeb7b985386e87e132e`
+
+### Next: L6 Phase 6-7 (Remaining Work)
+1. **Phase 6**: Observability (request logging, metrics endpoint, token tracking)
+2. **Phase 7**: Auth & Audit layer (JWT, API audit logs, RBAC)

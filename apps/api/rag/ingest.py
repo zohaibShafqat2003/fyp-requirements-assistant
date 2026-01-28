@@ -6,7 +6,6 @@ from typing import List
 
 import pandas as pd
 import faiss
-from sentence_transformers import SentenceTransformer
 
 from .models import StoryDocRaw, StoryDocIndexed
 from .glossary import load_hospital_glossary, normalize_text
@@ -107,7 +106,8 @@ def ingest() -> None:
     if not indexed_docs:
         raise RuntimeError("No documents found to index for hospital domain")
 
-    # 2) Embed
+    # 2) Embed (lazy import to avoid loading PyTorch at startup)
+    from sentence_transformers import SentenceTransformer
     model = SentenceTransformer(EMBEDDING_MODEL_NAME)
     embeddings = model.encode(texts_for_embedding, convert_to_numpy=True)
 

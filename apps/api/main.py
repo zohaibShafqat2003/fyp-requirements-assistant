@@ -2,15 +2,50 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
+import os
+import logging
+from pathlib import Path
 
 from dotenv import load_dotenv
-load_dotenv()
+
+# Load .env from apps/api directory (not workspace root)
+API_ROOT = Path(__file__).resolve().parent
+load_dotenv(API_ROOT / ".env")
+
+# Configure structured logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(message)s",  # JSON logs from middleware
+    handlers=[logging.StreamHandler()],
+)
+
+# Startup env sanity check
+print("\n=== Environment Variables ===")
+print(f"SUPABASE_URL set: {bool(os.getenv('SUPABASE_URL'))}")
+print(f"SUPABASE_SERVICE_KEY set: {bool(os.getenv('SUPABASE_SERVICE_KEY'))}")
+print(f"DATABASE_URL set: {bool(os.getenv('DATABASE_URL'))}")
+print("============================\n")
+
+# Preload torch to stabilize DLL init on Windows (prevents mid-run failures)
+if os.getenv("RAG_ENABLED", "true").lower() == "true":
+    try:
+        import torch
+        print(f"[OK] torch preloaded: {torch.__version__}")
+    except Exception as e:
+        print(f"[WARN] torch preload failed: {repr(e)}")
 
 # same pattern as before, just with rag added
-from routers import sessions, crew, trace, download, dda, rag, validate
+from routers import sessions, crew, trace, download, dda, rag, validate, runs, health
 from schemas import ErrorEnvelope, ErrorObj
 
+# Observability imports
+from observability.logging_middleware import StructuredLoggingMiddleware
+from observability.metrics import metrics, MetricNames
+
 app = FastAPI(title="AIMARES API L0", version="0.1.0")
+
+# Add structured logging middleware (before CORS for accurate timing)
+app.add_middleware(StructuredLoggingMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -22,6 +57,53 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# Middleware to record HTTP metrics
+@app.middleware("http")
+async def record_http_metrics(request: Request, call_next):
+    """
+    Record HTTP request metrics for /metrics endpoint.
+    
+    IMPORTANT: Metrics labels must be LOW CARDINALITY to avoid memory explosion.
+    
+    Safe labels (bounded set of values):
+    - method: GET, POST, PUT, DELETE, etc.
+    - path: Normalized path template (UUIDs replaced with {id})
+    - status: HTTP status codes (200, 400, 500, etc.)
+    - agent: Agent name (bounded set of agents)
+    
+    NEVER add these as labels (HIGH CARDINALITY):
+    - session_id, run_id (unique per request)
+    - request_id (unique per request)
+    - timestamps, user IDs, etc.
+    
+    High cardinality data goes in LOGS, not metrics.
+    """
+    import time
+    import re
+    
+    start = time.perf_counter()
+    response = await call_next(request)
+    latency_ms = (time.perf_counter() - start) * 1000
+    
+    # Record metrics (skip health check paths to reduce noise)
+    path = request.url.path
+    if path not in {"/health", "/live", "/ready", "/metrics"}:
+        # Normalize path for metrics (remove UUIDs to prevent cardinality explosion)
+        normalized_path = re.sub(r"[a-f0-9\-]{36}", "{id}", path)
+        
+        # LOW CARDINALITY labels only!
+        labels = {
+            "method": request.method,
+            "path": normalized_path[:50],  # Truncate long paths
+            "status": str(response.status_code),
+        }
+        
+        metrics.counter_inc(MetricNames.HTTP_REQUESTS_TOTAL, labels=labels)
+        metrics.histogram_observe(MetricNames.HTTP_REQUEST_DURATION_MS, latency_ms, labels={"path": normalized_path[:50]})
+    
+    return response
 
 
 @app.exception_handler(RequestValidationError)
@@ -50,8 +132,64 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 
 @app.get("/health")
-async def health():
+async def health_check():
     return {"ok": True, "status": "healthy", "version": "0.1.0"}
+
+
+@app.get("/version")
+async def version():
+    """
+    Get comprehensive version info for ops and examiner demo.
+    
+    Returns all component versions including:
+    - API version
+    - Git SHA
+    - Rules version (L4)
+    - Glossary version (RAG)
+    - Index version (RAG)
+    - RAG manifest hash (for pinning)
+    """
+    import subprocess
+    
+    # Git SHA
+    git_sha = "unknown"
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if result.returncode == 0:
+            git_sha = result.stdout.strip()[:12]
+    except Exception:
+        pass
+    
+    # RAG identity (if loaded)
+    rag_identity = None
+    rag_manifest_hash = None
+    try:
+        from rag.index import get_index_identity, get_manifest_hash
+        rag_identity = get_index_identity()
+        rag_manifest_hash = get_manifest_hash()
+    except Exception:
+        pass
+    
+    # Rules version (placeholder - could be loaded from validate module)
+    rules_version = "v1.0"
+    
+    return {
+        "ok": True,
+        "data": {
+            "api_version": "0.1.0",
+            "git_sha": git_sha,
+            "rules_version": rules_version,
+            "glossary_version": rag_identity.get("glossary_version") if rag_identity else None,
+            "index_version": rag_identity.get("index_version") if rag_identity else None,
+            "rag_manifest_hash": rag_manifest_hash,
+            "rag_identity": rag_identity,
+        },
+    }
 
 
 @app.get("/debug/routes")
@@ -77,4 +215,10 @@ app.include_router(rag.router, prefix="/rag", tags=["rag"])
 
 # ⭐ L4 Validate router
 app.include_router(validate.router, prefix="/validate", tags=["validate"])
+
+# ⭐ L6 Runs router (persistence)
+app.include_router(runs.router, prefix="/runs", tags=["runs"])
+
+# ⭐ L6 Step 6: Health & Metrics router
+app.include_router(health.router, tags=["health"])
 

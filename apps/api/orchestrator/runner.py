@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import asyncio
 import logging
+import time
 
 from pydantic import ValidationError
 
@@ -12,14 +13,15 @@ from dda.models import BriefInput, DomainPack, AgentKit
 from dda.factory import prepare_agentkit
 
 # L2 imports
-from rag.index import search as rag_search
+from rag.index import search as rag_search, get_manifest_hash as rag_get_manifest_hash
 from rag.models import RagSearchFilters
 
 # L3 orchestrator components
 from orchestrator.client import ModelClient, ModelConfig
 from orchestrator.state import ContextPack, StorySet, SrsBundleLite
 from orchestrator.agents import SystemAnalystAgent, BusinessAnalystAgent
-from orchestrator.store import emit_trace, store_artifacts
+from orchestrator.store import store_artifacts
+from orchestrator.trace import emit_trace  # Phase 3: persistent trace
 
 # L4 validation components (Phase 4)
 from validate.models import (
@@ -36,6 +38,17 @@ from validate.coverage import compute_coverage
 
 # L5 composer components (Phase 1/2)
 from composer import compose_all
+
+# L6 Step 6: Observability
+from observability.metrics import metrics, MetricNames
+from observability.run_stats import RunStats, create_run_stats, finalize_run_stats, get_current_run_stats
+from observability.correlation import (
+    CorrelationContext,
+    create_context,
+    set_current_context,
+    clear_current_context,
+    correlation_scope,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -170,14 +183,21 @@ def _get_rag_hits(
     domain_pack: DomainPack,
     brief: BriefInput,
     k: int = 8,
-) -> List[Dict[str, Any]]:
+) -> Tuple[List[Dict[str, Any]], Optional[str]]:
     """
     Wrapper around L2 RAG search.
 
     Uses the brief scope as query text and filters by the detected domain.
+    
+    Returns:
+        (normalized_hits, rag_manifest_hash) - manifest_hash for run pinning
     """
     query = brief.scope or brief.title or ""
     rag_domain = _normalize_domain_for_rag(domain_pack.domain)
+    rag_manifest_hash = None
+    
+    # Track RAG search timing
+    start_time = time.perf_counter()
 
     # Expecting rag_search(query: str, filters: RagSearchFilters, k: int) -> (List[RagHit], manifest)
     try:
@@ -187,10 +207,22 @@ def _get_rag_hits(
             filters=filters,
             k=k,
         )
+        # Get the manifest hash for run pinning
+        rag_manifest_hash = rag_get_manifest_hash()
     except Exception as e:  # noqa: BLE001
         logger.error("RAG search failed", exc_info=e)
         # For MVP, we treat empty hits as allowed but log a warning
         hits = []
+    
+    # Record RAG search metrics
+    duration_ms = (time.perf_counter() - start_time) * 1000
+    metrics.counter_inc(MetricNames.RAG_SEARCH_TOTAL)
+    metrics.histogram_observe(MetricNames.RAG_SEARCH_DURATION_MS, duration_ms)
+    
+    # Record to run stats if tracking
+    run_stats = get_current_run_stats()
+    if run_stats:
+        run_stats.record_rag_search(duration_ms, len(hits), rag_manifest_hash)
 
     # Normalize each hit to at least contain a `text` field
     normalized: List[Dict[str, Any]] = []
@@ -209,7 +241,7 @@ def _get_rag_hits(
                 "tags": getattr(hit, "tags", None),
             }
         )
-    return normalized
+    return normalized, rag_manifest_hash
 
 
 def _build_summary(domain_pack: DomainPack, story_set: StorySet) -> str:
@@ -245,7 +277,9 @@ def _build_stats(domain_pack: DomainPack, story_set: StorySet) -> Dict[str, Any]
 async def run_brief_pipeline(
     *,
     session_id: str,
+    run_id: str,
     brief: BriefInput,
+    db,
     model_config: Optional[ModelConfig] = None,
 ) -> SrsBundleLite:
     """
@@ -258,21 +292,45 @@ async def run_brief_pipeline(
     4) L3: BusinessAnalystAgent → StorySet
     5) Compose SrsBundleLite
 
+    Args:
+        session_id: Session identifier (for in-memory state/SSE)
+        run_id: Persistent run identifier (for database persistence)
+        brief: Input brief
+        db: Database session (for trace persistence)
+        model_config: Optional model configuration
+
     Raises OrchestratorError on any failure.
     """
 
-    logger.info("L3 run started", extra={"session_id": session_id})
+    logger.info("L3 run started", extra={"session_id": session_id, "run_id": run_id})
+    
+    # L6 Step 6: Initialize run stats tracking
+    run_stats = create_run_stats(run_id=run_id, session_id=session_id)
+    metrics.counter_inc(MetricNames.RUNS_STARTED_TOTAL)
+    metrics.gauge_inc(MetricNames.RUNS_IN_PROGRESS)
+    
+    # L6 Step 6: Set up correlation context for this run
+    correlation_ctx = create_context(
+        session_id=session_id,
+        run_id=run_id,
+        agent="orchestrator",
+    )
+    set_current_context(correlation_ctx)
 
     # 1) Model client (deterministic config)
     cfg = model_config or ModelConfig.from_env()
     model_client = ModelClient(config=cfg)
 
     # 2) L1: AgentKit (full pipeline: detect domain + build agents)
+    run_stats.start_stage("L1_DDA")
     try:
         agent_kit: AgentKit = prepare_agentkit(brief)
         domain_pack = agent_kit.domain_pack
+        run_stats.end_stage("L1_DDA")
         await emit_trace(
-            session_id,
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
             agent="Orchestrator",
             type="domain_detected",
             data={
@@ -295,7 +353,9 @@ async def run_brief_pipeline(
             )
 
         await emit_trace(
-            session_id,
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
             agent="Orchestrator",
             type="agent_kit_built",
             data={
@@ -312,7 +372,15 @@ async def run_brief_pipeline(
         raise OrchestratorError(f"AgentKit preparation failed: {e}") from e
 
     # 3) L2: RAG search (contextual examples)
-    rag_hits = _get_rag_hits(domain_pack=domain_pack, brief=brief, k=8)
+    run_stats.start_stage("L2_RAG")
+    rag_hits, rag_manifest_hash = _get_rag_hits(domain_pack=domain_pack, brief=brief, k=8)
+    run_stats.end_stage("L2_RAG")
+    
+    # Pin the RAG manifest hash to the run for exact replay
+    if rag_manifest_hash and db:
+        from db import repo
+        repo.update_run_rag_manifest(db, run_id=run_id, rag_manifest_hash=rag_manifest_hash)
+        logger.info(f"Pinned RAG manifest hash: {rag_manifest_hash[:12]}...")
 
     sample_hits = []
     for h in rag_hits[:3]:
@@ -328,12 +396,15 @@ async def run_brief_pipeline(
         )
 
     await emit_trace(
-        session_id,
+        db=db,
+        session_id=session_id,
+        run_id=run_id,
         agent="Orchestrator",
         type="rag_hits_retrieved",
         data={
             "message": f"RAG retrieved {len(rag_hits)} hits for domain context",
             "hit_count": len(rag_hits),
+            "rag_manifest_hash": rag_manifest_hash,
             "preview": sample_hits,
         },
     )
@@ -361,7 +432,9 @@ async def run_brief_pipeline(
         )
 
     await emit_trace(
-        session_id,
+        db=db,
+        session_id=session_id,
+        run_id=run_id,
         agent="SystemAgent",
         type="context_assembled",
         data={
@@ -376,6 +449,7 @@ async def run_brief_pipeline(
     await asyncio.sleep(0.2)
 
     # 4) L3: SystemAnalystAgent → ContextPack
+    run_stats.start_stage("L3_SystemAnalyst")
     sa_agent = SystemAnalystAgent(model_client=model_client)
     try:
         context_pack: ContextPack = sa_agent.run(
@@ -384,8 +458,12 @@ async def run_brief_pipeline(
             agent_kit=agent_kit,
             rag_hits=rag_hits,
         )
+        run_stats.record_agent_call(tokens_in=500, tokens_out=800)  # Estimate
+        run_stats.end_stage("L3_SystemAnalyst")
         await emit_trace(
-            session_id,
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
             agent="SystemAnalyst",
             type="context_pack_generated",
             data={
@@ -401,6 +479,7 @@ async def run_brief_pipeline(
         raise OrchestratorError(f"SystemAnalystAgent failed: {e}") from e
 
     # 5) L3: BusinessAnalystAgent → StorySet
+    run_stats.start_stage("L3_BusinessAnalyst")
     ba_agent = BusinessAnalystAgent(model_client=model_client)
     try:
         story_set: StorySet = ba_agent.run(
@@ -408,6 +487,8 @@ async def run_brief_pipeline(
             agent_kit=agent_kit,
             rag_hits=rag_hits,
         )
+        run_stats.record_agent_call(tokens_in=1000, tokens_out=2000)  # Estimate
+        run_stats.end_stage("L3_BusinessAnalyst")
 
         sample_stories = []
         for s in story_set.stories[:3]:
@@ -423,7 +504,9 @@ async def run_brief_pipeline(
             )
 
         await emit_trace(
-            session_id,
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
             agent="BusinessAnalyst",
             type="stories_generated",
             data={
@@ -440,6 +523,7 @@ async def run_brief_pipeline(
         raise OrchestratorError(f"BusinessAnalystAgent failed: {e}") from e
 
     # 5b) L4: Quality & Governance validation (Phase 4)
+    run_stats.start_stage("L4_Quality")
     try:
         quality_report, gap_report = _run_quality_and_gaps(
             stories=story_set.stories,
@@ -447,8 +531,26 @@ async def run_brief_pipeline(
             ontology_ref=f"{domain_pack.domain}-v1",
             session_id=session_id,
         )
+        run_stats.end_stage("L4_Quality")
+        
+        # Record quality metrics for observability
+        if quality_report and quality_report.global_summary:
+            avg_invest = sum(sq.invest.total for sq in quality_report.story_qualities) / len(quality_report.story_qualities) if quality_report.story_qualities else 0
+            avg_iso = sum(sq.iso.total for sq in quality_report.story_qualities) / len(quality_report.story_qualities) if quality_report.story_qualities else 0
+            run_stats.record_quality(
+                avg_invest=avg_invest,
+                avg_iso=avg_iso,
+                story_count=len(story_set.stories),
+                coverage_score=gap_report.coverage.coverage_percent if gap_report and gap_report.coverage else None,
+            )
+            # Update global gauges
+            metrics.gauge_set(MetricNames.QUALITY_AVG_INVEST, avg_invest)
+            metrics.gauge_set(MetricNames.QUALITY_AVG_ISO, avg_iso)
+        
         await emit_trace(
-            session_id,
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
             agent="QualityValidator",
             type="validation_completed",
             data={
@@ -471,9 +573,12 @@ async def run_brief_pipeline(
         gap_report = None
 
     # 5c) L5: Composer - Generate downloadable artifacts (Phase 1/2)
+    run_stats.start_stage("L5_Composer")
     try:
         await emit_trace(
-            session_id,
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
             agent="Composer",
             type="composer_started",
             data={
@@ -491,9 +596,13 @@ async def run_brief_pipeline(
         )
         
         store_artifacts(session_id, artifacts)
+        run_stats.artifact_count = len(artifacts.artifacts)
+        run_stats.end_stage("L5_Composer")
         
         await emit_trace(
-            session_id,
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
             agent="Composer",
             type="composer_done",
             data={
@@ -504,6 +613,7 @@ async def run_brief_pipeline(
         await asyncio.sleep(0.2)
     except Exception as e:  # noqa: BLE001
         logger.error("L5 Composer failed", exc_info=e)
+        run_stats.end_stage("L5_Composer")
         # Non-fatal: log but continue without artifacts
 
     # 6) Compose SrsBundleLite (minimal bundle for MVP)
@@ -524,12 +634,39 @@ async def run_brief_pipeline(
         logger.error("Failed to build SrsBundleLite", exc_info=e)
         raise OrchestratorError(f"Failed to build SrsBundleLite: {e}") from e
 
+    # L6 Step 6: Finalize run stats and persist
+    stats_json = finalize_run_stats(status="completed")
+    metrics.counter_inc(MetricNames.RUNS_COMPLETED_TOTAL)
+    metrics.gauge_dec(MetricNames.RUNS_IN_PROGRESS)
+    
+    # Update token counters
+    if stats_json:
+        metrics.counter_inc(MetricNames.TOKENS_IN_TOTAL, stats_json.get("tokens_in_est_total", 0))
+        metrics.counter_inc(MetricNames.TOKENS_OUT_TOTAL, stats_json.get("tokens_out_est_total", 0))
+        
+        # Persist stats to runs.stats_json if db available
+        if db:
+            try:
+                from db import repo
+                repo.update_run_status(
+                    db,
+                    run_id=run_id,
+                    status="completed",
+                    stats_json=stats_json,
+                )
+            except Exception as e:
+                logger.warning(f"Failed to persist run stats: {e}")
+
+    # L6 Step 6: Clear correlation context
+    clear_current_context()
+
     logger.info(
         "L3 run completed",
         extra={
             "session_id": session_id,
             "domain": domain_pack.domain,
             "story_count": len(story_set.stories),
+            "duration_ms": stats_json.get("duration_ms_total") if stats_json else None,
         },
     )
 

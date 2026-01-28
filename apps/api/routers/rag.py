@@ -1,9 +1,15 @@
 from pathlib import Path
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 
 from rag.models import RagSearchRequest, RagSearchResponse
-from rag.index import search as rag_search, is_ready
+from rag.index import (
+    search as rag_search,
+    is_ready,
+    get_index_identity,
+    get_manifest_hash,
+)
 from rag.glossary import load_glossary, DomainGlossary
 
 router = APIRouter(tags=["rag"])
@@ -14,9 +20,29 @@ DATA_DIR = Path(__file__).parents[1] / "rag" / "data"
 
 @router.get("/ready")
 def rag_ready():
-    if is_ready():
-        return {"ok": True, "data": {"ready": True}}
-    raise HTTPException(status_code=503, detail="RAG index not ready")
+    """
+    Check RAG readiness and return loaded index identity.
+    
+    Response includes:
+    - ready: bool
+    - identity: loaded index metadata (domain, versions, manifest_hash)
+    
+    The manifest_hash can be used for run pinning (exact replay).
+    """
+    if not is_ready():
+        raise HTTPException(status_code=503, detail="RAG index not ready")
+    
+    identity = get_index_identity()
+    manifest_hash = get_manifest_hash()
+    
+    return {
+        "ok": True,
+        "data": {
+            "ready": True,
+            "rag_manifest_hash": manifest_hash,
+            "identity": identity,
+        },
+    }
 
 
 @router.post("/search")

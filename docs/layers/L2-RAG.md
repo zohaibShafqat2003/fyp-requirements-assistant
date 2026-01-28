@@ -360,3 +360,92 @@ Observability
 
 ✅ L2 — Ready for Implementation
 This MD file is now fully ready to drop into your repo and begin coding the actual pipeline.
+
+---
+
+## 10. Versioned Indices & Run Pinning (Step 4)
+
+### 10.1 Versioned Index Structure
+
+L2 now supports versioned FAISS indices for deterministic replay:
+
+```
+rag/build/
+├── hospital/                  # Domain
+│   └── 1.0.0/                 # Glossary version
+│       └── 20260127-223309/   # Index version (timestamp)
+│           ├── vectors.faiss
+│           ├── meta.parquet
+│           ├── manifest.json
+│           └── manifest.sha256
+```
+
+### 10.2 RAG Manifest Schema (v1)
+
+Each index build produces a comprehensive manifest:
+
+```json
+{
+  "schema_version": "rag-manifest/v1",
+  "domain": "hospital",
+  "glossary_version": "1.0.0",
+  "index_version": "20260127-223309",
+  "built_at_utc": "2026-01-27T22:33:09Z",
+  
+  "embedding": {
+    "model": "sentence-transformers/all-MiniLM-L6-v2",
+    "dims": 384,
+    "normalize": true
+  },
+  
+  "faiss": {
+    "index_type": "FlatIP",
+    "params": {"k_default": 10}
+  },
+  
+  "files": {
+    "vectors.faiss": {"sha256": "...", "bytes": 12345},
+    "meta.parquet": {"sha256": "...", "bytes": 6789},
+    "manifest.json": {"sha256": "...", "bytes": 1234}
+  }
+}
+```
+
+### 10.3 Run Pinning
+
+Runs are pinned to exact RAG indices via `runs.rag_manifest_hash`:
+
+- **At run start:** Loader captures manifest hash
+- **Runner stores:** `rag_manifest_hash` in runs table
+- **On replay:** Loader uses pinned hash to find exact index
+
+### 10.4 Loader Behavior
+
+```python
+loader = RagIndexLoader(
+    pinned_manifest_hash="ac7db3bc...",  # For replay
+    verify_checksums=True
+)
+loader.load()  # Finds and verifies exact index
+```
+
+- Raises `IndexNotFoundError` if pinned version missing
+- Raises `ManifestVerificationError` if checksums fail
+
+### 10.5 API Enhancements
+
+**`GET /rag/ready`** now returns:
+- `rag_manifest_hash` - SHA-256 of loaded manifest
+- `identity` - Full index metadata (domain, versions, chunks)
+
+**`GET /version`** includes:
+- `index_version` - Current loaded index version
+- `rag_manifest_hash` - For pinning verification
+
+### 10.6 Acceptance Criteria
+
+- ✅ Offline builder produces immutable versioned indices
+- ✅ Manifest includes full provenance and file checksums
+- ✅ Runs pin exact manifest hash for replay
+- ✅ Loader verifies integrity before loading
+- ✅ Tests verify pinning, rollback, and tampering detection

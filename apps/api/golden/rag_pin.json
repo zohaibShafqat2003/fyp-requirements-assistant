@@ -1,0 +1,17 @@
+{
+  "_comment": "RAG Manifest Pin - populated after first golden run",
+  "schema_version": "rag-pin/v1",
+  
+  "domain": "hospital",
+  "glossary_version": "v1.0",
+  "index_version": null,
+  "rag_manifest_hash": null,
+  
+  "_instructions": [
+    "After first successful golden run:",
+    "1. Copy rag_manifest_hash from runs table",
+    "2. Copy index_version from RAG manifest",
+    "3. Commit this file to git",
+    "4. Future runs must match this hash or fail"
+  ]
+}

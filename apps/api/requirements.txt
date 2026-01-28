@@ -12,3 +12,11 @@ pyarrow==17.0.0
 sentence-transformers==3.2.1
 google-generativeai
 python-dotenv
+
+# L6 Database dependencies
+sqlalchemy>=2.0.0
+psycopg2-binary>=2.9.0
+alembic>=1.13.0
+
+# L6 Storage dependencies
+supabase>=2.0.0

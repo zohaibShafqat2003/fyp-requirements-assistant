@@ -1,0 +1,7 @@
+# PLACEHOLDER - Populated after first golden run
+# Format: One trace index per line
+# 0
+# 1
+# 2
+# ...
+# Or hash of (idx, agent, type) sequence

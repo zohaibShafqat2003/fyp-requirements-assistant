@@ -1,0 +1,3 @@
+# PLACEHOLDER - RAG manifest hash from first golden run
+# Replace with actual hash, e.g.:
+# abc123def456...

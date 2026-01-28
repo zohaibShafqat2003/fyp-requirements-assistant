@@ -1,9 +1,21 @@
 services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: aimares
+    ports:
+      - "5433:5432"
+    volumes:
+      - aimares_pg:/var/lib/postgresql/data
+
   api:
     build:
       context: ./apps/api
       dockerfile: Dockerfile
     ports: ["8000:8000"]
+    depends_on: [db]
 
   ui:
     build:
@@ -14,3 +26,6 @@ services:
       - GEMINI_API_KEY=${GEMINI_API_KEY}
     ports: ["3000:3000"]
     depends_on: [api]
+
+volumes:
+  aimares_pg:

@@ -1,0 +1,16 @@
+{
+  "_comment": "PLACEHOLDER - Populated after first golden run",
+  "run_metadata": {
+    "rules_version": null,
+    "glossary_version": null,
+    "config_fingerprint": null,
+    "prompts_hash": null
+  },
+  "quality": {
+    "story_count": null,
+    "avg_invest": null,
+    "avg_iso": null,
+    "coverage_score": null
+  },
+  "_instructions": "Replace with actual summary from first golden run"
+}
