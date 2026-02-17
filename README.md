@@ -54,9 +54,9 @@ docker-compose up --build
 cd apps/api
 python -m venv .venv
 .venv\Scripts\activate  # Windows
-source .venv/bin/activate  # macOS/Linux
+# source .venv/bin/activate  # macOS/Linux
 pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 
 # Terminal 2: Frontend
 cd apps/ui
@@ -86,8 +86,8 @@ GEMINI_MODEL_ID=gemini-2.5-flash
 LLM_TEMPERATURE=0.0
 ORCHESTRATOR_SEED=42
 
-# 5. Run backend (from apps/api)
-uvicorn main:app --reload --port 8000
+# 5. Run backend (from apps/api, with venv activated)
+.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 
 # 6. Run frontend (new terminal, from root)
 pnpm dev

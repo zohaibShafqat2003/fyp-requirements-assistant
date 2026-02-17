@@ -35,6 +35,8 @@ from orchestrator.bundle_manifest import (
     ManifestMeta,
     Fingerprints,
 )
+from config import settings
+from maf.runner import run_with_maf
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -43,6 +45,10 @@ logger = logging.getLogger(__name__)
 async def _background_run(session_id: str, run_id: str, brief: BriefInput) -> None:
     """
     Background task that runs the L3 pipeline and updates RunStore + trace.
+    
+    Phase 1 MAF Integration:
+    - If USE_MAF=1, calls MAF runner (empty skeleton in Phase 1)
+    - If USE_MAF=0, uses existing pipeline
     
     Step 2 lifecycle:
     1. running → pipeline executes
@@ -54,6 +60,40 @@ async def _background_run(session_id: str, run_id: str, brief: BriefInput) -> No
     """
     db = SessionLocal()
     try:
+        # ================================================================
+        # Phase 1: MAF Feature Flag Check
+        # ================================================================
+        if settings.USE_MAF:
+            logger.info(f"[MAF] Using MAF runner for run {run_id} (USE_MAF=1)")
+            
+            # Call MAF runner (Phase 1: empty skeleton)
+            result = await run_with_maf(
+                run_id=run_id,
+                session_id=session_id,
+                brief=brief.model_dump(),
+                settings=settings,
+            )
+            
+            if result.ok:
+                # Update in-memory state for SSE
+                set_status(session_id, RunStatus.COMPLETED)
+                set_session_status(session_id, "completed")
+                
+                # Update DB status
+                repo.update_run_status(
+                    db,
+                    run_id=run_id,
+                    status=RunLifecycle.COMPLETED,
+                    summary="MAF skeleton completed (Phase 1: no workflow execution)",
+                )
+            else:
+                raise RuntimeError(f"MAF runner failed: {result.note}")
+            
+            return  # Exit early - MAF path complete
+        
+        # ================================================================
+        # Existing Pipeline Path (USE_MAF=0)
+        # ================================================================
         await emit_run_event(session_id, type="run_started", data={"message": "L3 pipeline started"})
         
         # Phase 1: Run pipeline with DB session for trace persistence

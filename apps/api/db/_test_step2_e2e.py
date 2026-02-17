@@ -81,13 +81,16 @@ def create_test_quality_report():
     
     return QualityReport(
         global_summary=GlobalQualitySummary(
+            avg_invest=5.2,
+            avg_iso=4.3,
+            status="pass",
+            thresholds_met=True,
             total_stories=3,
             passed=3,
             warned=0,
             failed=0,
-            avg_score_global=0.85,
         ),
-        story_qualities=[
+        story_scores=[
             StoryQuality(
                 story_id="story-001",
                 invest=invest,

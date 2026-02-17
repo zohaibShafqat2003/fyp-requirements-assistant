@@ -35,7 +35,7 @@ if os.getenv("RAG_ENABLED", "true").lower() == "true":
         print(f"[WARN] torch preload failed: {repr(e)}")
 
 # same pattern as before, just with rag added
-from routers import sessions, crew, trace, download, dda, rag, validate, runs, health
+from routers import sessions, crew, trace, download, dda, rag, validate, runs, health, maf
 from schemas import ErrorEnvelope, ErrorObj
 
 # Observability imports
@@ -221,4 +221,7 @@ app.include_router(runs.router, prefix="/runs", tags=["runs"])
 
 # ⭐ L6 Step 6: Health & Metrics router
 app.include_router(health.router, tags=["health"])
+
+# ⭐ Phase 3 MAF Test Router
+app.include_router(maf.router, prefix="/maf", tags=["maf"])
 

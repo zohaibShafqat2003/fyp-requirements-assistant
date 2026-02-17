@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import List, Optional, Dict, Any
 
+from pydantic import ConfigDict
+from pydantic.aliases import AliasChoices
+
 from pydantic import BaseModel, Field
 
 
@@ -22,8 +25,18 @@ class StoryForValidation(BaseModel):
     persona: Optional[str] = Field(None, description="Persona / role for this story")
     journey: Optional[str] = Field(None, description="Journey / flow identifier")
     objective: Optional[str] = Field(None, description="Business objective / goal")
-    ac: List[str] = Field(default_factory=list, description="Acceptance criteria lines")
+    model_config = ConfigDict(populate_by_name=True)
+
+    ac: List[str] = Field(
+        default_factory=list,
+        description="Acceptance criteria lines",
+        validation_alias=AliasChoices("ac", "acceptance_criteria"),
+    )
     tags: List[str] = Field(default_factory=list, description="Additional tags (e.g., performance, security)")
+
+    @property
+    def acceptance_criteria(self) -> List[str]:
+        return self.ac
 
 
 class RequirementsValidationRequest(BaseModel):
@@ -82,40 +95,38 @@ class AmbiguityFinding(BaseModel):
 
 
 class StoryQuality(BaseModel):
-    """
-    Per-story quality record.
-    """
+    """Per-story quality record for /validate/requirements."""
 
     story_id: str
     invest: InvestScores
     iso: IsoScores
-    avg_score: float = Field(..., description="Combined INVEST + ISO score (0-11)")
-    status: str = Field(..., description="pass | warn | fail")
-    thresholds_met: bool = Field(..., description="Whether quality thresholds are met")
-    # Optional textual notes / flags
     notes: List[str] = Field(default_factory=list)
+    # Optional fields used by internal orchestrator flows
+    avg_score: Optional[float] = Field(None, description="Combined INVEST + ISO score (0-11)")
+    status: Optional[str] = Field(None, description="pass | warn | fail")
+    thresholds_met: Optional[bool] = Field(None, description="Whether quality thresholds are met")
 
 
 class GlobalQualitySummary(BaseModel):
-    """
-    Aggregated quality stats across all stories.
-    """
+    """Global summary returned by /validate/requirements."""
 
-    total_stories: int = Field(..., description="Total number of validated stories")
-    passed: int = Field(..., description="Stories that passed thresholds")
-    warned: int = Field(..., description="Stories in warning range")
-    failed: int = Field(..., description="Stories that failed thresholds")
-    avg_score_global: float = Field(..., description="Average combined INVEST+ISO score (0–1)")
+    avg_invest: float
+    avg_iso: float
+    status: str
+    thresholds_met: bool
+    # Optional stats (not required by the API tests, but useful for UI)
+    total_stories: Optional[int] = None
+    passed: Optional[int] = None
+    warned: Optional[int] = None
+    failed: Optional[int] = None
 
 
 class QualityReport(BaseModel):
-    """
-    Top-level quality report used by orchestrator and /validate/requirements.
-    """
+    """Top-level report returned by /validate/requirements."""
 
-    story_qualities: List[StoryQuality]
+    story_scores: List[StoryQuality]
     global_summary: GlobalQualitySummary
-    ambiguities: List[AmbiguityFinding] = Field(default_factory=list)
+    ambiguity_findings: List[AmbiguityFinding] = Field(default_factory=list)
     recommendations: List[str] = Field(default_factory=list)
 
 

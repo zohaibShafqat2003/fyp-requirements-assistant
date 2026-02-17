@@ -266,14 +266,14 @@ class StoryDB(Base):
     __tablename__ = "stories"
 
     story_id: Mapped[str] = mapped_column(String, primary_key=True)  # stable story id (e.g., story-001)
-    session_id: Mapped[str] = mapped_column(
-        String, 
-        ForeignKey("sessions.id", ondelete="RESTRICT"), 
-        nullable=False
-    )
     run_id: Mapped[str] = mapped_column(
         String, 
         ForeignKey("runs.id", ondelete="RESTRICT"), 
+        primary_key=True
+    )
+    session_id: Mapped[str] = mapped_column(
+        String, 
+        ForeignKey("sessions.id", ondelete="RESTRICT"), 
         nullable=False
     )
 
@@ -308,8 +308,7 @@ class StoryDB(Base):
     run: Mapped["RunDB"] = relationship("RunDB", back_populates="stories")
 
     __table_args__ = (
-        # Phase-5c: story_id like "story-001" is unique within a run
-        UniqueConstraint("run_id", "story_id", name="uq_stories_run_story_id"),
+        # Composite PK (story_id, run_id) ensures story-001 is unique per run
         Index("ix_stories_session_id", "session_id"),
         Index("ix_stories_run_id", "run_id"),
         Index("ix_stories_journey", "journey"),

@@ -68,7 +68,7 @@ def _to_story_for_validation(story) -> StoryForValidation:
     
     return StoryForValidation(
         id=story.id,
-        title=getattr(story, "title", ""),
+        title=story_text,
         story=story_text,
         persona=getattr(story, "persona", None),
         journey=getattr(story, "journey", None),
@@ -92,44 +92,52 @@ def _run_quality_and_gaps(
     validation_stories = [_to_story_for_validation(s) for s in stories]
     
     # Phase 1: Quality scoring (INVEST + ISO + ambiguity)
-    story_qualities = []
+    story_scores: list[StoryQuality] = []
     for vs in validation_stories:
         invest = score_invest(vs)
         iso = score_iso(vs)
-        avg_score, status, thresholds_met = aggregate_scores(invest, iso)
-        story_qualities.append(
+        avg_invest, avg_iso, status, thresholds_met = aggregate_scores(invest, iso)
+        story_scores.append(
             StoryQuality(
                 story_id=vs.id,
                 invest=invest,
                 iso=iso,
-                avg_score=avg_score,
+                avg_score=round(avg_invest + avg_iso, 2),
                 status=status,
                 thresholds_met=thresholds_met,
             )
         )
     
     # Global summary
-    total_stories = len(story_qualities)
-    passed = sum(1 for sq in story_qualities if sq.status == "pass")
-    warned = sum(1 for sq in story_qualities if sq.status == "warn")
-    failed = sum(1 for sq in story_qualities if sq.status == "fail")
-    avg_global = sum(sq.avg_score for sq in story_qualities) / total_stories if total_stories > 0 else 0.0
-    
+    total_stories = len(story_scores)
+    passed = sum(1 for sq in story_scores if sq.status == "pass")
+    warned = sum(1 for sq in story_scores if sq.status == "warn")
+    failed = sum(1 for sq in story_scores if sq.status == "fail")
+
+    avg_invest, avg_iso, status, thresholds_met = aggregate_scores(
+        [sq.invest for sq in story_scores],
+        [sq.iso for sq in story_scores],
+    )
+
     global_summary = GlobalQualitySummary(
+        avg_invest=avg_invest,
+        avg_iso=avg_iso,
+        status=status,
+        thresholds_met=thresholds_met,
         total_stories=total_stories,
         passed=passed,
         warned=warned,
         failed=failed,
-        avg_score_global=avg_global,
     )
     
     # Detect ambiguities
-    ambiguities = detect_ambiguities(validation_stories)
-    
+    ambiguity_findings = detect_ambiguities(validation_stories)
+
     quality_report = QualityReport(
-        story_qualities=story_qualities,
+        story_scores=story_scores,
         global_summary=global_summary,
-        ambiguities=ambiguities,
+        ambiguity_findings=ambiguity_findings,
+        recommendations=[],
     )
     
     # Phase 2: Dedupe
@@ -535,13 +543,22 @@ async def run_brief_pipeline(
         
         # Record quality metrics for observability
         if quality_report and quality_report.global_summary:
-            avg_invest = sum(sq.invest.total for sq in quality_report.story_qualities) / len(quality_report.story_qualities) if quality_report.story_qualities else 0
-            avg_iso = sum(sq.iso.total for sq in quality_report.story_qualities) / len(quality_report.story_qualities) if quality_report.story_qualities else 0
+            avg_invest = sum(sq.invest.total_invest for sq in quality_report.story_qualities) / len(quality_report.story_qualities) if quality_report.story_qualities else 0
+            avg_iso = sum(sq.iso.total_iso for sq in quality_report.story_qualities) / len(quality_report.story_qualities) if quality_report.story_qualities else 0
+            
+            # Calculate coverage score from summary (covered items / total items)
+            coverage_score = None
+            if gap_report and gap_report.coverage:
+                summary = gap_report.coverage.summary
+                total_journeys = len(summary.journeys_covered) + len(summary.journeys_missing)
+                covered_journeys = len(summary.journeys_covered)
+                coverage_score = (covered_journeys / total_journeys * 100) if total_journeys > 0 else None
+            
             run_stats.record_quality(
                 avg_invest=avg_invest,
                 avg_iso=avg_iso,
                 story_count=len(story_set.stories),
-                coverage_score=gap_report.coverage.coverage_percent if gap_report and gap_report.coverage else None,
+                coverage_score=coverage_score,
             )
             # Update global gauges
             metrics.gauge_set(MetricNames.QUALITY_AVG_INVEST, avg_invest)

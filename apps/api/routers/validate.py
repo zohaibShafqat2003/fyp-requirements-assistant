@@ -19,7 +19,7 @@ from validate.dedupe import dedupe_stories
 from validate.coverage import compute_coverage
 
 
-router = APIRouter(prefix="/validate", tags=["validate"])
+router = APIRouter()
 
 
 @router.post("/requirements")
@@ -36,7 +36,7 @@ async def validate_requirements(payload: RequirementsValidationRequest):
 
     invest_scores = []
     iso_scores = []
-    story_quality: list[StoryQuality] = []
+    story_scores: list[StoryQuality] = []
 
     for story in stories:
         inv = score_invest(story)
@@ -51,7 +51,7 @@ async def validate_requirements(payload: RequirementsValidationRequest):
         if iso.total_iso < 3.5:
             notes.append("ISO-29148 quality score is relatively low; review clarity and verifiability.")
 
-        story_quality.append(
+        story_scores.append(
             StoryQuality(
                 story_id=story.id,
                 invest=inv,
@@ -87,7 +87,7 @@ async def validate_requirements(payload: RequirementsValidationRequest):
         )
 
     report = QualityReport(
-        story_scores=story_quality,
+        story_scores=story_scores,
         global_summary=global_summary,
         ambiguity_findings=ambiguity_findings,
         recommendations=recommendations,

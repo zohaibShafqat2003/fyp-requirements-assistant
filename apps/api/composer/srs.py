@@ -170,11 +170,33 @@ def compose_srs(
 
     if global_q:
         lines.append("### 4.1 Quality Summary")
-        lines.append(f"- **Total Stories:** {global_q.total_stories}")
-        lines.append(f"- **Passed:** {global_q.passed}")
-        lines.append(f"- **Warned:** {global_q.warned}")
-        lines.append(f"- **Failed:** {global_q.failed}")
-        lines.append(f"- **Average Score:** {global_q.avg_score_global:.2f}")
+        total_stories = getattr(global_q, "total_stories", None)
+        if total_stories is not None:
+            lines.append(f"- **Total Stories:** {total_stories}")
+
+        passed = getattr(global_q, "passed", None)
+        warned = getattr(global_q, "warned", None)
+        failed = getattr(global_q, "failed", None)
+        if passed is not None:
+            lines.append(f"- **Passed:** {passed}")
+        if warned is not None:
+            lines.append(f"- **Warned:** {warned}")
+        if failed is not None:
+            lines.append(f"- **Failed:** {failed}")
+
+        avg_score_global = getattr(global_q, "avg_score_global", None)
+        if avg_score_global is None:
+            avg_invest = getattr(global_q, "avg_invest", None)
+            avg_iso = getattr(global_q, "avg_iso", None)
+            if avg_invest is not None and avg_iso is not None:
+                avg_score_global = float(avg_invest) + float(avg_iso)
+            elif avg_invest is not None:
+                avg_score_global = float(avg_invest)
+            elif avg_iso is not None:
+                avg_score_global = float(avg_iso)
+
+        if avg_score_global is not None:
+            lines.append(f"- **Average Score:** {float(avg_score_global):.2f}")
         lines.append("")
     else:
         lines.append("Quality metrics unavailable.")

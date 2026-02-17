@@ -28,7 +28,11 @@ def _get_client():
             )
         
         from supabase import create_client
-        _client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+
+        # Some supabase client versions warn if the storage endpoint base URL
+        # does not end with '/'. Normalize once here.
+        supabase_url = str(SUPABASE_URL).rstrip("/") + "/"
+        _client = create_client(supabase_url, SUPABASE_SERVICE_KEY)
     return _client
 
 

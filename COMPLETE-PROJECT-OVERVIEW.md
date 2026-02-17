@@ -1362,8 +1362,8 @@ alembic upgrade head
 # Build RAG index (optional, if not already built)
 python -m rag.builder --domain hospital --version 20260128-001
 
-# Start development server
-uvicorn main:app --reload --port 8000
+# Start development server (with venv activated)
+.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 ```
 
 **Frontend Setup**:

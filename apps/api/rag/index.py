@@ -28,6 +28,7 @@ import hashlib
 from pathlib import Path
 from typing import Tuple, List, Dict, Any, Optional
 from dataclasses import dataclass
+import threading
 
 import faiss
 import pandas as pd
@@ -274,8 +275,10 @@ class RagIndexLoader:
                 raise IndexNotFoundError(
                     f"No index found with manifest hash: {self.pinned_manifest_hash}"
                 )
+            print(f"✅ RAG: Loaded pinned index {index_dir.relative_to(BUILD_DIR)}")
         else:
             index_dir = self._get_latest_index_dir()
+            print(f"✅ RAG: Loaded latest index {index_dir.relative_to(BUILD_DIR)}")
         
         # Try versioned manifest first
         manifest_path = index_dir / "manifest.json"
@@ -331,6 +334,10 @@ class RagIndexLoader:
         self._build_identity()
         
         self._loaded = True
+        
+        # Log loaded build details for debugging
+        if self._manifest:
+            print(f"📦 RAG Manifest: hash={self._manifest_hash[:12]}..., chunks={self._manifest.get('corpus', {}).get('total_chunks', 'unknown')}, built={self._manifest.get('built_at_utc', 'unknown')}")
     
     def _build_identity(self) -> None:
         """Build index identity from manifest."""
@@ -462,6 +469,12 @@ class RagIndexLoader:
 # --------------------------------------------------------------------------
 _global_loader: Optional[RagIndexLoader] = None
 
+# Cache pinned loaders so a single run that injects RAG at multiple nodes
+# doesn't reload FAISS + parquet artifacts repeatedly.
+_pinned_loaders: dict[str, RagIndexLoader] = {}
+_pinned_lock = threading.Lock()
+_PINNED_CACHE_MAX = 8
+
 
 def _get_global_loader() -> RagIndexLoader:
     """Get or create global loader (legacy compatibility)."""
@@ -469,6 +482,31 @@ def _get_global_loader() -> RagIndexLoader:
     if _global_loader is None:
         _global_loader = RagIndexLoader()
     return _global_loader
+
+
+def _get_pinned_loader(pinned_manifest_hash: str) -> RagIndexLoader:
+    pinned_manifest_hash = str(pinned_manifest_hash)
+    with _pinned_lock:
+        existing = _pinned_loaders.get(pinned_manifest_hash)
+    if existing is not None:
+        return existing
+
+    # Load outside lock (FAISS/parquet IO can take time).
+    loader = RagIndexLoader(pinned_manifest_hash=pinned_manifest_hash)
+    loader.load()
+
+    with _pinned_lock:
+        # Double-check in case another thread populated it.
+        existing2 = _pinned_loaders.get(pinned_manifest_hash)
+        if existing2 is not None:
+            return existing2
+
+        if len(_pinned_loaders) >= _PINNED_CACHE_MAX:
+            # Evict oldest inserted entry (insertion-ordered dict).
+            oldest_key = next(iter(_pinned_loaders.keys()))
+            _pinned_loaders.pop(oldest_key, None)
+        _pinned_loaders[pinned_manifest_hash] = loader
+        return loader
 
 
 def load_artifacts() -> None:
@@ -538,7 +576,7 @@ def search_with_pinned_index(
     Otherwise uses the default (latest) index.
     """
     if pinned_manifest_hash:
-        loader = RagIndexLoader(pinned_manifest_hash=pinned_manifest_hash)
+        loader = _get_pinned_loader(pinned_manifest_hash)
     else:
         loader = _get_global_loader()
     

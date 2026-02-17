@@ -21,6 +21,40 @@ It uses **AI agents** working together in a **deterministic pipeline** to produc
 
 ---
 
+## 🚀 Current Status: MAF Integration Phase 0
+
+**Phase 0 — Foundations Freeze**: ✅ **COMPLETE** (2026-02-01)
+
+Before integrating Microsoft Agentic Framework (MAF), we've locked all foundational contracts and hashing rules:
+
+### ✅ Completed
+- **Documentation** (5 files): RunContext spec, Hashing Rules, Prompts Plan, Decisions log, Summary
+- **Code** (4 modules): Canonical contracts (21 schemas), Hashing utilities, MAF module structure
+- **Prompts** (8 files, 39.8 KB): SystemAnalyst, BusinessAnalyst, Validator, Gap, UIUX, LeadDev, Policy, README
+- **Decisions**: 8 architectural decisions locked and documented
+
+### 📋 Key Decisions
+- `run_id` as primary key everywhere (verified 325+ occurrences)
+- Canonical JSON hashing with sorted keys
+- Timestamps/metrics excluded from hashes
+- 4 pinned versions per run (RAG, workflow, prompts, rules)
+- Semantic story IDs (`story-001`, `story-002`, ...)
+- Prompts in versioned directory (`apps/api/prompts/v1/`)
+- **prompts_version (v1)**: `ed9a3d34...86de491c`
+
+### 📊 By the Numbers
+- **Documents**: 5 comprehensive specs (~6,000 words)
+- **Code Lines**: 600+ lines
+- **Contracts**: 21 Pydantic schemas
+- **Hashing Functions**: 8 utilities
+- **Agent Prompts**: 6 complete + 1 policy + 1 README
+
+**Next**: Phase 1 — MAF agents, tools, and workflow graph
+
+See: [`docs/maf/PHASE0_SUMMARY.md`](docs/maf/PHASE0_SUMMARY.md) for full details
+
+---
+
 ## Current Project Structure
 
 ```
@@ -581,8 +615,9 @@ docker-compose up --build
 **Terminal 1 — Backend:**
 ```bash
 cd apps/api
+.venv\Scripts\activate
 pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 ```
 
 **Terminal 2 — Frontend:**

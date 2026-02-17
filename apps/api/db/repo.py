@@ -35,8 +35,12 @@ def create_session(
         temp=temp,
     )
     db.add(s)
-    db.commit()
-    db.refresh(s)
+    try:
+        db.commit()
+        db.refresh(s)
+    except Exception:
+        db.rollback()
+        raise
     return s
 
 
@@ -51,8 +55,12 @@ def update_session_status(db: Session, *, session_id: str, status: str) -> Sessi
     if not s:
         return None
     s.status = status
-    db.commit()
-    db.refresh(s)
+    try:
+        db.commit()
+        db.refresh(s)
+    except Exception:
+        db.rollback()
+        raise
     return s
 
 
@@ -102,8 +110,12 @@ def create_run(
         rag_manifest_hash=rag_manifest_hash,
     )
     db.add(r)
-    db.commit()
-    db.refresh(r)
+    try:
+        db.commit()
+        db.refresh(r)
+    except Exception:
+        db.rollback()
+        raise
     return r
 
 
@@ -131,8 +143,12 @@ def update_run_status(
     r.status = status
     for k, v in fields.items():
         setattr(r, k, v)
-    db.commit()
-    db.refresh(r)
+    try:
+        db.commit()
+        db.refresh(r)
+    except Exception:
+        db.rollback()
+        raise
     return r
 
 
@@ -162,8 +178,12 @@ def update_run_rag_manifest(
     if not r:
         return None
     r.rag_manifest_hash = rag_manifest_hash
-    db.commit()
-    db.refresh(r)
+    try:
+        db.commit()
+        db.refresh(r)
+    except Exception:
+        db.rollback()
+        raise
     return r
 
 
@@ -252,8 +272,12 @@ def insert_trace_event(
         edge_type=edge_type,
     )
     db.add(e)
-    db.commit()
-    db.refresh(e)
+    try:
+        db.commit()
+        db.refresh(e)
+    except Exception:
+        db.rollback()
+        raise
     return e
 
 
@@ -287,11 +311,39 @@ def insert_artifact(
     Phase-5c: Added session_id for direct session queries.
     If not provided, it will be derived from the run.
     """
+    # Phase-10: make artifact insertion retry-idempotent.
+    # If an artifact of the same (run_id, kind) already exists, update it.
+    existing = (
+        db.query(ArtifactDB)
+        .filter(ArtifactDB.run_id == run_id)
+        .filter(ArtifactDB.kind == kind)
+        .first()
+    )
+
+    if existing is not None:
+        if session_id is not None:
+            existing.session_id = session_id
+        elif existing.session_id is None:
+            run = db.get(RunDB, run_id)
+            existing.session_id = run.session_id if run else None
+
+        existing.storage_key = storage_key
+        existing.content_type = content_type
+        existing.bytes = bytes_
+        existing.sha256 = sha256
+        try:
+            db.commit()
+            db.refresh(existing)
+        except Exception:
+            db.rollback()
+            raise
+        return existing
+
     # Derive session_id from run if not provided
     if session_id is None:
         run = db.get(RunDB, run_id)
         session_id = run.session_id if run else None
-    
+
     a = ArtifactDB(
         run_id=run_id,
         session_id=session_id,
@@ -302,8 +354,12 @@ def insert_artifact(
         sha256=sha256,
     )
     db.add(a)
-    db.commit()
-    db.refresh(a)
+    try:
+        db.commit()
+        db.refresh(a)
+    except Exception:
+        db.rollback()
+        raise
     return a
 
 
@@ -351,8 +407,12 @@ def insert_story(
         source_hash=source_hash,
     )
     db.add(s)
-    db.commit()
-    db.refresh(s)
+    try:
+        db.commit()
+        db.refresh(s)
+    except Exception:
+        db.rollback()
+        raise
     return s
 
 
@@ -360,7 +420,11 @@ def bulk_insert_stories(db: Session, stories: List[Dict[str, Any]]) -> List[Stor
     """Bulk insert stories from dicts."""
     objs = [StoryDB(**s) for s in stories]
     db.add_all(objs)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return objs
 
 
@@ -398,8 +462,12 @@ def insert_nfr(
         sla=sla,
     )
     db.add(n)
-    db.commit()
-    db.refresh(n)
+    try:
+        db.commit()
+        db.refresh(n)
+    except Exception:
+        db.rollback()
+        raise
     return n
 
 
@@ -407,7 +475,11 @@ def bulk_insert_nfrs(db: Session, nfrs: List[Dict[str, Any]]) -> List[NfrDB]:
     """Bulk insert NFRs from dicts."""
     objs = [NfrDB(**n) for n in nfrs]
     db.add_all(objs)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return objs
 
 
@@ -445,8 +517,12 @@ def insert_api(
         io_schema=io_schema,
     )
     db.add(a)
-    db.commit()
-    db.refresh(a)
+    try:
+        db.commit()
+        db.refresh(a)
+    except Exception:
+        db.rollback()
+        raise
     return a
 
 
@@ -454,7 +530,11 @@ def bulk_insert_apis(db: Session, apis: List[Dict[str, Any]]) -> List[ApiDB]:
     """Bulk insert APIs from dicts."""
     objs = [ApiDB(**a) for a in apis]
     db.add_all(objs)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return objs
 
 
@@ -490,8 +570,12 @@ def insert_quality_report(
         rules_version=rules_version,
     )
     db.add(q)
-    db.commit()
-    db.refresh(q)
+    try:
+        db.commit()
+        db.refresh(q)
+    except Exception:
+        db.rollback()
+        raise
     return q
 
 
@@ -523,8 +607,12 @@ def insert_gap_report(
         coverage=coverage,
     )
     db.add(g)
-    db.commit()
-    db.refresh(g)
+    try:
+        db.commit()
+        db.refresh(g)
+    except Exception:
+        db.rollback()
+        raise
     return g
 
 

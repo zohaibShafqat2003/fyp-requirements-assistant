@@ -16,3 +16,11 @@ volumes/
 .venv/
 __pycache__/
 *.pyc
+
+# Generated artifacts
+docs/maf/*.extracted.txt
+
+# Local run outputs / evidence packs
+apps/data/
+data/traces/
+test_output*.txt

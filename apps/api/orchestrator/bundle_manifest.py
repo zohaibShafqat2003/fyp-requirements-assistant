@@ -14,7 +14,7 @@ from typing import Dict, List, Optional, TypedDict
 
 
 # Schema version for manifest format
-MANIFEST_SCHEMA_VERSION = "bundle-manifest/v1"
+MANIFEST_SCHEMA_VERSION = "bundle-manifest/v2"
 
 
 class FileEntry(TypedDict, total=False):
@@ -25,6 +25,7 @@ class FileEntry(TypedDict, total=False):
     content_type: str   # MIME type
     bytes: int          # File size
     sha256: str         # SHA-256 hash
+    self_excluded: bool  # True if intentionally excluded from integrity set
 
 
 class Fingerprints(TypedDict, total=False):
@@ -34,6 +35,10 @@ class Fingerprints(TypedDict, total=False):
     glossary_version: Optional[str]
     index_version: Optional[str]
     prompts_hash: Optional[str]
+    # Phase 9: explicit, academically defensible provenance fields
+    rag_manifest_hash: Optional[str]
+    workflow_version: Optional[str]
+    prompts_version: Optional[str]
 
 
 class ManifestMeta(TypedDict, total=False):
@@ -46,6 +51,13 @@ class ManifestMeta(TypedDict, total=False):
     timezone: str
     generated_at_utc: str
     fingerprints: Fingerprints
+    maf: dict
+    # Phase 9: required provenance fields
+    rag_manifest_hash: Optional[str]
+    workflow_version: Optional[str]
+    prompts_version: Optional[str]
+    rules_version: Optional[str]
+    run_config: dict
 
 
 def compute_sha256_bytes(data: bytes) -> str:
@@ -128,19 +140,29 @@ def build_manifest_json(
         "summary": meta.get("summary"),
         "timezone": meta.get("timezone", "UTC"),
         "generated_at_utc": meta.get("generated_at_utc") or datetime.now(timezone.utc).isoformat(),
+        # Phase 9 provenance
+        "rag_manifest_hash": meta.get("rag_manifest_hash") or (meta.get("fingerprints") or {}).get("rag_manifest_hash"),
+        "workflow_version": meta.get("workflow_version") or (meta.get("fingerprints") or {}).get("workflow_version"),
+        "prompts_version": meta.get("prompts_version") or (meta.get("fingerprints") or {}).get("prompts_version") or (meta.get("fingerprints") or {}).get("prompts_hash"),
+        "rules_version": meta.get("rules_version") or (meta.get("fingerprints") or {}).get("rules_version"),
+        "run_config": meta.get("run_config") or {},
         "fingerprints": meta.get("fingerprints", {}),
-        "files": [
-            {
-                "name": f.get("name"),
-                "kind": f.get("kind"),
-                "storage_key": f.get("storage_key"),
-                "content_type": f.get("content_type"),
-                "bytes": f.get("bytes"),
-                "sha256": f.get("sha256"),
-            }
-            for f in files
-        ],
+        "maf": meta.get("maf", {}),
+        "files": [],
     }
+
+    for f in files:
+        entry = {
+            "name": f.get("name"),
+            "kind": f.get("kind"),
+            "storage_key": f.get("storage_key"),
+            "content_type": f.get("content_type"),
+            "bytes": f.get("bytes"),
+            "sha256": f.get("sha256"),
+        }
+        if "self_excluded" in f:
+            entry["self_excluded"] = bool(f.get("self_excluded"))
+        manifest["files"].append(entry)
     
     # Pretty print with sorted keys for determinism
     return json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False).encode("utf-8")

@@ -145,7 +145,11 @@ railway run alembic upgrade head
 Or add to your start script:
 
 ```bash
+# Production (Docker)
 alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000
+
+# Local Development (Windows)
+# .venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 ```
 
 ### 2.6 SSE Support (Trace Streaming)

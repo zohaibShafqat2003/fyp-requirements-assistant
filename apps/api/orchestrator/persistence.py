@@ -242,8 +242,12 @@ def persist_run_outputs(
             logger.info(f"  - Updated run status to {RunLifecycle.PERSISTED_DB}")
         
         # 7. Commit transaction
-        db.commit()
-        logger.info(f"[Step 2] DB write-through completed for run {run_id}")
+        try:
+            db.commit()
+            logger.info(f"[Step 2] DB write-through completed for run {run_id}")
+        except Exception:
+            db.rollback()
+            raise
         
         return True
         
@@ -293,7 +297,11 @@ def update_run_storage_status(
         run.status = RunLifecycle.PERSISTED_STORAGE
         logger.info(f"Run {run_id} fully persisted (DB + storage)")
     
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def upload_artifact_with_retry(

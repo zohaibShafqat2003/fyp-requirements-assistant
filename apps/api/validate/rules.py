@@ -179,33 +179,36 @@ def score_iso(story: StoryForValidation) -> IsoScores:
 def aggregate_scores(
     invest_scores,
     iso_scores,
-    threshold: float = 4.3,
-) -> Tuple[float, str, bool]:
-    """
-    Compute combined score from INVEST + ISO and derive status.
-    Can accept either single InvestScores/IsoScores objects or lists.
-    
-    Returns: (avg_score, status, thresholds_met)
-    """
-    # Handle single objects (per-story scoring)
-    if isinstance(invest_scores, InvestScores):
-        invest_total = invest_scores.total_invest
-        iso_total = iso_scores.total_iso
-        avg_score = invest_total + iso_total
-    # Handle lists (batch scoring)
-    else:
-        n = max(len(invest_scores), 1)
-        avg_invest = sum(s.total_invest for s in invest_scores) / n
-        avg_iso = sum(s.total_iso for s in iso_scores) / n
-        avg_score = avg_invest + avg_iso
+    invest_threshold: float = 4.3,
+    iso_threshold: float = 3.5,
+) -> Tuple[float, float, str, bool]:
+    """Aggregate INVEST/ISO totals and derive a global status.
 
-    thresholds_met = avg_score >= threshold
+    Supports either single InvestScores/IsoScores objects (per-story)
+    or lists of them (batch).
+
+    Returns: (avg_invest, avg_iso, status, thresholds_met)
+    """
+
+    if isinstance(invest_scores, InvestScores):
+        avg_invest = float(invest_scores.total_invest)
+        avg_iso = float(iso_scores.total_iso)
+    else:
+        if not invest_scores or not iso_scores:
+            avg_invest = 0.0
+            avg_iso = 0.0
+        else:
+            n = len(invest_scores)
+            avg_invest = sum(s.total_invest for s in invest_scores) / n
+            avg_iso = sum(s.total_iso for s in iso_scores) / n
+
+    thresholds_met = (avg_invest >= invest_threshold) and (avg_iso >= iso_threshold)
 
     if thresholds_met:
         status = "pass"
-    elif avg_score >= threshold - 0.5:
+    elif avg_invest >= invest_threshold - 0.5:
         status = "warn"
     else:
         status = "fail"
 
-    return round(avg_score, 2), status, thresholds_met
+    return round(avg_invest, 2), round(avg_iso, 2), status, thresholds_met

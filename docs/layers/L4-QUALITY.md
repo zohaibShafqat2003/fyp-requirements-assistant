@@ -172,7 +172,12 @@ Examples:
 | "accessible" | WCAG 2.2 AA compliance |
 
 **Acceptance Threshold**
-- Avg INVEST ≥ 4.3 (configurable)
+- Avg INVEST ≥ 4.3 (configurable; INVEST is 0–6)
+
+**Composite `quality_score` (MAF routing metric)**
+- The runner also maintains a scalar `quality_score` for loop/guard decisions.
+- Scale: normalized 0–1.
+- Formula: `(avg_invest[0..6] + avg_iso[0..5]) / 11`.
 
 **Outputs:**
 - Per-story scores
