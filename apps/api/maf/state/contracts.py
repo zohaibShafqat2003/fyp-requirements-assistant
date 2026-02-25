@@ -1,0 +1,549 @@
+"""
+MAF State Contracts v1
+
+Canonical schemas for MAF integration.
+These are the "frozen truth" shapes used across the pipeline.
+
+Rules:
+- Stable key ordering for hashing
+- No extra fields in v1
+- All IDs must be deterministic
+"""
+
+from typing import Literal
+from pydantic import BaseModel, Field
+from pydantic.config import ConfigDict
+
+
+# ============================================================================
+# Brief & Inputs
+# ============================================================================
+
+class Brief(BaseModel):
+    """Canonical brief input (normalized)"""
+    title: str = Field(..., description="Project title")
+    scope: str = Field(..., description="Project scope description")
+    domain_hint: str | None = Field(None, description="Optional domain hint (hospital, school, ecommerce)")
+    constraints: list[str] = Field(default_factory=list, description="Project constraints (sorted alphabetically)")
+    target_tech: str | None = Field(None, description="Target technology stack")
+
+    def normalize(self) -> "Brief":
+        """Normalize brief for deterministic hashing"""
+        return Brief(
+            title=self.title.strip(),
+            scope=self.scope.strip(),
+            domain_hint=self.domain_hint.strip() if self.domain_hint else None,
+            constraints=sorted([c.strip() for c in self.constraints]),  # Sort alphabetically
+            target_tech=self.target_tech.strip() if self.target_tech else None,
+        )
+
+
+# ============================================================================
+# Phase G — Run Config (single source of truth, stored in manifest.run_config)
+# ============================================================================
+
+# ============================================================================
+# Domain Detection
+# ============================================================================
+
+class DomainPack(BaseModel):
+    """Domain classification + knowledge pack metadata"""
+    domain: str = Field(..., description="Detected domain (hospital, school, ecommerce)")
+    confidence: float = Field(..., ge=0.0, le=1.0, description="Detection confidence")
+    journeys: list[str] = Field(..., description="Available user journeys (sorted)")
+    personas: list[str] = Field(..., description="Available personas (sorted)")
+    policies: list[str] = Field(..., description="Applicable policies (sorted)")
+
+
+class AgentKit(BaseModel):
+    """Agent configuration for domain"""
+    agent_ids: list[str] = Field(..., description="Agent IDs for this domain (sorted)")
+    agent_roles: dict[str, str] = Field(..., description="Agent ID -> role description")
+
+
+# ============================================================================
+# RAG Context
+# ============================================================================
+
+class RagHit(BaseModel):
+    """Single RAG retrieval result"""
+    chunk_id: str
+    text: str
+    score: float
+    metadata: dict[str, str] = Field(default_factory=dict)
+
+
+class ContextPack(BaseModel):
+    """SystemAnalyst output: structured context from brief"""
+    goals: list[str] = Field(..., description="System goals (sorted)")
+    personas: list[str] = Field(..., description="User personas (sorted)")
+    journeys: list[str] = Field(..., description="User journeys (sorted)")
+    assumptions: list[str] = Field(..., description="Technical assumptions")
+    risks: list[str] = Field(..., description="Identified risks")
+
+
+# ============================================================================
+# Stories
+# ============================================================================
+
+class Story(BaseModel):
+    """User story (INVEST-compliant)"""
+    id: str = Field(..., pattern=r"^story-\d{3}$", description="Semantic ID: story-001, story-002, ...")
+    journey: str = Field(..., description="User journey this story belongs to")
+    persona: str = Field(..., description="User persona")
+    title: str = Field(..., description="Story title")
+    story: str = Field(..., description="User story (As a... I want... So that...)")
+    objective: str = Field(..., description="Business objective")
+    flow: list[str] = Field(..., description="Step-by-step flow (ordered list of steps)")
+    ac: list[str] = Field(..., max_length=6, description="Acceptance criteria (max 6)")
+    tags: list[str] = Field(default_factory=list, max_length=5, description="Story tags (sorted)")
+
+    def normalize(self) -> "Story":
+        """Normalize story for deterministic hashing"""
+        return Story(
+            id=self.id,
+            journey=self.journey,
+            persona=self.persona,
+            title=self.title.strip(),
+            story=self.story.strip(),
+            objective=self.objective.strip(),
+            flow=[step.strip() for step in self.flow],  # Preserve order, strip whitespace
+            ac=[ac.strip() for ac in self.ac],
+            tags=sorted(self.tags),  # Sort tags alphabetically
+        )
+
+
+class StorySet(BaseModel):
+    """Collection of stories"""
+    stories: list[Story] = Field(..., description="User stories (sorted by journey, title, id)")
+
+    def normalize(self) -> "StorySet":
+        """Normalize stories for deterministic hashing"""
+        normalized = [s.normalize() for s in self.stories]
+        # Sort by (journey, title, id)
+        sorted_stories = sorted(normalized, key=lambda s: (s.journey, s.title, s.id))
+        return StorySet(stories=sorted_stories)
+
+
+# ============================================================================
+# Quality & Validation
+# ============================================================================
+
+class InvestScores(BaseModel):
+    """INVEST scores (0-1 scale per dimension)"""
+    independent: float = Field(..., ge=0.0, le=1.0)
+    negotiable: float = Field(..., ge=0.0, le=1.0)
+    valuable: float = Field(..., ge=0.0, le=1.0)
+    estimable: float = Field(..., ge=0.0, le=1.0)
+    small: float = Field(..., ge=0.0, le=1.0)
+    testable: float = Field(..., ge=0.0, le=1.0)
+    total: float = Field(..., ge=0.0, le=6.0, description="Sum of all dimensions")
+
+
+class IsoScores(BaseModel):
+    """ISO-29148 scores (0-1 scale per dimension)"""
+    complete: float = Field(..., ge=0.0, le=1.0)
+    correct: float = Field(..., ge=0.0, le=1.0)
+    feasible: float = Field(..., ge=0.0, le=1.0)
+    necessary: float = Field(..., ge=0.0, le=1.0)
+    unambiguous: float = Field(..., ge=0.0, le=1.0)
+    total: float = Field(..., ge=0.0, le=5.0, description="Sum of all dimensions")
+
+
+class StoryQuality(BaseModel):
+    """Quality scores for a single story"""
+    story_id: str
+    invest: InvestScores
+    iso: IsoScores
+    avg_score: float = Field(..., ge=0.0, le=11.0, description="Average of INVEST + ISO totals")
+    status: Literal["pass", "warn", "fail"]
+
+
+class AmbiguityFinding(BaseModel):
+    """Detected ambiguous term"""
+    story_id: str
+    term: str
+    suggestion: str
+
+
+class QualityReport(BaseModel):
+    """L4 Quality validation results"""
+    story_qualities: list[StoryQuality]
+    ambiguities: list[AmbiguityFinding]
+    global_summary: dict[str, int | float]  # passed, warned, failed counts
+
+
+# ============================================================================
+# Gap Analysis
+# ============================================================================
+
+class DuplicatePair(BaseModel):
+    """Two similar stories"""
+    keep_id: str
+    drop_id: str
+    similarity: float = Field(..., ge=0.0, le=1.0)
+    strength: Literal["candidate", "strong"]
+
+
+class CoverageSummary(BaseModel):
+    """Coverage statistics"""
+    journeys_covered: list[str]
+    journeys_missing: list[str]
+    personas_covered: list[str]
+    personas_missing: list[str]
+    nfr_categories_covered: list[str]
+    nfr_categories_missing: list[str]
+
+
+class GapItem(BaseModel):
+    """Individual gap"""
+    gap_type: Literal["journey", "persona", "nfr_category"]
+    severity: Literal["high", "medium", "low"]
+    message: str
+
+
+class GapReport(BaseModel):
+    """L4 Gap analysis results"""
+    coverage: CoverageSummary
+    gaps: list[GapItem]
+    duplicates: list[DuplicatePair]
+
+
+# ============================================================================
+# Trace Events
+# ============================================================================
+
+class TraceEvent(BaseModel):
+    """Single trace event"""
+    idx: int = Field(..., description="Monotonic index")
+    agent: str = Field(..., description="Agent name")
+    type: str = Field(..., description="Event type (started, completed, error)")
+    data: dict = Field(default_factory=dict, description="Event payload")
+    ts: str | None = Field(None, description="ISO 8601 timestamp (excluded from hashing)")
+    # NOTE: ts/timestamp excluded from hashing (see PHASE0_HASHING_RULES.md)
+
+
+# ============================================================================
+# Run Metadata
+# ============================================================================
+
+class RunConfig(BaseModel):
+    """Deterministic LLM configuration.
+
+    Phase G additions: agent_framework_version and middleware_version are
+    optional for backwards compatibility but populated by build_run_config().
+    """
+    model_config = ConfigDict(protected_namespaces=())
+
+    provider: Literal["gemini", "openai", "deepseek"] = Field(..., description="LLM provider")
+    model_id: str = Field(..., description="Model identifier")
+    temperature: float = Field(..., ge=0.0, le=0.2, description="Temperature (deterministic range)")
+    seed: int = Field(..., description="Random seed")
+    top_p: float = Field(..., ge=0.0, le=1.0, description="Nucleus sampling")
+    max_tokens: int = Field(..., gt=0, description="Max output tokens")
+    # Phase G provenance fields (optional for legacy compatibility)
+    agent_framework_version: str | None = Field(
+        None,
+        description="agent-framework package version (e.g. 1.0.0b260212)",
+    )
+    middleware_version: str | None = Field(
+        None,
+        description="16-char SHA-256 prefix of AF middleware source files",
+    )
+
+
+class PinnedVersions(BaseModel):
+    """Version fingerprints for reproducibility.
+
+    In Phase 2 (stateflow), pins may be gradually populated as the workflow runs.
+    The final bundle/manifest should use a fully populated pinned-version contract.
+    """
+
+    rag_manifest_hash: str | None = Field(None, pattern=r"^[a-f0-9]{64}$", description="SHA-256 of RAG manifest")
+    workflow_version: str | None = Field(None, pattern=r"^[a-f0-9]{64}$", description="SHA-256 of workflow graph")
+    prompts_version: str | None = Field(None, pattern=r"^[a-f0-9]{64}$", description="SHA-256 of prompts")
+    rules_version: str | None = Field(None, pattern=r"^[a-f0-9]{64}$", description="SHA-256 of rules")
+
+
+class PinnedVersionsFrozen(BaseModel):
+    """Fully populated pins for reproducibility (required for exported manifests)."""
+
+    rag_manifest_hash: str = Field(..., pattern=r"^[a-f0-9]{64}$", description="SHA-256 of RAG manifest")
+    workflow_version: str = Field(..., pattern=r"^[a-f0-9]{64}$", description="SHA-256 of workflow graph")
+    prompts_version: str = Field(..., pattern=r"^[a-f0-9]{64}$", description="SHA-256 of prompts")
+    rules_version: str = Field(..., pattern=r"^[a-f0-9]{64}$", description="SHA-256 of rules")
+
+
+class ArtifactChecksum(BaseModel):
+    """Artifact with SHA-256 checksum"""
+    kind: str
+    filename: str
+    sha256: str = Field(..., pattern=r"^[a-f0-9]{64}$")
+    size_bytes: int
+
+
+class RunManifest(BaseModel):
+    """Complete run manifest (for bundle.zip)"""
+    run_id: str
+    session_id: str
+    domain: str
+    config: RunConfig
+    pins: PinnedVersionsFrozen
+    artifacts: list[ArtifactChecksum]
+    # NOTE: created_at excluded from hashing
+
+
+# ============================================================================
+# MAF Workflow State Contracts (Phase 2)
+# ============================================================================
+
+from typing import Any
+
+# Type alias for JSON-serializable objects
+JsonObj = dict[str, Any]
+
+
+class ArtifactRef(BaseModel):
+    """Minimal artifact reference for MAF state tracking"""
+    model_config = {"extra": "forbid"}
+    
+    kind: str
+    filename: str
+    storage_key: str | None = None
+    sha256: str | None = None
+    content_type: str | None = None
+    size_bytes: int | None = None
+
+
+class RagHitMaf(BaseModel):
+    """Single RAG retrieval result (MAF variant)"""
+    model_config = {"extra": "forbid"}
+    
+    id: str
+    score: float
+    title: str | None = None
+    domain: str | None = None
+    journey: str | None = None
+    persona: str | None = None
+    source: str | None = None
+
+
+class RagHits(BaseModel):
+    """Collection of RAG hits"""
+    model_config = {"extra": "forbid"}
+    
+    query: str
+    k: int
+    hits: list[RagHitMaf] = Field(default_factory=list)
+
+
+# ============================================================================
+# Phase 6 — Core routing + loop state
+# ============================================================================
+
+
+class IASection(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    name: str
+    purpose: str | None = None
+
+
+class InformationArchitecture(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    sections: list[IASection] = Field(default_factory=list)
+    navigation: list[str] = Field(default_factory=list)
+
+
+class ScreenSpec(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    name: str
+    purpose: str
+    components: list[str] = Field(default_factory=list)
+
+
+class DesignTokens(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    colors: list[str] = Field(default_factory=list)
+    typography: list[str] = Field(default_factory=list)
+    spacing: list[str] = Field(default_factory=list)
+
+
+class UIUXPack(BaseModel):
+    """UI/UX design pack produced deterministically after BA."""
+
+    model_config = {"extra": "forbid"}
+
+    information_architecture: InformationArchitecture
+    screens: list[ScreenSpec] = Field(default_factory=list)
+    design_tokens: DesignTokens
+    ui_acceptance_criteria: dict[str, list[str]] = Field(default_factory=dict)
+    risks: list[str] = Field(default_factory=list)
+
+
+class ApiEndpoint(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    resource: str
+    method: str
+    path: str
+
+
+class DataModelEntity(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    name: str
+    key_fields: list[str] = Field(default_factory=list)
+
+
+class DevTask(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    id: str
+    title: str
+    category: str
+
+
+class DevPlan(BaseModel):
+    """Lead developer plan produced deterministically after UIUX."""
+
+    model_config = {"extra": "forbid"}
+
+    architecture_notes: list[str] = Field(default_factory=list)
+    api_endpoints: list[ApiEndpoint] = Field(default_factory=list)
+    data_models: list[DataModelEntity] = Field(default_factory=list)
+    tasks: list[DevTask] = Field(default_factory=list)
+    non_functional_plan: list[str] = Field(default_factory=list)
+
+
+class GapPatchAction(BaseModel):
+    """Single deterministic gap remediation action."""
+
+    model_config = {"extra": "forbid"}
+
+    action: Literal[
+        "add_story",
+        "edit_story",
+        "add_nfr_tag",
+        "split_story",
+        "dedupe_merge",
+        "add_journey_story",
+    ]
+    target_story_id: str | None = None
+    story: dict[str, Any] | None = None
+    tag: str | None = None
+
+
+class GapPatch(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    patches: list[GapPatchAction] = Field(default_factory=list)
+    rationale: list[str] = Field(default_factory=list)
+    expected_impact: dict[str, Any] = Field(default_factory=dict)
+
+
+class LoopRecord(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    iter_no: int
+    decision: str
+    guard: str | None = None
+    reason: str | None = None
+    quality_score: float | None = None
+    quality_score_prev: float | None = None
+    delta: float | None = None
+
+
+class RoutingState(BaseModel):
+    """Debuggable routing snapshot (optional, but useful)."""
+
+    model_config = {"extra": "forbid"}
+
+    max_iters: int = 2
+    min_quality_delta: float = 0.05
+    last_decision: str | None = None
+    last_guard: str | None = None
+    stop_reason: str | None = None
+
+
+class RunState(BaseModel):
+    """
+    Shared workflow state (MAF-style).
+    Every node reads a RunState and returns a RunState (or a patch applied to it).
+    
+    Phase 2: State accumulates all pipeline outputs deterministically.
+    """
+    model_config = {"extra": "forbid"}
+    
+    # Identity
+    run_id: str
+    session_id: str
+    
+    # Core inputs / outputs (stored as dicts for flexibility)
+    brief: JsonObj | None = None
+    
+    domain_pack: JsonObj | None = None
+    agent_kit: JsonObj | None = None
+    
+    rag_hits: RagHits | None = None
+    rag_by_step: dict[str, RagHits] = Field(default_factory=dict)
+    
+    context_pack: JsonObj | None = None
+    stories: list[JsonObj] | None = None
+    
+    quality_report: JsonObj | None = None
+    gap_report: JsonObj | None = None
+
+    # Phase 6: additional deterministic packs + routing
+    uiux_pack: UIUXPack | None = None
+    dev_plan: DevPlan | None = None
+
+    quality_score: float | None = None
+    quality_score_prev: float | None = None
+    iter_no: int = 0
+    loop_history: list[LoopRecord] = Field(default_factory=list)
+    run_warnings: list[str] = Field(default_factory=list)
+    best_effort: bool = False
+    routing: RoutingState | None = None
+    
+    artifacts: list[ArtifactRef] = Field(default_factory=list)
+    
+    pins: PinnedVersions = Field(default_factory=PinnedVersions)
+    
+    # Bookkeeping
+    notes: list[str] = Field(default_factory=list)
+
+
+class RunStatePatch(BaseModel):
+    """
+    Patch object returned by nodes to update the RunState.
+    All fields are optional (partial update).
+    
+    Phase 2: Nodes return patches instead of full state.
+    """
+    model_config = {"extra": "forbid"}
+    
+    brief: JsonObj | None = None
+    domain_pack: JsonObj | None = None
+    agent_kit: JsonObj | None = None
+    rag_hits: RagHits | None = None
+    rag_by_step: dict[str, RagHits] | None = None
+    context_pack: JsonObj | None = None
+    stories: list[JsonObj] | None = None
+    quality_report: JsonObj | None = None
+    gap_report: JsonObj | None = None
+    uiux_pack: UIUXPack | None = None
+    dev_plan: DevPlan | None = None
+    quality_score: float | None = None
+    quality_score_prev: float | None = None
+    iter_no: int | None = None
+    loop_history: list[LoopRecord] | None = None
+    run_warnings: list[str] | None = None
+    best_effort: bool | None = None
+    routing: RoutingState | None = None
+    artifacts: list[ArtifactRef] | None = None
+    pins: PinnedVersions | None = None
+    notes: list[str] | None = None

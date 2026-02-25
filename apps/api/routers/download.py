@@ -1,8 +1,9 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import Response
 from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session as DBSession
 import os
+from urllib.parse import quote
 
 from schemas import BundleLinks, OkEnvelope
 from orchestrator.store import get_result, get_status, get_artifacts, RunStatus
@@ -32,7 +33,7 @@ async def get_bundle_links(session_id: str, db: DBSession = Depends(get_db)):
     status = get_status(session_id)
     bundle = get_result(session_id)
 
-    if status != RunStatus.COMPLETED or bundle is None:
+    if status != RunStatus.COMPLETED:
         # Not ready yet → front-end keeps showing "Not ready yet..."
         return OkEnvelope(ok=True, data=None)
     
@@ -65,28 +66,37 @@ async def get_bundle_links(session_id: str, db: DBSession = Depends(get_db)):
             return None
     
     # Map to BundleLinks schema (now with optional fields)
+    # MAF compose uses: stories_md, srs_md, traceability_csv, quality_report_json, trace_jsonl, bundle_zip.
+    # (Legacy pipeline used quality_json; keep a fallback for older runs.)
     links = BundleLinks(
         stories_url=url("stories_md"),
         srs_url=url("srs_md"),
         matrix_url=url("traceability_csv"),
-        quality_url=url("quality_json"),
+        quality_url=(url("quality_report_json") or url("quality_json")),
         trace_url=url("trace_jsonl"),
         zip_url=url("bundle_zip"),
     )
 
     # Include extra metadata for UI
+    story_count = None
+    try:
+        story_count = db.query(StoryDB).filter_by(run_id=run.id).count()
+    except Exception:
+        story_count = None
+
+    # Prefer DB values; fall back to in-memory bundle for legacy runs.
     data = {
         "bundle_links": links,
-        "story_count": len(bundle.stories),
-        "domain": bundle.domain,
-        "summary": bundle.summary,
+        "story_count": (story_count if story_count is not None else (len(bundle.stories) if bundle is not None else None)),
+        "domain": (run.domain if getattr(run, "domain", None) else (bundle.domain if bundle is not None else None)),
+        "summary": (run.summary if getattr(run, "summary", None) else (bundle.summary if bundle is not None else None)),
     }
 
     return OkEnvelope(ok=True, data=data)
 
 
 @router.get("/{session_id}/info", response_model=OkEnvelope)
-async def get_run_info(session_id: str, db: DBSession = Depends(get_db)):
+async def get_run_info(session_id: str, request: Request, db: DBSession = Depends(get_db)):
     """
     Extended endpoint for UI to get full run information including L4 reports and L5 artifacts.
     
@@ -172,11 +182,12 @@ async def get_run_info(session_id: str, db: DBSession = Depends(get_db)):
     quality_report_row = db.query(QualityReportDB).filter_by(run_id=run.id).first()
     quality_report: Optional[Dict] = None
     if quality_report_row:
+        # Transform database format to API format expected by UI
         quality_report = {
-            "averages": quality_report_row.averages,
-            "per_story": quality_report_row.per_story,
-            "rules_version": quality_report_row.rules_version,
-            "created_at": quality_report_row.created_at.isoformat() if quality_report_row.created_at else None,
+            "global_summary": quality_report_row.averages,
+            "story_qualities": quality_report_row.per_story or [],
+            "ambiguities": [],  # Not stored in DB, return empty list
+            "recommendations": [],  # Not stored in DB, return empty list
         }
     
     # Get gap report from gap_reports table
@@ -193,23 +204,41 @@ async def get_run_info(session_id: str, db: DBSession = Depends(get_db)):
     artifacts = db.query(ArtifactDB).filter_by(run_id=run.id).all()
     artifact_list: List[Dict] = []
     artifact_urls: Dict[str, str] = {}
-    
-    for a in artifacts:
-        try:
-            signed_url = storage.signed_url(key=a.storage_key, expires_in=SIGNED_URL_EXPIRES_SECONDS)
-            # Extract filename from storage_key (format: run_id/filename)
-            filename = a.storage_key.split("/")[-1] if a.storage_key else a.kind
-            artifact_list.append({
-                "name": filename,
-                "kind": a.kind,
-                "content_type": a.content_type,
-                "size_bytes": a.size_bytes,
-                "url": signed_url,
-            })
-            artifact_urls[a.kind] = signed_url
-        except Exception as e:
-            # Log but don't crash
-            print(f"Failed to generate signed URL for {a.kind}: {e}")
+
+    if artifacts:
+        for a in artifacts:
+            try:
+                signed_url = storage.signed_url(key=a.storage_key, expires_in=SIGNED_URL_EXPIRES_SECONDS)
+                # Extract filename from storage_key (format: run_id/filename)
+                filename = a.storage_key.split("/")[-1] if a.storage_key else a.kind
+                artifact_list.append({
+                    "name": filename,
+                    "kind": a.kind,
+                    "content_type": a.content_type,
+                    "size_bytes": a.bytes,
+                    "url": signed_url,
+                })
+                artifact_urls[a.kind] = signed_url
+            except Exception as e:
+                # Log but don't crash
+                print(f"Failed to generate signed URL for {a.kind}: {e}")
+    else:
+        # Fallback: if storage isn't configured, MAF compose stores artifacts in-memory
+        # so we can still return deterministic download URLs for tests/dev.
+        artifacts_bundle = get_artifacts(session_id)
+        if artifacts_bundle and getattr(artifacts_bundle, "artifacts", None):
+            base = str(request.base_url).rstrip("/")
+            for name, a in artifacts_bundle.artifacts.items():
+                safe_name = quote(str(name))
+                artifact_list.append(
+                    {
+                        "name": name,
+                        "kind": "artifact",
+                        "content_type": getattr(a, "content_type", "application/octet-stream"),
+                        "size_bytes": len(getattr(a, "data", b"") or b""),
+                        "url": f"{base}/download/{session_id}/artifact/{safe_name}",
+                    }
+                )
     
     return OkEnvelope(
         ok=True,
@@ -279,7 +308,8 @@ async def verify_bundle_integrity(session_id: str, db: DBSession = Depends(get_d
     artifacts_by_kind = {a.kind: a for a in artifacts}
     
     # Check if we have manifest and checksums
-    manifest_artifact = artifacts_by_kind.get("bundle_json")
+    # Legacy kind: bundle_json (old pipeline). MAF kind: manifest_json.
+    manifest_artifact = artifacts_by_kind.get("bundle_json") or artifacts_by_kind.get("manifest_json")
     checksums_artifact = artifacts_by_kind.get("checksums_txt")
     
     if not manifest_artifact or not checksums_artifact:
@@ -299,17 +329,21 @@ async def verify_bundle_integrity(session_id: str, db: DBSession = Depends(get_d
     db_files = []
     for a in artifacts:
         # Skip manifest and checksums themselves from verification
-        if a.kind in ("bundle_json", "checksums_txt"):
+        if a.kind in ("bundle_json", "manifest_json", "checksums_txt"):
             continue
         db_files.append({
             "name": get_filename(a),
             "kind": a.kind,
             "sha256": a.sha256,  # DB column is 'sha256'
-            "bytes": a.size_bytes,
+            "bytes": a.bytes,
         })
     
     # Build checksums dict from DB (what we recorded at upload time)
-    db_checksums = {get_filename(a): a.sha256 for a in artifacts if a.kind not in ("bundle_json", "checksums_txt")}
+    db_checksums = {
+        get_filename(a): a.sha256
+        for a in artifacts
+        if a.kind not in ("bundle_json", "manifest_json", "checksums_txt")
+    }
     
     # Verify: Compare manifest files against DB records
     # This is a "fast check" - we compare what manifest says vs what DB recorded
@@ -334,7 +368,19 @@ async def verify_bundle_integrity(session_id: str, db: DBSession = Depends(get_d
             })
     
     # Cross-check: verify artifact count matches expected
-    expected_artifact_kinds = {"stories_md", "quality_json", "gaps_json", "trace_jsonl"}  # Minimum expected
+    expected_artifact_kinds = {
+        # MAF compose
+        "stories_md",
+        "quality_report_json",
+        "gap_report_json",
+        "trace_jsonl",
+        "manifest_json",
+        "checksums_txt",
+        # Legacy
+        "quality_json",
+        "gaps_json",
+        "bundle_json",
+    }  # Minimum expected
     present_kinds = {a.kind for a in artifacts}
     
     verification_result = {
@@ -348,7 +394,7 @@ async def verify_bundle_integrity(session_id: str, db: DBSession = Depends(get_d
             {
                 "name": get_filename(a),
                 "kind": a.kind,
-                "bytes": a.size_bytes,
+                "bytes": a.bytes,
                 "sha256": a.sha256,
             }
             for a in artifacts

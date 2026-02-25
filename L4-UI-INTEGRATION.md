@@ -260,7 +260,7 @@ const [activeTab, setActiveTab] = useState<"trace" | "quality" | "gaps">("trace"
 ## Testing Checklist
 
 ### Backend Testing:
-- [ ] Start API server: `uvicorn main:app --reload`
+- [ ] Start API server: `.venv\Scripts\python.exe -m uvicorn main:app --reload`
 - [ ] Create session: `POST /sessions`
 - [ ] Run pipeline: `POST /crew/run-brief`
 - [ ] Wait for completion (watch trace events)
@@ -333,7 +333,8 @@ python -m py_compile routers/download.py
 ```powershell
 # Terminal 1 (API)
 cd apps/api
-uvicorn main:app --reload --port 8000
+.venv\Scripts\activate
+.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 
 # Terminal 2 (UI)
 cd apps/ui

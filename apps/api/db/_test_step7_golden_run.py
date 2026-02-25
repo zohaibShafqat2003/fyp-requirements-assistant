@@ -651,7 +651,7 @@ class Test7D_ContentStability:
         config = {
             "seed": 42,
             "temperature": 0.0,
-            "model": "gemini-2.5-flash",
+            "model": "gemini-2.5-flash-lite",
         }
         
         fp1 = compute_config_fingerprint(config)

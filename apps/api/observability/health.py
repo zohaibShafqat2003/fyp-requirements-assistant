@@ -36,12 +36,13 @@ def check_postgres() -> HealthStatus:
     
     try:
         from db.session import SessionLocal
+        from sqlalchemy import text
         
         start = time.perf_counter()
         db = SessionLocal()
         try:
             # Simple connectivity check
-            result = db.execute("SELECT 1").scalar()
+            result = db.execute(text("SELECT 1")).scalar()
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
             
             if result == 1:

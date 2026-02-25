@@ -1,0 +1,60 @@
+{
+    "determinism": {
+        "temperature": 0.0,
+        "top_p": 0.3,
+        "seed": 42,
+        "comment": "Deterministic LLM configuration for reproducibility"
+    },
+    "output_format": {
+        "type": "json",
+        "strict": true,
+        "allow_markdown": false,
+        "comment": "All agent outputs must be valid JSON only"
+    },
+    "guardrails": {
+        "max_stories": 10,
+        "max_ac_per_story": 6,
+        "max_iterations": 2,
+        "max_tags_per_story": 5,
+        "comment": "Hard limits to prevent runaway generation"
+    },
+    "thresholds": {
+        "invest_min": 4.3,
+        "iso_min": 3.5,
+        "coverage_min": 0.7,
+        "duplicate_threshold": 0.93,
+        "comment": "Quality validation thresholds (out of 6.0 for INVEST, 5.0 for ISO)"
+    },
+    "story_format": {
+        "id_pattern": "^story-\\d{3}$",
+        "required_fields": [
+            "id",
+            "journey",
+            "persona",
+            "title",
+            "story",
+            "objective",
+            "flow",
+            "ac"
+        ],
+        "optional_fields": [
+            "tags"
+        ],
+        "comment": "Story schema constraints"
+    },
+    "invest_dimensions": {
+        "independent": "Story can be developed without dependencies",
+        "negotiable": "Details can be refined during implementation",
+        "valuable": "Provides clear business value",
+        "estimable": "Can be sized and estimated",
+        "small": "Fits in one iteration (1-2 weeks)",
+        "testable": "Has clear acceptance criteria"
+    },
+    "iso_29148_dimensions": {
+        "complete": "Contains all necessary information",
+        "correct": "Accurately represents user needs",
+        "feasible": "Can be implemented with available resources",
+        "necessary": "Required for system functionality",
+        "unambiguous": "Clear, single interpretation"
+    }
+}

@@ -38,8 +38,8 @@ class StoryDocIndexed(BaseModel):
     content_hash: str
     glossary_version: str
     embedding_model: str
-    created_at: datetime
-    updated_at: datetime
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
     policy_flags: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -73,7 +73,7 @@ class RagHit(BaseModel):
     glossary_version: str
     embedding_model: str
     content_hash: str
-    updated_at: datetime
+    updated_at: Optional[datetime] = None
 
 
 class RagSearchResponse(BaseModel):

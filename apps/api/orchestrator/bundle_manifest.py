@@ -9,12 +9,13 @@ This module is side-effect free (no DB writes).
 """
 import hashlib
 import json
+import importlib.metadata as md
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, TypedDict
 
 
 # Schema version for manifest format
-MANIFEST_SCHEMA_VERSION = "bundle-manifest/v1"
+MANIFEST_SCHEMA_VERSION = "bundle-manifest/v2"
 
 
 class FileEntry(TypedDict, total=False):
@@ -25,6 +26,7 @@ class FileEntry(TypedDict, total=False):
     content_type: str   # MIME type
     bytes: int          # File size
     sha256: str         # SHA-256 hash
+    self_excluded: bool  # True if intentionally excluded from integrity set
 
 
 class Fingerprints(TypedDict, total=False):
@@ -34,6 +36,10 @@ class Fingerprints(TypedDict, total=False):
     glossary_version: Optional[str]
     index_version: Optional[str]
     prompts_hash: Optional[str]
+    # Phase 9: explicit, academically defensible provenance fields
+    rag_manifest_hash: Optional[str]
+    workflow_version: Optional[str]
+    prompts_version: Optional[str]
 
 
 class ManifestMeta(TypedDict, total=False):
@@ -46,6 +52,30 @@ class ManifestMeta(TypedDict, total=False):
     timezone: str
     generated_at_utc: str
     fingerprints: Fingerprints
+    maf: dict
+    # Phase 9: required provenance fields
+    rag_manifest_hash: Optional[str]
+    workflow_version: Optional[str]
+    prompts_version: Optional[str]
+    rules_version: Optional[str]
+    run_config: dict
+
+
+def _agent_framework_version() -> str:
+    """Best-effort AF version for provenance.
+
+    Prefers the umbrella dist `agent-framework` if installed; falls back to
+    `agent-framework-core`. Returns "unknown" if not available.
+    """
+
+    for dist in ("agent-framework", "agent-framework-core"):
+        try:
+            v = md.version(dist)
+            if v:
+                return str(v)
+        except Exception:
+            continue
+    return "unknown"
 
 
 def compute_sha256_bytes(data: bytes) -> str:
@@ -128,19 +158,30 @@ def build_manifest_json(
         "summary": meta.get("summary"),
         "timezone": meta.get("timezone", "UTC"),
         "generated_at_utc": meta.get("generated_at_utc") or datetime.now(timezone.utc).isoformat(),
+        "agent_framework_version": _agent_framework_version(),
+        # Phase 9 provenance
+        "rag_manifest_hash": meta.get("rag_manifest_hash") or (meta.get("fingerprints") or {}).get("rag_manifest_hash"),
+        "workflow_version": meta.get("workflow_version") or (meta.get("fingerprints") or {}).get("workflow_version"),
+        "prompts_version": meta.get("prompts_version") or (meta.get("fingerprints") or {}).get("prompts_version") or (meta.get("fingerprints") or {}).get("prompts_hash"),
+        "rules_version": meta.get("rules_version") or (meta.get("fingerprints") or {}).get("rules_version"),
+        "run_config": meta.get("run_config") or {},
         "fingerprints": meta.get("fingerprints", {}),
-        "files": [
-            {
-                "name": f.get("name"),
-                "kind": f.get("kind"),
-                "storage_key": f.get("storage_key"),
-                "content_type": f.get("content_type"),
-                "bytes": f.get("bytes"),
-                "sha256": f.get("sha256"),
-            }
-            for f in files
-        ],
+        "maf": meta.get("maf", {}),
+        "files": [],
     }
+
+    for f in files:
+        entry = {
+            "name": f.get("name"),
+            "kind": f.get("kind"),
+            "storage_key": f.get("storage_key"),
+            "content_type": f.get("content_type"),
+            "bytes": f.get("bytes"),
+            "sha256": f.get("sha256"),
+        }
+        if "self_excluded" in f:
+            entry["self_excluded"] = bool(f.get("self_excluded"))
+        manifest["files"].append(entry)
     
     # Pretty print with sorted keys for determinism
     return json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False).encode("utf-8")
@@ -175,6 +216,73 @@ def parse_manifest_json(data: bytes) -> dict:
         Parsed manifest dict
     """
     return json.loads(data.decode("utf-8"))
+
+
+def assert_manifest_checksums_consistent(manifest: dict, checksums_txt: str) -> None:
+    """Phase G — Assert that manifest['files'] and checksums.txt are exactly consistent.
+
+    Rules enforced:
+    1. checksums.txt must NOT list itself.
+    2. manifest['files'] must include 'checksums.txt' (as a self_excluded placeholder).
+    3. Every non-self_excluded name in manifest['files'] must appear in checksums.txt.
+    4. Every name in checksums.txt must appear in manifest['files'] (no extras).
+
+    Raises RuntimeError with a descriptive message on any violation.
+    """
+    files = manifest.get("files") or []
+
+    # Names from manifest excluding self-excluded entries.
+    manifest_names: set[str] = set()
+    has_checksums_entry = False
+    for f in files:
+        if not isinstance(f, dict):
+            continue
+        name = f.get("name") or ""
+        if not name:
+            continue
+        if f.get("self_excluded"):
+            if name == "checksums.txt":
+                has_checksums_entry = True
+            continue
+        manifest_names.add(name)
+
+    if not has_checksums_entry:
+        raise RuntimeError(
+            "manifest.files must include a 'checksums.txt' self_excluded placeholder "
+            "(required for self-describing bundles)"
+        )
+
+    # Names from checksums.txt.
+    cs_names: set[str] = set()
+    for line in checksums_txt.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        parts = line.split(None, 1)
+        if len(parts) < 2:
+            continue
+        cs_names.add(parts[1].strip())
+
+    if "checksums.txt" in cs_names:
+        raise RuntimeError(
+            "checksums.txt must not include itself "
+            "(self-referential checksums break independent verification)"
+        )
+
+    # manifest.json is a self-describing meta file — it can appear in
+    # checksums.txt to prove integrity but cannot list itself in files[].
+    # Exclude it from the symmetric-diff comparison.
+    cs_names.discard("manifest.json")
+
+    missing_in_checksums = sorted(manifest_names - cs_names)
+    extra_in_checksums = sorted(cs_names - manifest_names)
+
+    if missing_in_checksums or extra_in_checksums:
+        raise RuntimeError(
+            f"manifest.files[] vs checksums.txt mismatch — "
+            f"missing_in_checksums={missing_in_checksums} "
+            f"extra_in_checksums={extra_in_checksums}"
+        )
 
 
 def verify_file_integrity(

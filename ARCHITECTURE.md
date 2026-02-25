@@ -89,7 +89,80 @@ All of this runs through a **deterministic, traceable, multi-agent pipeline** bu
 
 ---
 
-## Logical Layers (L0–L6)
+## AF Integration Architecture (Phases A–G) ✅ COMPLETE
+
+All 6 pipeline agents now run through Microsoft Agentic Framework `ChatAgent`. The outer MAF deterministic runner is unchanged; the AF layer sits inside each workflow node.
+
+```
+┌───────────────────────────────────────────────────┐
+POST /maf/hello
+        │
+┌───────┴───────────────────────────────────┐
+│  MAF Runner (maf/runner.py)                      │
+│  8-node deterministic workflow                   │
+│  NodeA → DDA → RAG → SA → BA → UIUX             │
+│       → LeadDev → Validate → GapApply → Compose  │
+└───────────────────┴────────────────────┘
+                  │ per agent node
+┌───────────────┴────────────────────┐
+│  af/runner.py (run_node dispatcher)             │
+│  ┌─────────────────────────────────┐  │
+│  │  AF ChatAgent (agent_framework)         │  │
+│  │  + GeminiChatClient (af/gemini.py)      │  │
+│  │  + tool allowlist (policies.py)         │  │
+│  │  + quality gate middleware               │  │
+│  │  + history cap (_cap_message_history)   │  │
+│  └─────────────────────────────────┘  │
+└───────────────────────────────────┘
+```
+
+### AF Components
+
+| File | Purpose |
+|------|---------|
+| `af/runtime.py` | `get_agent()` builds `ChatAgent`; `run_agent()` executes and normalizes; `_cap_message_history()` hard-caps message list |
+| `af/gemini.py` | `GeminiChatClient` extends AF `BaseChatClient` for Google Gemini |
+| `af/session.py` | Deterministic `af_session_id`/`af_thread_id` persisted to `sessions` DB table |
+| `af/runner.py` | `run_node(node_id)` dispatcher routing to per-agent handlers; `REPLAY_MODE` guard |
+| `af/agents/` | 6 AF agent wrappers: `system_analyst`, `business_analyst`, `uiux`, `leaddev`, `validator`, `gap` |
+| `af/tools/` | AF tool declarations + `policies.py` with `ROLE_ALLOWLISTS` |
+| `af/middleware/quality_gate.py` | Post-call hook: vague language detection, token/latency trace events |
+
+### MAF Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/maf/hello` | POST | Start run; returns `run_id` even on crash |
+| `/maf/replay/{run_id}` | POST | Re-compose from checkpoint, no LLM calls (`REPLAY_MODE=1`) |
+| `/maf/resume/{run_id}` | POST | Crash recovery from last checkpoint |
+| `/maf/threads/{run_id}` | GET | List agent message threads |
+| `/maf/threads/{run_id}/{agent}` | GET | Full ordered message thread |
+| `/maf/checkpoints/{run_id}` | GET | All checkpoints ordered by idx |
+| `/maf/download/{run_id}` | GET | Signed artifact URLs |
+| `/maf/bundle/{run_id}` | GET | Redirect to bundle.zip signed URL |
+
+### Phase G — Bundle Provenance
+
+Every bundle `manifest.json` includes:
+```json
+{
+  "run_config": {
+    "provider": "gemini",
+    "model_id": "gemini-2.5-flash-lite",
+    "seed": 42,
+    "temperature": 0.0,
+    "agent_framework_version": "1.0.0b260130",
+    "middleware_version": "a3f9c12de7b84f01"
+  },
+  "files": [...],
+  "pinned_versions": {...}
+}
+```
+`checksums.txt` is enforced to be exactly consistent with `manifest.files[]` via `assert_manifest_checksums_consistent()`.
+
+---
+
+
 
 ### L0 — Input & Presentation
 
@@ -372,15 +445,15 @@ Each agent has: a **role**, a **goal**, optional **tools** (RAG, validator), and
 
 | Agent               | Status | Input                              | Output                                   |
 |---------------------|--------|------------------------------------| -----------------------------------------|
-| **SystemAnalystAgent** | ✅     | brief, DDAs, domain             | ContextPack, refined requirement understanding |
-| **BusinessAnalystAgent** | ✅     | brief, DDAs, ContextPack      | User stories (title, description, persona, objective, flow, ACs), SRS skeleton |
-| **UIUXAnalystAgent** | 📦     | BA output, domain, DDAs           | Screen list, UI flows, UI-related ACs    |
-| **LeadDeveloperAgent** | 📦     | stories, UI flows, domain, tech stack | API endpoints, schemas (req/res), major components |
-| **ValidatorAgent**  | 📦     | stories, APIs, NFRs candidate      | Validated stories (INVEST-scored), quality issues, improvements |
-| **GapFinderAgent**  | 📦     | validated stories, domain, ContextPack | Missing flows, additional stories, edge cases |
-| **ComposerAgent**   | 📦     | all validated content              | SRSBundle JSON (final assembly)          |
+| **SystemAnalystAgent** | ✅ Done (AF)  | brief, DDAs, domain             | ContextPack, refined requirement understanding |
+| **BusinessAnalystAgent** | ✅ Done (AF)  | brief, DDAs, ContextPack      | User stories (title, description, persona, objective, flow, ACs), SRS skeleton |
+| **UIUXAnalystAgent** | ✅ Done (AF)  | BA output, domain, DDAs           | Screen list, UI flows, UI-related ACs    |
+| **LeadDeveloperAgent** | ✅ Done (AF)  | stories, UI flows, domain, tech stack | API endpoints, schemas (req/res), major components |
+| **ValidatorAgent**  | ✅ Done (AF)  | stories, APIs, NFRs candidate      | Validated stories (INVEST-scored), quality issues, improvements |
+| **GapFinderAgent**  | ✅ Done (AF)  | validated stories, domain, ContextPack | Missing flows, additional stories, edge cases |
+| **GapApplyAgent**   | ✅ Done (AF)  | gap report                          | Patched story set with gap stories applied |
 
-**Legend**: ✅ Implemented | 📦 Planned
+**Legend**: ✅ Done (AF) = implemented and running through AF ChatAgent
 
 **Tools available to agents**: RAG retriever, quality checker, trace manager
 
@@ -470,11 +543,11 @@ priority = (invest_delta * 0.4) + (coverage_delta * 0.4) + (novelty_score * 0.2)
 
 ---
 
-### L4 — Quality & Governance 📦 NOT YET IMPLEMENTED
+### L4 — Quality & Governance ✅ COMPLETE
 
 **Purpose**: Evaluate and enforce requirements quality with measurable signals.
 
-**Status**: 📦 **PLANNED** (design complete, implementation pending)
+**Status**: ✅ **COMPLETE** (integrated into MAF pipeline, Phase 5)
 
 #### INVEST Checker
 
