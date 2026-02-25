@@ -16,12 +16,12 @@ pydantic>=2.9,<3
 pydantic-settings>=2.2,<3
 
 # =========================
-# Microsoft Agent Framework (core only)
-# NOTE: `agent-framework` currently depends on `agent-framework-core[all]` which
-# can explode dependency resolution. Use core-only and add provider extras later
-# if/when needed.
+# Microsoft Agent Framework (AF)
+# NOTE: `agent-framework` pulls in `agent-framework-core` and optional deps can
+# be heavy. We pin both to keep provenance stable for Phase 9/10 manifests.
 # =========================
-agent-framework-core==1.0.0b260130
+agent-framework==1.0.0b260212
+agent-framework-core==1.0.0b260212
 
 
 # =========================
@@ -29,7 +29,7 @@ agent-framework-core==1.0.0b260130
 # =========================
 faiss-cpu==1.8.0
 sentence-transformers==3.2.1
-google-generativeai>=0.8.3
+google-genai>=1.0.0
 
 # =========================
 # Data Processing (NUMPY PIN IS CRITICAL)

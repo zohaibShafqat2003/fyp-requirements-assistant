@@ -19,7 +19,18 @@ from validate.rules import score_invest, score_iso, aggregate_scores
 
 
 def _to_story_for_validation(story_dict: dict[str, Any]) -> StoryForValidation:
-    return StoryForValidation(**story_dict)
+    """Normalize story dict before validation, adding fallbacks for missing fields."""
+    d = dict(story_dict)
+    # Gemini may use 'description', 'user_story', or 'narrative' instead of 'story'
+    if not d.get("story"):
+        d["story"] = (
+            d.get("description")
+            or d.get("user_story")
+            or d.get("narrative")
+            or d.get("as_a")
+            or f"As a user, I want {d.get('title', 'this feature')}."
+        )
+    return StoryForValidation(**d)
 
 
 def validate_outputs(

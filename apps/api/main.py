@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 import os
+import sys
 import logging
 from pathlib import Path
 
@@ -10,6 +11,14 @@ from dotenv import load_dotenv
 
 # Load .env from apps/api directory (not workspace root)
 API_ROOT = Path(__file__).resolve().parent
+
+# Allow running both:
+# - `uvicorn main:app` from `apps/api`
+# - `uvicorn apps.api.main:app` from repo root
+# by ensuring `apps/api` is on sys.path so imports like `routers` and `schemas` work.
+api_root_s = str(API_ROOT)
+if api_root_s not in sys.path:
+    sys.path.insert(0, api_root_s)
 load_dotenv(API_ROOT / ".env")
 
 # Configure structured logging
@@ -34,13 +43,21 @@ if os.getenv("RAG_ENABLED", "true").lower() == "true":
     except Exception as e:
         print(f"[WARN] torch preload failed: {repr(e)}")
 
-# same pattern as before, just with rag added
-from routers import sessions, crew, trace, download, dda, rag, validate, runs, health, maf
-from schemas import ErrorEnvelope, ErrorObj
+# Import strategy:
+# - Support running from `apps/api` (e.g. `uvicorn main:app`)
+# - Support running from repo root (e.g. `uvicorn apps.api.main:app`)
+try:
+    from routers import sessions, crew, trace, download, dda, rag, validate, runs, health, maf, af
+    from schemas import ErrorEnvelope, ErrorObj
 
-# Observability imports
-from observability.logging_middleware import StructuredLoggingMiddleware
-from observability.metrics import metrics, MetricNames
+    from observability.logging_middleware import StructuredLoggingMiddleware
+    from observability.metrics import metrics, MetricNames
+except ModuleNotFoundError:
+    from apps.api.routers import sessions, crew, trace, download, dda, rag, validate, runs, health, maf, af
+    from apps.api.schemas import ErrorEnvelope, ErrorObj
+
+    from apps.api.observability.logging_middleware import StructuredLoggingMiddleware
+    from apps.api.observability.metrics import metrics, MetricNames
 
 app = FastAPI(title="AIMARES API L0", version="0.1.0")
 
@@ -224,4 +241,7 @@ app.include_router(health.router, tags=["health"])
 
 # ⭐ Phase 3 MAF Test Router
 app.include_router(maf.router, prefix="/maf", tags=["maf"])
+
+# ⭐ AF Smoke Router (isolated; does not affect /maf pipeline)
+app.include_router(af.router, prefix="/af", tags=["af"])
 

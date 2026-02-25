@@ -10,6 +10,43 @@ from rag.models import RagSearchFilters
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 
 
+async def _rag_search_impl(
+    *,
+    domain: str,
+    query: str,
+    k: int,
+    pinned_manifest_hash: Optional[str] = None,
+) -> dict[str, Any]:
+    filters = RagSearchFilters(domain=domain)
+    from rag.index import search_with_pinned_index
+
+    hits, _manifest, actual_hash = search_with_pinned_index(
+        query=query,
+        filters=filters,
+        k=k,
+        pinned_manifest_hash=pinned_manifest_hash,
+    )
+
+    if not actual_hash or not _SHA256_RE.match(actual_hash):
+        raise RuntimeError(f"RAG manifest hash unavailable/invalid: {actual_hash!r}")
+
+    slim_hits = [
+        {
+            "id": h.id,
+            "score": getattr(h, "score", None),
+            "source": getattr(h, "source", None),
+            "title": getattr(h, "title", None),
+        }
+        for h in hits[:k]
+    ]
+
+    return {
+        "hits": slim_hits,
+        "pins": {"rag_manifest_hash": actual_hash},
+        "counts": {"hits": len(slim_hits)},
+    }
+
+
 async def tool_rag_search(
     *,
     db: Any,
@@ -22,8 +59,6 @@ async def tool_rag_search(
     pinned_manifest_hash: Optional[str] = None,
 ) -> dict[str, Any]:
     """RAG search with optional pinned index hash + trace emission."""
-
-    filters = RagSearchFilters(domain=domain)
     args = {
         "domain": domain,
         "query": query,
@@ -32,33 +67,12 @@ async def tool_rag_search(
     }
 
     async def _call() -> dict[str, Any]:
-        from rag.index import search_with_pinned_index
-
-        hits, _manifest, actual_hash = search_with_pinned_index(
+        return await _rag_search_impl(
+            domain=domain,
             query=query,
-            filters=filters,
             k=k,
             pinned_manifest_hash=pinned_manifest_hash,
         )
-
-        if not actual_hash or not _SHA256_RE.match(actual_hash):
-            raise RuntimeError(f"RAG manifest hash unavailable/invalid: {actual_hash!r}")
-
-        slim_hits = [
-            {
-                "id": h.id,
-                "score": getattr(h, "score", None),
-                "source": getattr(h, "source", None),
-                "title": getattr(h, "title", None),
-            }
-            for h in hits[:k]
-        ]
-
-        return {
-            "hits": slim_hits,
-            "pins": {"rag_manifest_hash": actual_hash},
-            "counts": {"hits": len(slim_hits)},
-        }
 
     def _out_summary(res: dict[str, Any]) -> dict[str, Any]:
         return {

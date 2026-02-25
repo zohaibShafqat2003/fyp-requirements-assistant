@@ -32,6 +32,9 @@ class CheckpointRecord:
     state_sha256: str | None = None
     idx: int | None = None
     created_at: datetime | None = None
+    # Phase F — AF checkpoint traceability
+    af_checkpoint_id: str | None = None
+    af_state_sha256: str | None = None
 
 
 def _is_postgres(db: DBSession) -> bool:
@@ -209,6 +212,46 @@ def save_checkpoint(
     )
 
 
+def set_af_ref(
+    db: DBSession,
+    *,
+    run_id: str,
+    node_id: str,
+    state_hash: str,
+    af_checkpoint_id: str,
+    af_state_sha256: str | None = None,
+) -> None:
+    """Persist AF checkpoint reference onto an existing checkpoint row (Phase F).
+
+    Uses run_id + node_id + state_hash to identify the row so this is safe
+    to call even when the checkpoint id is not known.
+    For Postgres the UPDATE is a no-op when columns are already set.
+    """
+    sql = """
+        UPDATE run_checkpoints
+        SET af_checkpoint_id = :af_cp,
+            af_state_sha256  = COALESCE(af_state_sha256, :af_sha)
+        WHERE run_id    = :run_id
+          AND node_id   = :node_id
+          AND state_hash = :state_hash
+    """
+    try:
+        db.execute(
+            text(sql),
+            {
+                "af_cp":      af_checkpoint_id,
+                "af_sha":     af_state_sha256 or state_hash,
+                "run_id":     run_id,
+                "node_id":    node_id,
+                "state_hash": state_hash,
+            },
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        # Non-fatal — AF ref is supplementary metadata.
+
+
 def get_latest_checkpoint(db: DBSession, *, run_id: str) -> CheckpointRecord | None:
     """Fetch the latest checkpoint for a run_id, or None."""
     row = db.execute(
@@ -236,6 +279,8 @@ def get_latest_checkpoint(db: DBSession, *, run_id: str) -> CheckpointRecord | N
         idx=row.get("idx"),
         state_json=_parse_state_json(row.get("state_json")),
         created_at=row.get("created_at"),
+        af_checkpoint_id=row.get("af_checkpoint_id"),
+        af_state_sha256=row.get("af_state_sha256"),
     )
 
 
@@ -248,6 +293,7 @@ __all__ = [
     "CheckpointRecord",
     "compute_state_sha256",
     "save_checkpoint",
+    "set_af_ref",
     "get_latest_checkpoint",
     "load_state_from_checkpoint",
 ]

@@ -32,6 +32,33 @@ Each decision entry follows this structure:
 
 ---
 
+### [2026-02-19] AF Integration Principles Locked + Naming Rule
+
+**Context**: Starting AF (Microsoft Agentic Framework) integration requires clear, immutable constraints so the system retains determinism, auditability, and Phase 10 replay/verification guarantees.
+
+**Decision**:
+- `workflow.py` remains the outer deterministic workflow authority (graph + guards + poison-pill).
+- AF runs **inside workflow nodes** only (inner loop: think → tool → observe) and must not become the outer orchestrator.
+- Database remains the source of truth (`RunDB`, checkpoints, artifacts).
+- Bundle pipeline remains canonical (`manifest.json` + `checksums.txt` + `bundle.zip`).
+- Naming: project orchestrator is **MAF**; Microsoft framework is **AF** internally.
+
+**Rationale**:
+- Preserves determinism and replayability while allowing AF to add structured tooling/middleware capabilities.
+- Avoids confusing “two MAFs” (project vs Microsoft framework) in code, docs, and viva.
+
+**Impact**:
+- All AF code must live behind an explicit boundary (e.g., `apps/api/af/`) and be invoked from workflow nodes.
+- Any change that weakens DB truth or the canonical bundle pipeline is out of scope for AF integration.
+
+**Alternatives Considered**:
+1. **Replace outer orchestrator with AF workflow engine**: Rejected - increases blast radius and risks determinism/replay guarantees.
+2. **Allow AF to keep hidden in-memory state**: Rejected - violates DB truth and resume/replay requirements.
+
+**Status**: ✅ Approved (2026-02-19)
+
+---
+
 ### [2026-02-01] Phase 0 — Foundations Freeze
 
 **Context**: Need to establish immutable contracts and hashing rules before implementing MAF workflow engine.

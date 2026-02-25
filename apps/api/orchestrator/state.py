@@ -20,7 +20,7 @@ class RunConfig(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
 
     provider: str = Field(default="gemini")
-    model_id: str = Field(default="gemini-2.5-flash")
+    model_id: str = Field(default="gemini-2.5-flash-lite")
     temperature: float = Field(default=0.0, ge=0.0, le=0.2)
     seed: int = Field(default=42)
 

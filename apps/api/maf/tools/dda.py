@@ -7,6 +7,16 @@ from dda.models import BriefInput
 from maf.tools.trace_bridge import tool_trace
 
 
+async def _dda_prepare_impl(*, brief: dict[str, Any]) -> dict[str, Any]:
+    brief_obj = BriefInput(**brief)
+    kit = prepare_agentkit(brief_obj)
+    return {
+        "domain_pack": kit.domain_pack.model_dump(),
+        "agent_kit": kit.model_dump(),
+        "counts": {"agents": len(kit.agents)},
+    }
+
+
 async def tool_dda_prepare(
     *,
     db: Any,
@@ -16,17 +26,10 @@ async def tool_dda_prepare(
     brief: dict[str, Any],
 ) -> dict[str, Any]:
     """Prepare DDA AgentKit + DomainPack, with trace emission."""
-
-    brief_obj = BriefInput(**brief)
     args = {"brief": brief}
 
     async def _call() -> dict[str, Any]:
-        kit = prepare_agentkit(brief_obj)
-        return {
-            "domain_pack": kit.domain_pack.model_dump(),
-            "agent_kit": kit.model_dump(),
-            "counts": {"agents": len(kit.agents)},
-        }
+        return await _dda_prepare_impl(brief=brief)
 
     def _out_summary(res: dict[str, Any]) -> dict[str, Any]:
         return {

@@ -64,6 +64,57 @@ def update_session_status(db: Session, *, session_id: str, status: str) -> Sessi
     return s
 
 
+def update_session_af_meta(
+    db: Session,
+    *,
+    session_id: str,
+    af_session_id: str | None,
+    af_thread_id: str | None,
+    af_version: str | None,
+) -> SessionDB | None:
+    """Persist AF session metadata on the session row (Phase E)."""
+    s = db.get(SessionDB, session_id)
+    if not s:
+        return None
+    s.af_session_id = af_session_id
+    s.af_thread_id = af_thread_id
+    s.af_version = af_version
+    try:
+        db.commit()
+        db.refresh(s)
+    except Exception:
+        db.rollback()
+        raise
+    return s
+
+
+def update_session_af_meta(
+    db: Session,
+    *,
+    session_id: str,
+    af_session_id: str | None = None,
+    af_thread_id: str | None = None,
+    af_version: str | None = None,
+) -> SessionDB | None:
+    """Persist AF session/thread metadata onto the session row (Phase E)."""
+    s = db.get(SessionDB, session_id)
+    if not s:
+        return None
+    if af_session_id is not None:
+        s.af_session_id = af_session_id
+    if af_thread_id is not None:
+        s.af_thread_id = af_thread_id
+    if af_version is not None:
+        s.af_version = af_version
+    try:
+        db.commit()
+        db.refresh(s)
+    except Exception:
+        db.rollback()
+        raise
+    return s
+
+
 # ---------------------------
 # Runs
 # ---------------------------
@@ -86,7 +137,7 @@ def create_run(
     config_json should include:
     {
         "provider": "gemini",
-        "model_id": "gemini-2.5-flash",
+        "model_id": "gemini-2.5-flash-lite",
         "temperature": 0.0,
         "seed": 42,
         "top_p": 0.3,

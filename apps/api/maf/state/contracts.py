@@ -39,6 +39,10 @@ class Brief(BaseModel):
 
 
 # ============================================================================
+# Phase G — Run Config (single source of truth, stored in manifest.run_config)
+# ============================================================================
+
+# ============================================================================
 # Domain Detection
 # ============================================================================
 
@@ -224,7 +228,11 @@ class TraceEvent(BaseModel):
 # ============================================================================
 
 class RunConfig(BaseModel):
-    """Deterministic LLM configuration"""
+    """Deterministic LLM configuration.
+
+    Phase G additions: agent_framework_version and middleware_version are
+    optional for backwards compatibility but populated by build_run_config().
+    """
     model_config = ConfigDict(protected_namespaces=())
 
     provider: Literal["gemini", "openai", "deepseek"] = Field(..., description="LLM provider")
@@ -233,6 +241,15 @@ class RunConfig(BaseModel):
     seed: int = Field(..., description="Random seed")
     top_p: float = Field(..., ge=0.0, le=1.0, description="Nucleus sampling")
     max_tokens: int = Field(..., gt=0, description="Max output tokens")
+    # Phase G provenance fields (optional for legacy compatibility)
+    agent_framework_version: str | None = Field(
+        None,
+        description="agent-framework package version (e.g. 1.0.0b260212)",
+    )
+    middleware_version: str | None = Field(
+        None,
+        description="16-char SHA-256 prefix of AF middleware source files",
+    )
 
 
 class PinnedVersions(BaseModel):

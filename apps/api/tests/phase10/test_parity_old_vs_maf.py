@@ -4,7 +4,7 @@ import asyncio
 import sys
 import types
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -204,6 +204,8 @@ async def _run_maf_pipeline() -> list[dict[str, Any]]:
         "maf.runner.save_checkpoint", _fake_save_checkpoint
     ), patch(
         "maf.runner.run_business_analyst_agent", _fake_business_agent
+    ), patch(
+        "maf.runner._af_run_node", AsyncMock(return_value=None)
     ), patch(
         "maf.runner._decide_after_validate", lambda *args, **kwargs: ("compose", None, "forced", 0.0)
     ), patch(

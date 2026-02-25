@@ -2,16 +2,17 @@
 
 **AI-Assisted Multi-Agent Requirements Engineering System**
 
-AIMARES transforms high-level project briefs into comprehensive software requirements artifacts using a deterministic, multi-agent AI pipeline.
+AIMARES transforms high-level project briefs into comprehensive software requirements artifacts using a deterministic, multi-agent AI pipeline — now powered by **Microsoft Agentic Framework (AF)**.
 
 ## Current Status
 
 ✅ **L1 (DDA)** — Complete  
 ✅ **L2 (RAG)** — Complete  
-✅ **L3 (Orchestrator)** — Complete  
+✅ **L3 (Orchestrator / MAF)** — Complete  
 ✅ **L4 (Quality)** — Complete  
 ✅ **L5 (Composer)** — Complete  
-✅ **L6 (Storage & Ops)** — Complete (DB, Storage, FAISS, Observability, Golden Run)
+✅ **L6 (Storage & Ops)** — Complete (DB, Storage, FAISS, Observability, Golden Run)  
+✅ **MAF Integration — Phases A → G** — Complete (2026-02-25)
 
 ---
 
@@ -25,8 +26,31 @@ Given a brief like *"Hospital Management System"*, AIMARES generates:
 - **API Specifications** — Endpoints, schemas, contracts
 - **Traceability Matrix** — Story ↔ NFR ↔ API mappings
 - **Quality Report** — INVEST scores, coverage analysis
+- **Bundle Manifest** — Tamper-evident provenance (SHA-256, AF version, middleware fingerprint)
 
 All outputs are deterministic: *same input → same output*.
+
+---
+
+## Microsoft Agentic Framework Integration
+
+All 6 pipeline agents now run through AF `ChatAgent`:
+
+| Phase | What was delivered |
+|-------|--------------------|
+| **A** | AF package, `GeminiChatClient` (custom `BaseChatClient`), runtime wrapper |
+| **B** | AF tool declarations (`rag`, `dda`, `validate`, `compose`), role allowlists |
+| **C** | Quality gate middleware (vague language checks, token/latency metrics) |
+| **D** | SystemAnalyst pilot agent via AF (schema guard + JSON retry) |
+| **E** | All 6 agents via AF (`AF_AGENTS_MODE=active`) |
+| **F** | Replay guard (`REPLAY_MODE=1`), crash recovery (`/maf/resume`), AF session/thread DB persistence |
+| **G** | `run_config` fail-fast (6-field provenance), manifest↔checksum consistency, 57-test verifier suite |
+
+**Post-G enhancements (2026-02-25)**:
+- Replay/Resume `UniqueViolation` fix — `seed_trace_idx_from_db()`
+- `/maf/hello` returns `run_id` on crash for immediate resume
+- `run_config.agent_framework_version` multi-dist lookup fix
+- AF message history hard cap (`_cap_message_history()`, 18-msg default)
 
 ---
 
@@ -36,16 +60,7 @@ All outputs are deterministic: *same input → same output*.
 
 - Node.js 18+ & pnpm 9+
 - Python 3.10+
-- Docker (optional)
-
-### Run with Docker
-
-```bash
-docker-compose up --build
-```
-
-- **UI**: http://localhost:3000
-- **API**: http://localhost:8000/docs
+- PostgreSQL (via Supabase) + Gemini API key
 
 ### Run Locally
 
@@ -53,8 +68,7 @@ docker-compose up --build
 # Terminal 1: Backend
 cd apps/api
 python -m venv .venv
-.venv\Scripts\activate  # Windows
-# source .venv/bin/activate  # macOS/Linux
+.venv\Scripts\activate        # Windows
 pip install -r requirements.txt
 .venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 
@@ -64,76 +78,76 @@ pnpm install
 pnpm dev
 ```
 
-### Full Developer Setup
+### Key Environment Variables (`apps/api/.env`)
 
-```bash
-# 1. Clone repository
-git clone <repo-url>
-cd fyp-requirements-assistant
+```env
+GEMINI_API_KEY=...
+GEMINI_MODEL_ID=gemini-2.5-flash-lite
+DATABASE_URL=postgresql://...
+SUPABASE_URL=...
+SUPABASE_SERVICE_KEY=...
 
-# 2. Install frontend dependencies
-pnpm install
-
-# 3. Setup Python environment
-cd apps/api
-python -m venv .venv
-.venv\Scripts\activate  # Windows
-pip install -r requirements.txt
-
-# 4. Set environment variables (create .env in apps/api)
-GEMINI_API_KEY=your_key_here
-GEMINI_MODEL_ID=gemini-2.5-flash
-LLM_TEMPERATURE=0.0
-ORCHESTRATOR_SEED=42
-
-# 5. Run backend (from apps/api, with venv activated)
-.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
-
-# 6. Run frontend (new terminal, from root)
-pnpm dev
-
-# 7. Test the pipeline
-# Open http://localhost:3000
-# Fill brief form → Run → Watch live trace → Download artifacts
+# MAF / AF
+USE_MAF=1
+AF_ENABLED=1
+AF_AGENTS_MODE=active        # shadow | active
+AF_MODEL_PROVIDER=gemini
+AF_MODEL_ID=gemini-2.5-flash-lite
+AF_SEED=42
+AF_TEMPERATURE=0.0
+AF_MAX_HISTORY_MESSAGES=18   # hard cap on message history
+AF_HISTORY_KEEP_TAIL=8
+REPLAY_MODE=0                # set to 1 for replay-only mode
 ```
 
 ---
 
-## Project Structure (Folders)
+## Project Structure
 
 ```
 aimares/
 ├── apps/
 │   ├── api/                  # FastAPI backend
+│   │   ├── af/               # 🤖 AF integration layer (NEW)
+│   │   │   ├── runtime.py    #   ChatAgent builder + run_agent() + history cap
+│   │   │   ├── gemini.py     #   GeminiChatClient (BaseChatClient extension)
+│   │   │   ├── session.py    #   AF session/thread ID management (DB-persisted)
+│   │   │   ├── runner.py     #   Node dispatcher (routes to AF agent handlers)
+│   │   │   ├── agents/       #   6 AF agent wrappers (SA, BA, UIUX, LeadDev, Validator, Gap)
+│   │   │   ├── tools/        #   AF tool declarations + role allowlist policies
+│   │   │   └── middleware/   #   Quality gate (vague language + metrics)
+│   │   │
+│   │   ├── maf/              # MAF workflow runner
+│   │   │   ├── runner.py     #   run_with_maf() — full 8-node workflow
+│   │   │   ├── state/        #   RunState, RunConfig, contracts (Pydantic)
+│   │   │   └── tools/        #   tool_dda_prepare, tool_rag_search, tool_compose_bundle
+│   │   │
+│   │   ├── orchestrator/     # Trace, manifest, checksums, store
+│   │   │   ├── bundle_manifest.py  # manifest.json + checksums.txt + consistency check
+│   │   │   ├── trace.py            # emit_trace()
+│   │   │   ├── trace_sink.py       # DB + JSONL persistence
+│   │   │   └── store.py            # TRACE_IDX, seed_trace_idx_from_db()
+│   │   │
 │   │   ├── dda/              # L1: Domain-Driven Agent subsystem
 │   │   ├── rag/              # L2: RAG subsystem (FAISS, manifests)
-│   │   ├── orchestrator/     # L3: Pipeline runner, trace, persistence
 │   │   ├── validate/         # L4: Quality & governance
-│   │   ├── composer/         # L5: Artifact composer (SRS, stories, matrix)
-│   │   ├── observability/    # L6: Logging, metrics, health, run stats, correlation
-│   │   ├── golden/           # L6: Golden-run inputs + baselines
-│   │   └── routers/          # FastAPI routers (sessions, crew, rag, download, health, trace)
+│   │   ├── composer/         # L5: Artifact composer
+│   │   ├── observability/    # L6: Logging, metrics, health
+│   │   ├── routers/          # FastAPI routers
+│   │   │   ├── maf.py        #   /maf/hello, /replay, /resume, /threads, /checkpoints
+│   │   │   └── ...
+│   │   └── tests/
+│   │       └── phase10/      # 57 tests (40 base + 17 Phase G)
 │   │
-│   └── ui/                   # Next.js frontend (brief form, run viewer, quality/gaps)
+│   └── ui/                   # Next.js frontend
 │
-├── packages/
-│   ├── contracts/            # Shared TS/Python contracts (Story, NFR, TraceEvent, etc.)
-│   └── client/               # Typed API client for UI
+├── docs/maf/
+│   ├── AF_INTEGRATION_PLAN_FULL.md
+│   ├── PHASE-G-IMPLEMENTATION.md   # Phase G + 2026-02-25 fixes
+│   └── PHASE0_TO_PHASE10_COMPLETE.md
 │
-├── docs/                     # Design docs per layer
-│   ├── API.md                # HTTP API spec
-│   └── layers/
-│       ├── L1-DDA.md
-│       ├── L1-domain-detection-refactor.md
-│       ├── L2-RAG.md
-│       ├── L3-MVP-Orchestrator.md
-│       ├── L4-QUALITY.md
-│       ├── L5-COMPOSER.md
-│       └── L6-STORAGE-OPS.md
-│
-├── ARCHITECTURE.md           # End-to-end architecture (L0–L6)
-├── PROGRESS.md               # Timeline, phase status, decision log
-├── L6-IMPLEMENTATION-REPORT.md  # Detailed L6 implementation (DB, storage, observability, golden run)
+├── ARCHITECTURE.md
+├── PROGRESS.md
 └── docker-compose.yml
 ```
 
@@ -143,99 +157,51 @@ aimares/
 
 | Component | Technology |
 |-----------|------------|
-| Frontend  | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
-| Backend   | FastAPI, Python 3.10, Pydantic v2 |
-| LLM       | Gemini 2.5 Flash (via ModelClient abstraction) |
-| RAG       | FAISS, sentence-transformers (all-MiniLM-L6-v2) |
-| Vector DB | FAISS FlatIP index with L2 normalization |
-| Orchestration | Custom two-agent pipeline (SystemAnalyst → BusinessAnalyst) |
+| Frontend  | Next.js, React 19, TypeScript, Tailwind CSS |
+| Backend   | FastAPI, Python 3.10, Pydantic v2, Uvicorn |
+| Agent Framework | Microsoft Agentic Framework (`agent-framework`) |
+| LLM | Gemini 2.5 Flash Lite (via `GeminiChatClient`) |
+| RAG | FAISS, sentence-transformers (`all-MiniLM-L6-v2`) |
+| Database | PostgreSQL via Supabase (pgBouncer pooler) |
+| Storage | Supabase Storage (signed URLs, 1-hr expiry) |
+| Orchestration | MAF 8-node deterministic workflow graph |
 
 ---
 
-## Data Model Overview
+## MAF API Endpoints
 
-| Contract | Purpose |
-|----------|---------|
-| **Story** | Core functional requirement with acceptance criteria |
-| **NFR** | Non-functional requirement with measurable metric |
-| **API** | Endpoint contract proposed by LeadDev agent |
-| **TraceEvent** | Atomic trace step for live UI progress |
-| **QualityReport** | INVEST/ISO scores and recommendations |
-| **GapReport** | New stories, merged duplicates, coverage gaps |
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/maf/hello` | POST | Start a new MAF run (returns `run_id` even on crash) |
+| `/maf/replay/{run_id}` | POST | Replay compose from last checkpoint (no LLM) |
+| `/maf/resume/{run_id}` | POST | Resume a crashed run from last checkpoint |
+| `/maf/threads/{run_id}` | GET | List all agent threads for a run |
+| `/maf/threads/{run_id}/{agent}` | GET | Get full message thread for an agent |
+| `/maf/checkpoints/{run_id}` | GET | List all checkpoints for a run |
+| `/maf/download/{run_id}` | GET | Get signed artifact URLs |
+| `/maf/bundle/{run_id}` | GET | Redirect to signed bundle.zip URL |
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for full JSON schemas.
+---
+
+## Test Suite
+
+```bash
+cd apps/api
+.venv\Scripts\python.exe -m pytest tests/phase10/ -v
+# 57 passed, 3 skipped (live-server skips, expected)
+```
 
 ---
 
 ## Documentation Map
 
-### High-level
-
 | Document | Description |
 |----------|-------------|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System design, layers L0–L6, runtime diagrams, data contracts |
-| [PROGRESS.md](PROGRESS.md) | Current status, phase checklist, decision log |
-| [RULES.md](RULES.md) | Engineering standards, determinism rules, coding conventions |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Railway + Vercel deployment guide |
-
-### Layer-by-layer specs (`docs/`, `docs/layers/`)
-
-| Document | Layer | Description |
-|----------|-------|-------------|
-| [docs/API.md](docs/API.md) | L0 | HTTP API specification, envelopes, examples |
-| [docs/L0-UI-GATEWAY.md](docs/L0-UI-GATEWAY.md) | L0 | UI & API gateway implementation guide |
-| [docs/layers/L1-DDA.md](docs/layers/L1-DDA.md) | L1 | DDA subsystem spec & implementation |
-| [docs/layers/L1-domain-detection-refactor.md](docs/layers/L1-domain-detection-refactor.md) | L1 | Dynamic domain detection refactor spec |
-| [docs/layers/L2-RAG.md](docs/layers/L2-RAG.md) | L2 | RAG subsystem (ingest, index, search) |
-| [docs/layers/L3-MVP-Orchestrator.md](docs/layers/L3-MVP-Orchestrator.md) | L3 | Orchestrator pipeline & agents |
-| [docs/layers/L4-QUALITY.md](docs/layers/L4-QUALITY.md) | L4 | Quality & governance (INVEST, ISO, gaps) |
-| [docs/layers/L5-COMPOSER.md](docs/layers/L5-COMPOSER.md) | L5 | Artifact composer (SRS, stories, matrix, API spec) |
-| [docs/layers/L6-STORAGE-OPS.md](docs/layers/L6-STORAGE-OPS.md) | L6 | Storage, DB, RAG packaging, ops design |
-
-### L6 deep dives & golden run
-
-| Document | Description |
-|----------|-------------|
-| [L6-IMPLEMENTATION-REPORT.md](L6-IMPLEMENTATION-REPORT.md) | Detailed L6 implementation (DB, storage, observability, golden run) |
-| [apps/api/golden/README.md](apps/api/golden/README.md) | Golden-run acceptance testing guide |
-
----
-
-## Scripts
-
-```bash
-pnpm dev        # Start all apps
-pnpm build      # Build for production
-pnpm lint       # Run linters
-pnpm typecheck  # TypeScript checks
-```
-
----
-
-## Golden Session Test
-
-A **golden session** ensures deterministic behavior across versions.
-
-**Run:**
-```bash
-# 1. Create session
-POST /sessions { "title": "Hospital", "brief": "..." }
-
-# 2. Start pipeline
-POST /runs { "session_id": "..." }
-
-# 3. Wait for completion
-GET /runs/{run_id}  # poll until status: "completed"
-
-# 4. Download artifacts
-GET /download/{session_id}
-```
-
-**Compare against baseline:**
-- Story IDs must match
-- INVEST scores within tolerance (≤ 0.05 drift)
-- TraceEvent sequence must be identical
-- Bundle checksum should match (if no content changes)
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System design L0–L6 + AF integration |
+| [PROGRESS.md](PROGRESS.md) | Phase checklist, decision log |
+| [docs/maf/PHASE-G-IMPLEMENTATION.md](docs/maf/PHASE-G-IMPLEMENTATION.md) | Phase G + post-G fixes detail |
+| [docs/maf/AF_INTEGRATION_PLAN_FULL.md](docs/maf/AF_INTEGRATION_PLAN_FULL.md) | Full AF integration plan (Phases A–G) |
+| [docs/maf/PHASE0_TO_PHASE10_COMPLETE.md](docs/maf/PHASE0_TO_PHASE10_COMPLETE.md) | Complete phase-by-phase implementation report |
 
 ---
 

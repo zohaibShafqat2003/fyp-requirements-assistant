@@ -133,7 +133,25 @@ def test_phase10_golden_run_integration_download_hashes_and_pinned_run_config():
     assert run_config.get("seed") is not None
     assert run_config.get("temperature") is not None
 
-    # Manifest should be self-describing (includes meta files as self_excluded placeholders)
+    # Phase G: agent_framework_version + middleware_version must be in run_config.
+    assert run_config.get("agent_framework_version"), (
+        "run_config.agent_framework_version is missing or empty"
+    )
+    assert run_config.get("middleware_version"), (
+        "run_config.middleware_version is missing or empty"
+    )
+
+    # Phase G G2.3: strict manifest.files[] vs checksums.txt consistency.
+    manifest_names_non_excluded = {
+        f["name"] for f in manifest.get("files", [])
+        if isinstance(f, dict) and f.get("name") and not f.get("self_excluded")
+    }
+    assert set(checksums.keys()) == manifest_names_non_excluded, (
+        f"manifest.files[] vs checksums.txt mismatch\n"
+        f"  missing_in_checksums={sorted(manifest_names_non_excluded - set(checksums.keys()))}\n"
+        f"  extra_in_checksums={sorted(set(checksums.keys()) - manifest_names_non_excluded)}"
+    )
+    assert "checksums.txt" not in checksums, "checksums.txt must not contain itself"
     files = manifest.get("files")
     assert isinstance(files, list)
 
@@ -147,3 +165,154 @@ def test_phase10_golden_run_integration_download_hashes_and_pinned_run_config():
     cf = _find("checksums.txt")
     assert isinstance(mf, dict) and mf.get("self_excluded") is True
     assert isinstance(cf, dict) and cf.get("self_excluded") is True
+
+
+def test_phase_e_af_shadow_mode_golden_run():
+    """Phase E: Run /maf/hello with AF_AGENTS_MODE=shadow.
+
+    Verifies:
+    - bundle produced is identical to native run (same artifact names / count)
+    - checksums.txt covers every non-excluded artifact in manifest.json
+    - manifest.json is downloadable and its files list is non-empty
+    """
+    if os.getenv("PHASE10_INTEGRATION", "0") != "1":
+        pytest.skip("Set PHASE10_INTEGRATION=1 to run live integration test")
+
+    base_url = os.getenv("PHASE10_BASE_URL", "http://127.0.0.1:8000").strip() or "http://127.0.0.1:8000"
+
+    # This test expects the server to have been started with:
+    #   AF_ENABLED=1 AF_TOOLS_ENABLED=1 AF_AGENTS_MODE=shadow
+    # If the env var is not set, we just skip gracefully.
+    if os.getenv("AF_AGENTS_MODE", "native") not in ("shadow", "active"):
+        pytest.skip("Set AF_AGENTS_MODE=shadow (or active) on the test server to run Phase E test")
+
+    run_id = str(uuid.uuid4())
+    session_id = str(uuid.uuid4())
+
+    hello = _post_json(
+        f"{base_url.rstrip('/')}/maf/hello",
+        {
+            "run_id": run_id,
+            "session_id": session_id,
+            "brief": {
+                "title": "Phase-E AF Shadow Integration",
+                "scope": "Verify AF shadow mode produces identical bundle to native",
+                "constraints": [],
+                "domain_hint": "hospital",
+            },
+        },
+    )
+
+    data = hello.get("data") if isinstance(hello, dict) else None
+    assert isinstance(data, dict), f"Unexpected /maf/hello response: {hello!r}"
+
+    artifacts = _wait_for_artifacts(base_url=base_url, session_id=session_id, timeout_s=120)
+    assert artifacts, "No artifacts returned by /download/{session_id}/info in shadow mode"
+
+    by_name: dict[str, dict[str, Any]] = {}
+    for a in artifacts:
+        name = a.get("name")
+        if isinstance(name, str) and name:
+            by_name[name] = a
+
+    # Core bundle files must always appear
+    assert "manifest.json" in by_name, "manifest.json missing from bundle"
+    assert "checksums.txt" in by_name, "checksums.txt missing from bundle"
+
+    # Download + verify all checksums
+    checksums_bytes = _download_bytes(str(by_name["checksums.txt"]["url"]))
+    checksums = _parse_checksums_txt(checksums_bytes)
+    assert checksums, "checksums.txt is empty"
+
+    for name, expected_sha in checksums.items():
+        rec = by_name.get(name)
+        assert rec is not None, f"checksums.txt references '{name}' but it is missing from artifacts"
+        url = rec.get("url")
+        assert isinstance(url, str) and url, f"Missing signed URL for: {name}"
+        actual_sha = _sha256_hex(_download_bytes(url))
+        assert actual_sha == expected_sha, f"[Phase E shadow] Hash mismatch for {name}"
+
+    # Download manifest and verify files list covers every artifact in checksums.txt
+    manifest_bytes = _download_bytes(str(by_name["manifest.json"]["url"]))
+    manifest = json.loads(manifest_bytes.decode("utf-8"))
+    files = manifest.get("files")
+    assert isinstance(files, list) and files, "manifest.json has no 'files' list"
+
+    manifest_names = {
+        f.get("name")
+        for f in files
+        if isinstance(f, dict) and not f.get("self_excluded", False)
+    }
+    for name in checksums:
+        assert name in manifest_names, (
+            f"'{name}' is in checksums.txt but missing from manifest.json files list"
+        )
+
+
+def test_phase_e_af_active_mode_golden_run():
+    """Phase E: Run /maf/hello with AF_AGENTS_MODE=active.
+
+    Verifies that the full bundle is produced, all hashes match, and Phase 10
+    parity is maintained when AF is the canonical runtime.
+    """
+    if os.getenv("PHASE10_INTEGRATION", "0") != "1":
+        pytest.skip("Set PHASE10_INTEGRATION=1 to run live integration test")
+
+    base_url = os.getenv("PHASE10_BASE_URL", "http://127.0.0.1:8000").strip() or "http://127.0.0.1:8000"
+
+    if os.getenv("AF_AGENTS_MODE", "native") != "active":
+        pytest.skip("Set AF_AGENTS_MODE=active on the test server to run Phase E active-mode test")
+
+    run_id = str(uuid.uuid4())
+    session_id = str(uuid.uuid4())
+
+    hello = _post_json(
+        f"{base_url.rstrip('/')}/maf/hello",
+        {
+            "run_id": run_id,
+            "session_id": session_id,
+            "brief": {
+                "title": "Phase-E AF Active Integration",
+                "scope": "Verify AF active mode produces a verifiable bundle",
+                "constraints": [],
+                "domain_hint": "hospital",
+            },
+        },
+    )
+
+    data = hello.get("data") if isinstance(hello, dict) else None
+    assert isinstance(data, dict), f"Unexpected /maf/hello response: {hello!r}"
+
+    artifacts = _wait_for_artifacts(base_url=base_url, session_id=session_id, timeout_s=180)
+    assert artifacts, "No artifacts produced in active mode"
+
+    by_name: dict[str, dict[str, Any]] = {}
+    for a in artifacts:
+        name = a.get("name")
+        if isinstance(name, str) and name:
+            by_name[name] = a
+
+    assert "manifest.json" in by_name, "manifest.json missing from AF active bundle"
+    assert "checksums.txt" in by_name, "checksums.txt missing from AF active bundle"
+
+    # Checksum verification — same as native
+    checksums_bytes = _download_bytes(str(by_name["checksums.txt"]["url"]))
+    checksums = _parse_checksums_txt(checksums_bytes)
+    assert checksums, "checksums.txt is empty in active mode"
+
+    for name, expected_sha in checksums.items():
+        rec = by_name.get(name)
+        assert rec is not None, f"[active] checksums.txt references '{name}' missing from artifacts"
+        url = rec.get("url")
+        assert isinstance(url, str) and url
+        actual_sha = _sha256_hex(_download_bytes(url))
+        assert actual_sha == expected_sha, f"[Phase E active] Hash mismatch for {name}"
+
+    # Replay endpoint must still work
+    replay = _post_json(
+        f"{base_url.rstrip('/')}/maf/replay/{run_id}",
+        {},
+    )
+    assert replay.get("ok") is True or "run_id" in replay, (
+        f"Replay failed for active-mode run {run_id}: {replay!r}"
+    )

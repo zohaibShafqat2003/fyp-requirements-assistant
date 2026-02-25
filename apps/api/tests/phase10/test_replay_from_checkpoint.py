@@ -15,6 +15,9 @@ def test_phase10_replay_endpoint_composes_without_agent_calls():
 
     class _Latest:
         session_id = "sess-1"
+        node_id = "Compose"
+        idx = 0
+        af_checkpoint_id = None
 
     def _fake_get_db():
         return _FakeDB()

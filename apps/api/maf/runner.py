@@ -6,6 +6,7 @@ persisted Postgres checkpoints and resumability.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any
 from datetime import datetime, timezone
@@ -19,6 +20,7 @@ from maf.state.checkpoints import (
     get_latest_checkpoint,
     load_state_from_checkpoint,
     save_checkpoint,
+    set_af_ref,
     compute_state_sha256,
 )
 from maf.trace.emit import emit_step_started, emit_step_completed, emit_step_failed
@@ -30,9 +32,11 @@ from maf.agents import (
     run_leaddev_agent,
     run_gap_agent,
 )
-from maf.tools.dda import tool_dda_prepare
-from maf.tools.rag import tool_rag_search
-from maf.tools.compose import tool_compose_bundle
+from af.runner import run_node as _af_run_node
+
+from maf.tools.dda import tool_dda_prepare as _maf_tool_dda_prepare
+from maf.tools.rag import tool_rag_search as _maf_tool_rag_search
+from maf.tools.compose import tool_compose_bundle as _maf_tool_compose_bundle
 from maf.providers.rag_provider import inject_rag
 from maf.state.contracts import ArtifactRef, RagHitMaf, RagHits, UIUXPack, DevPlan, RoutingState, LoopRecord
 from maf.state.threads import append_message, load_thread
@@ -59,6 +63,154 @@ try:
     from db.session import SessionLocal  # type: ignore
 except Exception:  # pragma: no cover
     SessionLocal = None  # type: ignore
+
+
+def _af_tools_enabled() -> bool:
+    try:
+        from af.config import get_af_settings
+
+        return bool(get_af_settings().AF_TOOLS_ENABLED)
+    except Exception:  # pragma: no cover
+        return False
+
+
+def _af_agents_mode() -> str:
+    """Return AF agents mode: native|shadow|active.
+
+    Safe default is native to avoid behavior changes.
+    """
+    try:
+        from af.config import get_af_settings
+
+        mode = str(get_af_settings().AF_AGENTS_MODE or "native").strip().lower()
+        return mode if mode in {"native", "shadow", "active"} else "native"
+    except Exception:  # pragma: no cover
+        return "native"
+
+
+async def _af_shadow_compare(
+    db: Any,
+    session_id: str,
+    run_id: str,
+    node_id: str,
+    native_v: Any,
+    af_v: Any,
+) -> None:
+    """Emit an af.shadow_compare trace event comparing native vs AF output hashes."""
+    try:
+        from maf.agents._schema_guard import sha256_of_obj
+
+        native_h = sha256_of_obj(native_v)
+        af_h = sha256_of_obj(af_v)
+        await emit_trace(
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
+            agent="af",
+            type="af.shadow_compare",
+            data={
+                "node_id": node_id,
+                "native_sha256": native_h,
+                "af_sha256": af_h,
+                "equal": native_h == af_h,
+            },
+            node_id=node_id,
+        )
+    except Exception:
+        pass
+
+
+async def tool_dda_prepare(
+    *,
+    db: Any,
+    session_id: str,
+    run_id: str,
+    node_id: str,
+    brief: dict[str, Any],
+) -> dict[str, Any]:
+    if _af_tools_enabled():
+        from af.tools.dda_tools import tool_dda_prepare as _af_tool_dda_prepare
+
+        return await _af_tool_dda_prepare(
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
+            node_id=node_id,
+            brief=brief,
+        )
+
+    return await _maf_tool_dda_prepare(
+        db=db,
+        session_id=session_id,
+        run_id=run_id,
+        node_id=node_id,
+        brief=brief,
+    )
+
+
+async def tool_rag_search(
+    *,
+    db: Any,
+    session_id: str,
+    run_id: str,
+    node_id: str,
+    domain: str,
+    query: str,
+    k: int,
+    pinned_manifest_hash: str | None = None,
+) -> dict[str, Any]:
+    if _af_tools_enabled():
+        from af.tools.rag_tools import tool_rag_search as _af_tool_rag_search
+
+        return await _af_tool_rag_search(
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
+            node_id=node_id,
+            domain=domain,
+            query=query,
+            k=k,
+            pinned_manifest_hash=pinned_manifest_hash,
+        )
+
+    return await _maf_tool_rag_search(
+        db=db,
+        session_id=session_id,
+        run_id=run_id,
+        node_id=node_id,
+        domain=domain,
+        query=query,
+        k=k,
+        pinned_manifest_hash=pinned_manifest_hash,
+    )
+
+
+async def tool_compose_bundle(
+    *,
+    db: Any,
+    session_id: str,
+    run_id: str,
+    node_id: str,
+    state: dict[str, Any],
+) -> dict[str, Any]:
+    if _af_tools_enabled():
+        from af.tools.compose_tools import tool_compose_bundle as _af_tool_compose_bundle
+
+        return await _af_tool_compose_bundle(
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
+            node_id=node_id,
+            state=state,
+        )
+
+    return await _maf_tool_compose_bundle(
+        db=db,
+        session_id=session_id,
+        run_id=run_id,
+        node_id=node_id,
+        state=state,
+    )
 
 
 def _default_brief_if_missing(brief: dict[str, Any] | None) -> dict[str, Any]:
@@ -209,6 +361,27 @@ def _ensure_session_and_run_exist(
             existing_run.config_json = merged
             db.add(existing_run)
             db.commit()
+
+
+def _mark_run_status(
+    db: Any,
+    run_id: str,
+    status: str,
+    error_message: str | None = None,
+) -> None:
+    """Non-fatal helper to update RunDB.status after a run finishes."""
+    try:
+        run_row = db.get(RunDB, run_id)
+        if run_row is None:
+            return
+        run_row.status = status
+        run_row.completed_at = datetime.now(timezone.utc)
+        if error_message is not None:
+            run_row.error_message = error_message
+        db.add(run_row)
+        db.commit()
+    except Exception:
+        pass  # non-fatal — don't let a status-write failure abort the run
 
 
 def _quality_score_from_report(quality_report: dict[str, Any] | None) -> float:
@@ -411,6 +584,10 @@ async def run_with_maf(
         brief = _default_brief_if_missing(brief)
         _ensure_session_and_run_exist(db, run_id=run_id, session_id=session_id, brief=brief)
 
+        _tool_dda_prepare = tool_dda_prepare
+        _tool_rag_search = tool_rag_search
+        _tool_compose_bundle = tool_compose_bundle
+
         def _thread_log(
             *,
             agent_name: str,
@@ -544,7 +721,7 @@ async def run_with_maf(
                         node_id=str(step),
                         domain_id=domain_id,
                         settings=settings,
-                        rag_search_fn=tool_rag_search,
+                        rag_search_fn=_tool_rag_search,
                         emit_trace_fn=emit_trace,
                     )
 
@@ -554,7 +731,7 @@ async def run_with_maf(
                     state = node_b(state)
                 elif step == DDA_PREPARE:
                     _thread_log(agent_name="DDA_Prepare", role="tool", content="tool_started", tool_name="dda_prepare")
-                    out = await tool_dda_prepare(
+                    out = await _tool_dda_prepare(
                         db=db,
                         session_id=session_id,
                         run_id=run_id,
@@ -579,7 +756,7 @@ async def run_with_maf(
                     domain_id = _domain_id_from_domain_pack(state.domain_pack)
                     query = str((state.brief or {}).get("scope") or "requirements").strip()
                     k = int(getattr(settings, "MAF_RAG_K", 8))
-                    out = await tool_rag_search(
+                    out = await _tool_rag_search(
                         db=db,
                         session_id=session_id,
                         run_id=run_id,
@@ -627,7 +804,7 @@ async def run_with_maf(
                     if state.rag_hits is not None:
                         rag_hits_dicts = [h.model_dump() for h in state.rag_hits.hits]
 
-                    context_pack = await run_system_analyst_agent(
+                    native_context_pack = await run_system_analyst_agent(
                         db=db,
                         session_id=session_id,
                         run_id=run_id,
@@ -638,6 +815,21 @@ async def run_with_maf(
                         rag_hits=rag_hits_dicts,
                         rag_manifest_hash=state.pins.rag_manifest_hash,
                     )
+
+                    af_res = await _af_run_node(
+                        SYSTEM_ANALYZE,
+                        db=db,
+                        state=state,
+                        brief=dict(state.brief or brief),
+                        run_id=run_id,
+                        session_id=session_id,
+                    )
+                    if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                        await _af_shadow_compare(db, session_id, run_id, SYSTEM_ANALYZE, native_context_pack, af_res["output"])
+
+                    context_pack = native_context_pack
+                    if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                        context_pack = dict(af_res["output"])
                     state = state.model_copy(update={"context_pack": context_pack})
                     _thread_log(
                         agent_name="System_Analyze",
@@ -650,7 +842,8 @@ async def run_with_maf(
                     rag_hits_dicts: list[dict[str, Any]] = []
                     if state.rag_hits is not None:
                         rag_hits_dicts = [h.model_dump() for h in state.rag_hits.hits]
-                    stories = await run_business_analyst_agent(
+
+                    native_stories = await run_business_analyst_agent(
                         db=db,
                         session_id=session_id,
                         run_id=run_id,
@@ -660,6 +853,22 @@ async def run_with_maf(
                         rag_hits=rag_hits_dicts,
                         rag_manifest_hash=state.pins.rag_manifest_hash,
                     )
+
+                    af_res = await _af_run_node(
+                        BUSINESS_ANALYZE,
+                        db=db,
+                        state=state,
+                        brief=dict(state.brief or brief),
+                        run_id=run_id,
+                        session_id=session_id,
+                    )
+                    if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), list):
+                        await _af_shadow_compare(db, session_id, run_id, BUSINESS_ANALYZE, native_stories, af_res["output"])
+
+                    stories = native_stories
+                    if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), list):
+                        stories = list(af_res["output"])
+
                     state = state.model_copy(update={"stories": stories})
                     _thread_log(
                         agent_name="Business_Analyze",
@@ -672,7 +881,8 @@ async def run_with_maf(
                     rag_hits_dicts: list[dict[str, Any]] = []
                     if state.rag_hits is not None:
                         rag_hits_dicts = [h.model_dump() for h in state.rag_hits.hits]
-                    uiux_pack = await run_uiux_agent(
+
+                    native_uiux_pack = await run_uiux_agent(
                         db=db,
                         session_id=session_id,
                         run_id=run_id,
@@ -683,6 +893,22 @@ async def run_with_maf(
                         rag_hits=rag_hits_dicts,
                         rag_manifest_hash=state.pins.rag_manifest_hash,
                     )
+
+                    af_res = await _af_run_node(
+                        UIUX_DESIGN,
+                        db=db,
+                        state=state,
+                        brief=dict(state.brief or brief),
+                        run_id=run_id,
+                        session_id=session_id,
+                    )
+                    if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                        await _af_shadow_compare(db, session_id, run_id, UIUX_DESIGN, native_uiux_pack, af_res["output"])
+
+                    uiux_pack = native_uiux_pack
+                    if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                        uiux_pack = dict(af_res["output"])
+
                     state = state.model_copy(update={"uiux_pack": UIUXPack.model_validate(uiux_pack)})
                     _thread_log(agent_name="UIUX_Design", role="assistant", content="agent_completed")
                 elif step == LEADDEV_PLAN:
@@ -690,7 +916,8 @@ async def run_with_maf(
                     rag_hits_dicts: list[dict[str, Any]] = []
                     if state.rag_hits is not None:
                         rag_hits_dicts = [h.model_dump() for h in state.rag_hits.hits]
-                    dev_plan = await run_leaddev_agent(
+
+                    native_dev_plan = await run_leaddev_agent(
                         db=db,
                         session_id=session_id,
                         run_id=run_id,
@@ -702,6 +929,22 @@ async def run_with_maf(
                         rag_hits=rag_hits_dicts,
                         rag_manifest_hash=state.pins.rag_manifest_hash,
                     )
+
+                    af_res = await _af_run_node(
+                        LEADDEV_PLAN,
+                        db=db,
+                        state=state,
+                        brief=dict(state.brief or brief),
+                        run_id=run_id,
+                        session_id=session_id,
+                    )
+                    if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                        await _af_shadow_compare(db, session_id, run_id, LEADDEV_PLAN, native_dev_plan, af_res["output"])
+
+                    dev_plan = native_dev_plan
+                    if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                        dev_plan = dict(af_res["output"])
+
                     state = state.model_copy(update={"dev_plan": DevPlan.model_validate(dev_plan)})
                     _thread_log(agent_name="LeadDev_Plan", role="assistant", content="agent_completed")
                 elif step == VALIDATE:
@@ -715,7 +958,7 @@ async def run_with_maf(
                         domain = state.domain_pack.get("domain")
                         ontology_ref = state.domain_pack.get("ontology_ref")
 
-                    quality_report, gap_report = await run_validator_agent(
+                    native_quality_report, native_gap_report = await run_validator_agent(
                         db=db,
                         session_id=session_id,
                         run_id=run_id,
@@ -726,6 +969,28 @@ async def run_with_maf(
                         rag_hits=rag_hits_dicts,
                         rag_manifest_hash=state.pins.rag_manifest_hash,
                     )
+
+                    af_res = await _af_run_node(
+                        VALIDATE,
+                        db=db,
+                        state=state,
+                        brief=dict(state.brief or brief),
+                        run_id=run_id,
+                        session_id=session_id,
+                    )
+                    if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                        await _af_shadow_compare(
+                            db, session_id, run_id, VALIDATE,
+                            {"quality_report": native_quality_report, "gap_report": native_gap_report},
+                            af_res["output"],
+                        )
+
+                    quality_report, gap_report = native_quality_report, native_gap_report
+                    if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                        qr = af_res["output"].get("quality_report")
+                        gr = af_res["output"].get("gap_report")
+                        if isinstance(qr, dict) and isinstance(gr, dict):
+                            quality_report, gap_report = dict(qr), dict(gr)
                     prev_score = _normalize_quality_score_0_1(state.quality_score)
                     score = _quality_score_from_report(quality_report)
 
@@ -801,7 +1066,8 @@ async def run_with_maf(
                     if state.rag_hits is not None:
                         rag_hits_dicts = [h.model_dump() for h in state.rag_hits.hits]
                     # Apply deterministic patch suggestions based on gap report.
-                    new_stories, _patch = await run_gap_agent(
+
+                    native_new_stories, _native_patch = await run_gap_agent(
                         db=db,
                         session_id=session_id,
                         run_id=run_id,
@@ -814,6 +1080,29 @@ async def run_with_maf(
                         rag_hits=rag_hits_dicts,
                         rag_manifest_hash=state.pins.rag_manifest_hash,
                     )
+
+                    af_res = await _af_run_node(
+                        GAP_APPLY,
+                        db=db,
+                        state=state,
+                        brief=dict(state.brief or brief),
+                        run_id=run_id,
+                        session_id=session_id,
+                    )
+                    if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                        af_s = af_res["output"].get("stories")
+                        await _af_shadow_compare(
+                            db, session_id, run_id, GAP_APPLY,
+                            native_new_stories,
+                            af_s if isinstance(af_s, list) else af_res["output"],
+                        )
+
+                    new_stories = native_new_stories
+                    if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                        s = af_res["output"].get("stories")
+                        if isinstance(s, list):
+                            new_stories = list(s)
+
                     state = state.model_copy(
                         update={
                             "stories": new_stories,
@@ -828,7 +1117,7 @@ async def run_with_maf(
                     )
                 elif step == COMPOSE:
                     _thread_log(agent_name="Compose", role="tool", content="tool_started", tool_name="compose_bundle")
-                    out = await tool_compose_bundle(
+                    out = await _tool_compose_bundle(
                         db=db,
                         session_id=session_id,
                         run_id=run_id,
@@ -911,6 +1200,7 @@ async def run_with_maf(
                         "error_message": error_message,
                     },
                 )
+                _mark_run_status(db, run_id, "failed", error_message=error_message)
                 raise
 
             state_json = state.model_dump()
@@ -938,6 +1228,26 @@ async def run_with_maf(
             )
             latest_node_id = ckpt.node_id
 
+            # Phase F — persist deterministic AF checkpoint reference.
+            # "afcp:<run_id>:<node_id>:<ckpt.idx>" is stable across restarts.
+            try:
+                af_cp_id = f"afcp:{run_id}:{step}:{ckpt.idx}"
+                set_af_ref(
+                    db,
+                    run_id=run_id,
+                    node_id=step,
+                    state_hash=ckpt.state_hash,
+                    af_checkpoint_id=af_cp_id,
+                    af_state_sha256=state_sha,
+                )
+            except Exception:
+                pass  # non-fatal — supplementary metadata
+
+            # Phase F crash injection: deterministic crash for testing resume.
+            _crash_after = (os.getenv("CRASH_AFTER_NODE") or "").strip()
+            if _crash_after and _crash_after == step:
+                raise RuntimeError(f"Simulated crash after node={step} (CRASH_AFTER_NODE)")
+
             step = _next_step_after(latest_node_id, state)
 
         # Emit trace: run completed
@@ -954,6 +1264,7 @@ async def run_with_maf(
             },
         )
 
+        _mark_run_status(db, run_id, "completed")
         return MafRunResult(
             ok=True,
             run_id=run_id,

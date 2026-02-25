@@ -21,11 +21,35 @@ It uses **AI agents** working together in a **deterministic pipeline** to produc
 
 ---
 
-## 🚀 Current Status: MAF Integration Phase 0
+## 🚀 Current Status: ✅ Microsoft Agentic Framework (AF) Integration — COMPLETE (2026-02-25)
 
-**Phase 0 — Foundations Freeze**: ✅ **COMPLETE** (2026-02-01)
+**All Phases A → G DONE.** The full AF integration plan is implemented in code.
 
-Before integrating Microsoft Agentic Framework (MAF), we've locked all foundational contracts and hashing rules:
+| Phase | Status | Description |
+|-------|--------|-------------|
+| **A** | ✅ Done | AF package, `GeminiChatClient`, runtime wrapper |
+| **B** | ✅ Done | AF tools (rag, dda, validate, compose), role allowlists |
+| **C** | ✅ Done | Quality gate middleware (vague language, token/latency metrics) |
+| **D** | ✅ Done | SystemAnalyst pilot via AF ChatAgent (schema guard + retry) |
+| **E** | ✅ Done | All 6 agents via AF (`AF_AGENTS_MODE=active`) |
+| **F** | ✅ Done | Replay guard, crash recovery, AF session/thread DB persistence |
+| **G** | ✅ Done | `run_config` fail-fast, manifest↔checksum consistency, 57 tests pass |
+| **Post-G** | ✅ Done | Replay/Resume idx fix, crash run_id fix, AF ver fix, history cap |
+
+### Key Metrics
+- **57 tests passing** (40 base + 17 Phase G), 3 skipped (live-server only)
+- **8-node deterministic workflow**: NodeA → NodeB → DDA → RAG → SA → BA → UIUX → LeadDev → Validate → GapApply → Compose
+- **Run provenance**: every bundle carries provider, model, seed, temperature, AF version, middleware fingerprint
+- **Crash recovery**: `CRASH_AFTER_NODE` + `/maf/resume/{run_id}` verified end-to-end
+- **Replay**: `REPLAY_MODE=1` blocks AF/LLM calls, re-composes from checkpoint
+
+See: [`docs/maf/PHASE-G-IMPLEMENTATION.md`](docs/maf/PHASE-G-IMPLEMENTATION.md)
+
+---
+
+## Phase 0 — Foundations Freeze ✅ COMPLETE (2026-02-01)
+
+Before integrating Microsoft Agentic Framework (MAF), we locked all foundational contracts and hashing rules:
 
 ### ✅ Completed
 - **Documentation** (5 files): RunContext spec, Hashing Rules, Prompts Plan, Decisions log, Summary
@@ -48,8 +72,6 @@ Before integrating Microsoft Agentic Framework (MAF), we've locked all foundatio
 - **Contracts**: 21 Pydantic schemas
 - **Hashing Functions**: 8 utilities
 - **Agent Prompts**: 6 complete + 1 policy + 1 README
-
-**Next**: Phase 1 — MAF agents, tools, and workflow graph
 
 See: [`docs/maf/PHASE0_SUMMARY.md`](docs/maf/PHASE0_SUMMARY.md) for full details
 
@@ -641,12 +663,13 @@ pnpm dev
 6. [x] ~~Add Validator with INVEST scoring (L4)~~ ✅ Done
 7. [x] ~~Build Artifact Composer (L5)~~ ✅ Done
 
-### Medium-term (Week 5-6)
-8. [ ] Add PostgreSQL storage (L6)
-9. [ ] Implement full SRS bundle generation
-10. [ ] Polish UI with proper styling
+### Medium-term (Week 5–6)
+8. [x] ~~Add PostgreSQL storage (L6)~~ ✅ Done
+9. [x] ~~Implement full SRS bundle generation~~ ✅ Done
+10. [x] ~~AF Integration (Phases A–G)~~ ✅ Done (2026-02-25)
 
 ---
+
 
 ## Documentation Index
 
@@ -717,6 +740,21 @@ pnpm dev
 | 2025-12-13 | L4 Quality & Governance | ✅ Done | — | Begin L5 | **COMPLETE**: INVEST + ISO scoring, ambiguity detection, deduplication (embeddings + cosine similarity), coverage auditing (journeys/roles/NFRs), integrated into orchestrator pipeline, `/download/{id}/info` endpoint extended, UI with Quality+Gaps tabs, improved readability (better contrast, larger text), all field mismatches fixed (roles_covered/roles_missing, type/id, story_qualities/ambiguities), domain normalization handles "Hospital Management" → "hospital", 29 unit tests passing |
 | 2025-12-15 | L5 Artifact Composer | ✅ Done | — | Begin L6 | **COMPLETE**: SRS (IEEE-830 structure with Introduction, Overall Description, Functional Requirements, Quality Summary, Gaps, Appendix), story exports (stories.json, stories.md with journey grouping), traceability matrix (traceability.csv with story ↔ persona ↔ journey ↔ NFR ↔ AC mapping), API specification (api_spec.md with inferred REST endpoints), bundle manifest (manifest.json with artifact metadata and SHA-256 hashes), ZIP packaging (bundle.zip), all artifacts exposed via `/download/{id}/info` and `/download/{id}/artifact/{name}`, deterministic generation (same input = same output), 19 unit tests passing (stories, SRS, traceability, API spec, bundle) |
 | 2026-01-28 | L6 Phase 5 Step 4 | ✅ Done | torch DLL | — | **COMPLETE**: FAISS offline builder with versioned output (`hospital/1.0.0/20260127-223309`), RAG manifest schema v1 with full provenance, `runs.rag_manifest_hash` column for run pinning, `RagIndexLoader` with manifest verification, `/rag/ready` returns index identity, `/version` endpoint added, runner auto-pins manifest hash, all acceptance tests (G/H/I) passing. Fixed torch 2.4.0 for Windows. |
+| 2026-02-01 | MAF Phase 0 | ✅ Done | — | — | **COMPLETE**: Foundations freeze — 21 Pydantic schemas, 8 hashing utilities, 6 agent prompts, 8 architectural decisions locked. prompts_version pinned. |
+| 2026-02-01 | MAF Phases 1–4 | ✅ Done | — | — | **COMPLETE**: MAF runner skeleton, RunState contracts, checkpoint/hash/persist layer, Phase 7 thread audit system. SQLAlchemy models extended with `agent_messages`, `run_checkpoints`. |
+| 2026-02-15 | MAF Phase 5 (Core Agents MVP) | ✅ Done | — | — | **COMPLETE**: 8-node deterministic workflow (NodeA→NodeB→DDA→RAG→SA→BA→UIUX→LeadDev→Validate→GapApply→Compose). All agents produce real LLM output. 40 tests passing. |
+| 2026-02-20 | AF Phase A | ✅ Done | — | — | **COMPLETE**: AF package installed, `GeminiChatClient` extending `BaseChatClient`, `af/runtime.py` with `get_agent()`/`run_agent()`, boundary folder structure. |
+| 2026-02-20 | AF Phase B | ✅ Done | — | — | **COMPLETE**: AF tool declarations for rag, dda, validate, compose. `policies.py` with `ROLE_ALLOWLISTS` hard gate before every agent run. |
+| 2026-02-21 | AF Phase C | ✅ Done | — | — | **COMPLETE**: Quality gate middleware (`af/middleware/quality_gate.py`), vague language detection, token/latency metrics in `af.quality_gate` trace events. |
+| 2026-02-21 | AF Phase D | ✅ Done | — | — | **COMPLETE**: SystemAnalyst pilot via AF `ChatAgent` with schema guard (`_schema_guard.py`) and JSON retry loop. Shadow comparison with native output. |
+| 2026-02-22 | AF Phase E | ✅ Done | — | — | **COMPLETE**: All 6 agents (SA, BA, UIUX, LeadDev, Validator, Gap) dispatched via `af/runner.py` `run_node()`. `AF_AGENTS_MODE=active` makes AF canonical. |
+| 2026-02-22 | AF Phase F | ✅ Done | — | — | **COMPLETE**: `REPLAY_MODE=1` guard in `af/runner.py`, `/maf/replay/{run_id}`, `/maf/resume/{run_id}`, AF `session_id`/`thread_id` persisted to `sessions` table, crash recovery verified. |
+| 2026-02-22 | AF Phase G | ✅ Done | — | — | **COMPLETE**: `build_run_config()` fail-fast, `_compute_middleware_version()` SHA-256 fingerprint, `assert_manifest_checksums_consistent()`, `RunConfig` fields, 17 new unit tests → 57 total passing. |
+| 2026-02-25 | Post-G Fix 1 | ✅ Done | — | — | **COMPLETE**: `UniqueViolation idx=0` on replay/resume after server restart — added `seed_trace_idx_from_db()` to `orchestrator/store.py`, called in both replay and resume endpoints. |
+| 2026-02-25 | Post-G Fix 2 | ✅ Done | — | — | **COMPLETE**: `/maf/hello` returned generic 500 on crash discarding `run_id` — now returns `JSONResponse(500)` with `run_id` and `session_id` so caller can immediately call `/maf/resume`. |
+| 2026-02-25 | Post-G Fix 3 | ✅ Done | — | — | **COMPLETE**: `run_config.agent_framework_version` was `"unknown"` — fixed multi-dist pkg lookup in `compose.py` to match `bundle_manifest.py`'s `_agent_framework_version()`. |
+| 2026-02-25 | AF History Cap | ✅ Done | — | — | **COMPLETE**: Added `_cap_message_history()` to `af/runtime.py` — hard cap (default 18 msgs) pins system+last-user+last-assistant+tail, fills remaining slots from recent end. `AF_MAX_HISTORY_MESSAGES` / `AF_HISTORY_KEEP_TAIL` env vars. |
+
 
 ---
 

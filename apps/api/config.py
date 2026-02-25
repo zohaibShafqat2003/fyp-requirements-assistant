@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 # Load .env from apps/api/ directory
 api_root = Path(__file__).parent  # apps/api/
 env_path = api_root / ".env"
-load_dotenv(env_path)
+load_dotenv(env_path, override=True)
 
 
 class Settings:

@@ -1,8 +1,9 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import Response
 from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session as DBSession
 import os
+from urllib.parse import quote
 
 from schemas import BundleLinks, OkEnvelope
 from orchestrator.store import get_result, get_status, get_artifacts, RunStatus
@@ -95,7 +96,7 @@ async def get_bundle_links(session_id: str, db: DBSession = Depends(get_db)):
 
 
 @router.get("/{session_id}/info", response_model=OkEnvelope)
-async def get_run_info(session_id: str, db: DBSession = Depends(get_db)):
+async def get_run_info(session_id: str, request: Request, db: DBSession = Depends(get_db)):
     """
     Extended endpoint for UI to get full run information including L4 reports and L5 artifacts.
     
@@ -203,23 +204,41 @@ async def get_run_info(session_id: str, db: DBSession = Depends(get_db)):
     artifacts = db.query(ArtifactDB).filter_by(run_id=run.id).all()
     artifact_list: List[Dict] = []
     artifact_urls: Dict[str, str] = {}
-    
-    for a in artifacts:
-        try:
-            signed_url = storage.signed_url(key=a.storage_key, expires_in=SIGNED_URL_EXPIRES_SECONDS)
-            # Extract filename from storage_key (format: run_id/filename)
-            filename = a.storage_key.split("/")[-1] if a.storage_key else a.kind
-            artifact_list.append({
-                "name": filename,
-                "kind": a.kind,
-                "content_type": a.content_type,
-                "size_bytes": a.bytes,
-                "url": signed_url,
-            })
-            artifact_urls[a.kind] = signed_url
-        except Exception as e:
-            # Log but don't crash
-            print(f"Failed to generate signed URL for {a.kind}: {e}")
+
+    if artifacts:
+        for a in artifacts:
+            try:
+                signed_url = storage.signed_url(key=a.storage_key, expires_in=SIGNED_URL_EXPIRES_SECONDS)
+                # Extract filename from storage_key (format: run_id/filename)
+                filename = a.storage_key.split("/")[-1] if a.storage_key else a.kind
+                artifact_list.append({
+                    "name": filename,
+                    "kind": a.kind,
+                    "content_type": a.content_type,
+                    "size_bytes": a.bytes,
+                    "url": signed_url,
+                })
+                artifact_urls[a.kind] = signed_url
+            except Exception as e:
+                # Log but don't crash
+                print(f"Failed to generate signed URL for {a.kind}: {e}")
+    else:
+        # Fallback: if storage isn't configured, MAF compose stores artifacts in-memory
+        # so we can still return deterministic download URLs for tests/dev.
+        artifacts_bundle = get_artifacts(session_id)
+        if artifacts_bundle and getattr(artifacts_bundle, "artifacts", None):
+            base = str(request.base_url).rstrip("/")
+            for name, a in artifacts_bundle.artifacts.items():
+                safe_name = quote(str(name))
+                artifact_list.append(
+                    {
+                        "name": name,
+                        "kind": "artifact",
+                        "content_type": getattr(a, "content_type", "application/octet-stream"),
+                        "size_bytes": len(getattr(a, "data", b"") or b""),
+                        "url": f"{base}/download/{session_id}/artifact/{safe_name}",
+                    }
+                )
     
     return OkEnvelope(
         ok=True,

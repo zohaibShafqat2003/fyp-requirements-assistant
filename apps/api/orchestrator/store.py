@@ -86,6 +86,39 @@ def reset_trace_idx(run_id: str) -> None:
     TRACE_IDX[run_id] = 0
 
 
+def seed_trace_idx_from_db(run_id: str, db: Any) -> int:
+    """
+    Seed the in-memory TRACE_IDX counter from the database.
+
+    After a server restart the in-memory counter resets to 0.
+    If trace events already exist for this run_id (e.g. from a previous
+    normal run), emitting new events starting at idx=0 would violate the
+    unique constraint ``uq_trace_run_idx``.
+
+    Call this once before emitting *any* new trace events for an existing
+    run_id (e.g. replay endpoint, resume endpoint).
+
+    Returns the next available idx that was set.
+    """
+    try:
+        from sqlalchemy import text as _sa_text
+        row = db.execute(
+            _sa_text(
+                "SELECT COALESCE(MAX(idx), -1) AS max_idx "
+                "FROM trace_events WHERE run_id = :run_id"
+            ),
+            {"run_id": run_id},
+        ).mappings().first()
+        max_idx: int = int(row["max_idx"]) if row else -1
+    except Exception:
+        # If the query fails for any reason, leave the counter alone.
+        max_idx = TRACE_IDX.get(run_id, -1)
+
+    next_idx = max_idx + 1
+    TRACE_IDX[run_id] = next_idx
+    return next_idx
+
+
 def get_run_id_for_session(session_id: str) -> str | None:
     """Get the run_id for a session (if set)."""
     return SESSION_TO_RUN.get(session_id)
