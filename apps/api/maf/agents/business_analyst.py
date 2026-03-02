@@ -6,6 +6,16 @@ from typing import Any
 from orchestrator.trace import emit_trace
 
 from maf.agents._schema_guard import canonicalize_stories
+from validate.nfr_linker import auto_link_nfrs
+
+# ── Coverage contract ──────────────────────────────────────────────────────────
+# BA must spread stories across ALL core_journeys.
+# Generating more per journey then clamping causes alphabetic collapse.
+# Instead we generate exactly STORIES_PER_JOURNEY per journey (round-robin roles)
+# up to MAX_JOURNEYS, giving STORIES_PER_JOURNEY * MAX_JOURNEYS total stories.
+STORIES_PER_JOURNEY: int = 2   # 2 stories per journey
+MAX_JOURNEYS: int = 12         # cap at 12 journeys  → max 24 stories total
+BA_MAX_STORIES: int = STORIES_PER_JOURNEY * MAX_JOURNEYS
 
 
 def _roles_from_agent_kit(agent_kit: dict[str, Any] | None) -> list[str]:
@@ -28,42 +38,76 @@ def _roles_from_agent_kit(agent_kit: dict[str, Any] | None) -> list[str]:
     return out
 
 
-def _modules_for_domain(domain: str) -> list[str]:
-    d = (domain or "").lower()
-    if "hospital" in d:
-        return [
-            "appointments",
-            "patient_records",
-            "billing",
-            "labs",
-            "pharmacy",
-            "staff_admin",
-        ]
-    if "school" in d:
-        return [
-            "admissions",
-            "attendance",
-            "grades",
-            "timetable",
-            "fees",
-            "parent_portal",
-        ]
-    if "ecommerce" in d or "shop" in d or "store" in d:
-        return [
-            "catalog",
-            "search",
-            "cart",
-            "checkout",
-            "orders",
-            "returns",
-        ]
-    return ["core"]
-
-
 def _journeys(context_pack: dict[str, Any] | None) -> list[str]:
+    """Return canonical journey list from context_pack, never from domain_pack."""
     journeys = list((context_pack or {}).get("core_journeys") or [])
     journeys = [str(j).strip() for j in journeys if str(j).strip()]
-    return journeys or ["core"]
+    return journeys or ["core_workflow"]
+
+
+def _story_for_journey_role(
+    *,
+    journey: str,
+    role: str,
+    domain: str,
+    slot: int,
+    rag_ids: list[str],
+) -> dict[str, Any]:
+    """Produce one deterministic story for a (journey, role, slot) triple."""
+    journey_label = journey.replace("_", " ").title()
+    verb = "manage" if slot == 0 else "review"
+    title = f"{journey_label}: {role} – {verb}"
+    story_text = (
+        f"As a {role}, I want to {verb} {journey.replace('_', ' ')} "
+        f"so that I can fulfil my responsibilities in the {domain} system."
+    )
+    objective = (
+        f"Enable {role} to {verb} {journey.replace('_', ' ')} "
+        f"end-to-end within the {domain} domain."
+    )
+    jn = journey.replace('_', ' ')
+    if slot == 0:
+        flow = [
+            f"Navigate to {journey_label} module.",
+            "Enter or update required information.",
+            "Submit and receive confirmation.",
+            "Outcome is persisted and available for audit.",
+        ]
+        ac = [
+            f"All mandatory {jn} fields are validated; submission is blocked until errors are resolved.",
+            f"On successful submit, record status changes to 'Active' with timestamp and {role} ID stored.",
+            f"Audit log entry is created containing {role} ID, action type, and UTC timestamp.",
+            f"If a duplicate {jn} record is detected, system rejects with an inline error message.",
+            f"Only users with the {role} role can access the {jn} create/update form (RBAC enforced).",
+            f"End-to-end response time for {jn} submission is < 2 s at P95 under normal load.",
+        ]
+    else:
+        flow = [
+            f"Open {journey_label} summary view.",
+            "Apply filters or search criteria.",
+            "Inspect detail records.",
+            "Export or escalate as needed.",
+        ]
+        ac = [
+            f"{role} can list {jn} records filtered by date range, status, and assigned persona.",
+            f"Filters return results within 1 s; empty results show a descriptive 'no data' message.",
+            f"Detail view displays full audit trail including actor ID, action, and timestamp per entry.",
+            f"Export generates a well-formed PDF/CSV containing all visible columns plus generation timestamp.",
+            f"Read-only views enforce no-mutation: all write endpoints return 403 for viewer role.",
+            f"Paginated results load within 2 s per page at P95 for up to 10 000 records.",
+        ]
+    return {
+        "journey": journey,
+        "persona": role,
+        "title": title,
+        "story": story_text,
+        "objective": objective,
+        "flow": flow,
+        "ac": ac,
+        "tags": sorted({"usability", "security", journey.split("_")[0]}),
+        "links": {"rag_hit_ids": rag_ids[:8]},
+        "linked_nfr_ids": [],
+    }
 
 
 def generate_stories(
@@ -72,54 +116,89 @@ def generate_stories(
     agent_kit: dict[str, Any] | None,
     rag_hit_ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
+    """Generate user stories spread across ALL core_journeys (round-robin roles).
+
+    Coverage contract:
+      - Exactly STORIES_PER_JOURNEY stories per journey.
+      - Roles are cycled round-robin so no journey collapses to a single persona.
+      - Total capped at BA_MAX_STORIES (24) with stable deterministic ordering.
+    """
     domain = str((context_pack or {}).get("domain") or "generic")
     roles = _roles_from_agent_kit(agent_kit) or ["User"]
-    modules = _modules_for_domain(domain)
-    journeys = _journeys(context_pack)
-
+    journeys = _journeys(context_pack)[:MAX_JOURNEYS]
     rag_ids = list(rag_hit_ids or (context_pack or {}).get("rag_hit_ids") or [])
 
     stories: list[dict[str, Any]] = []
-    for journey in journeys:
-        for module in modules:
-            for role in roles:
-                title = f"{module.replace('_', ' ').title()}: {role} workflow"
-                story_text = f"As a {role}, I want to use {module.replace('_', ' ')} so that I can complete my tasks efficiently."
-                objective = f"Enable {role} to complete {module.replace('_', ' ')} tasks in the {domain} domain."
-
-                flow = [
-                    f"Open {module.replace('_', ' ')}",
-                    "Review current information",
-                    "Perform the required action",
-                    "Confirm outcome",
-                ]
-
-                ac = [
-                    "System displays required fields and validations.",
-                    "User can complete the primary action without errors.",
-                    "System logs the action for auditing.",
-                    "Errors are shown with clear guidance.",
-                    "Response time is acceptable under normal load.",
-                    "Access is restricted to authorized roles.",
-                ]
-
-                stories.append(
-                    {
-                        "journey": str(journey),
-                        "persona": str(role),
-                        "title": title,
-                        "story": story_text,
-                        "objective": objective,
-                        "flow": flow,
-                        "ac": ac,
-                        "tags": ["security", "usability"],
-                        "links": {"rag_hit_ids": rag_ids[:8]},
-                        "linked_nfr_ids": [],
-                    }
+    for j_idx, journey in enumerate(journeys):
+        for slot in range(STORIES_PER_JOURNEY):
+            # Cycle through the roles list deterministically.
+            role = roles[(j_idx * STORIES_PER_JOURNEY + slot) % len(roles)]
+            stories.append(
+                _story_for_journey_role(
+                    journey=journey,
+                    role=role,
+                    domain=domain,
+                    slot=slot,
+                    rag_ids=rag_ids,
                 )
+            )
 
-    # Enforce canonicalization + limits (max stories, max AC, stable ids).
-    return canonicalize_stories(stories)
+    # ── Deterministic fill-to-target pass ──────────────────────────────────────
+    # If the initial round-robin under-fills the target (e.g. 6 journeys × 2 = 12
+    # but target is 24), add extra stories from untouched (journey, role) pairs.
+    _FILL_VERBS = ["configure", "audit", "track"]
+    _target = min(max(len(journeys) * 2, 12), BA_MAX_STORIES)
+    _used_pairs: set[tuple[str, str]] = {
+        (s["journey"], s["persona"]) for s in stories
+    }
+    _fill_slot = STORIES_PER_JOURNEY  # next slot index for verb selection
+    for journey in journeys:
+        if len(stories) >= _target:
+            break
+        for role in roles:
+            if len(stories) >= _target:
+                break
+            if (journey, role) in _used_pairs:
+                continue
+            _used_pairs.add((journey, role))
+            _verb = _FILL_VERBS[_fill_slot % len(_FILL_VERBS)]
+            journey_label = journey.replace("_", " ").title()
+            stories.append({
+                "journey": journey,
+                "persona": role,
+                "title": f"{journey_label}: {role} – {_verb}",
+                "story": (
+                    f"As a {role}, I want to {_verb} {journey.replace('_', ' ')} "
+                    f"so that I can fulfil my responsibilities in the {domain} system."
+                ),
+                "objective": (
+                    f"Enable {role} to {_verb} {journey.replace('_', ' ')} "
+                    f"end-to-end within the {domain} domain."
+                ),
+                "flow": [
+                    f"Open {journey_label} module.",
+                    f"Select the {_verb} action.",
+                    "Complete required inputs.",
+                    "Confirm and receive feedback.",
+                ],
+                "ac": [
+                    f"{role} can {_verb} {journey.replace('_', ' ')} records; changes are persisted with status and timestamp.",
+                    f"Audit log entry is created with {role} ID, action '{_verb}', and UTC timestamp.",
+                    f"Validation errors are shown inline before submission; invalid records cannot be saved.",
+                    f"Only users with {role} role can perform the {_verb} action (RBAC enforced at API layer).",
+                ],
+                "tags": sorted({"usability", "security", journey.split("_")[0]}),
+                "links": {"rag_hit_ids": rag_ids[:8]},
+                "linked_nfr_ids": [],
+            })
+            _fill_slot += 1
+
+    # Auto-link compliance NFRs based on journey + story text.
+    constraints = list((context_pack or {}).get("constraints") or [])
+    auto_link_nfrs(stories, constraints=constraints)
+
+    # Stable ids + dedup; raise max_stories so the clamp never collapses journeys.
+    return canonicalize_stories(stories, max_stories=BA_MAX_STORIES)
 
 
 async def run_business_analyst_agent(

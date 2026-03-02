@@ -15,7 +15,13 @@ from validate.models import (
     StoryQuality,
     GapReport,
 )
-from validate.rules import score_invest, score_iso, aggregate_scores
+from validate.rules import score_invest, score_iso, aggregate_scores, check_persona_story_alignment, check_weak_acs
+from validate.nfr_linker import check_nfr_over_linking
+from validate.cross_checks import (
+    check_empty_story_mapping,
+    check_over_broad_task_mapping,
+    check_role_catalogue_consistency,
+)
 
 
 def _to_story_for_validation(story_dict: dict[str, Any]) -> StoryForValidation:
@@ -38,6 +44,10 @@ def validate_outputs(
     stories: list[dict[str, Any]],
     domain: str | None,
     ontology_ref: str | None,
+    core_journeys: list[str] | None = None,
+    dev_plan: dict[str, Any] | None = None,
+    uiux_pack: dict[str, Any] | None = None,
+    key_personas: list[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     vstories = [_to_story_for_validation(s) for s in stories]
 
@@ -58,16 +68,33 @@ def validate_outputs(
         if iso.total_iso < 3.5:
             notes.append("ISO-29148 quality score is relatively low; review clarity and verifiability.")
 
+        # ── Persona / story alignment check ──────────────────────────────────
+        alignment_issue = check_persona_story_alignment(story)
+        if alignment_issue:
+            notes.append(alignment_issue)
+
+        # ── Per-story derived fields ─────────────────────────────────────────
+        _s_avg_invest, _s_avg_iso, _s_status, _s_thresh = aggregate_scores(inv, iso)
+        _s_avg_score = round((_s_avg_invest / 6.0 + _s_avg_iso / 5.0) / 2.0, 4)
+
         story_scores.append(
             StoryQuality(
                 story_id=story.id,
                 invest=inv,
                 iso=iso,
                 notes=notes,
+                avg_score=_s_avg_score,
+                status=_s_status,
+                thresholds_met=_s_thresh,
             )
         )
 
     avg_invest, avg_iso, status, thresholds_met = aggregate_scores(invest_scores, iso_scores)
+
+    # ── Per-story status counts ──────────────────────────────────────────
+    _passed = sum(1 for sq in story_scores if sq.status == "pass")
+    _warned = sum(1 for sq in story_scores if sq.status == "warn")
+    _failed = sum(1 for sq in story_scores if sq.status == "fail")
 
     global_summary = GlobalQualitySummary(
         avg_invest=avg_invest,
@@ -75,9 +102,20 @@ def validate_outputs(
         status=status,
         thresholds_met=thresholds_met,
         total_stories=len(vstories),
+        passed=_passed,
+        warned=_warned,
+        failed=_failed,
     )
 
     ambiguity_findings = detect_ambiguities(vstories)
+
+    # ── NFR over-linking detection ───────────────────────────────────────────
+    nfr_overlink_warning = check_nfr_over_linking(stories)
+
+    # ── Weak-AC detection ────────────────────────────────────────────────────
+    weak_ac_findings = check_weak_acs(stories)
+    weak_ac_story_count = len(weak_ac_findings)
+    total_weak_acs = sum(f["count"] for f in weak_ac_findings)
 
     recommendations: list[str] = []
     if not thresholds_met:
@@ -92,6 +130,23 @@ def validate_outputs(
         recommendations.append(
             "Resolve ambiguous terms by adopting SLA-style metrics for performance, security, and reliability."
         )
+    if nfr_overlink_warning:
+        recommendations.append(nfr_overlink_warning)
+    if weak_ac_findings:
+        recommendations.append(
+            f"Weak acceptance criteria detected in {weak_ac_story_count} stories "
+            f"({total_weak_acs} weak ACs total). Replace generic confirmations with "
+            f"validation rules, RBAC constraints, state changes, or audit behaviours."
+        )
+
+    # ── Cross-artefact checks (dev plan + UIUX contracts) ────────────────
+    for w in check_empty_story_mapping(dev_plan):
+        recommendations.append(w)
+    for w in check_over_broad_task_mapping(dev_plan, total_stories=len(vstories)):
+        recommendations.append(w)
+    story_persona_set = {(s.persona or "").strip().lower() for s in vstories if s.persona}
+    for w in check_role_catalogue_consistency(uiux_pack, story_personas=story_persona_set, key_personas=key_personas):
+        recommendations.append(w)
 
     report = QualityReport(
         story_scores=story_scores,
@@ -101,7 +156,36 @@ def validate_outputs(
     )
 
     dedupe = dedupe_stories(vstories)
-    coverage = compute_coverage(vstories, domain=domain, ontology_ref=ontology_ref)
+    coverage = compute_coverage(
+        vstories,
+        domain=domain,
+        ontology_ref=ontology_ref,
+        expected_journeys=core_journeys or None,
+    )
+
+    # ── Downgrade global_summary.status if high-severity coverage gaps exist ──
+    _coverage_gaps = coverage.gaps if hasattr(coverage, "gaps") else []
+    _high_sev = sum(
+        1 for g in _coverage_gaps
+        if str(getattr(g, "severity", "") or "").lower() == "high"
+    )
+    if _high_sev > 0 and global_summary.status == "pass":
+        global_summary = GlobalQualitySummary(
+            avg_invest=global_summary.avg_invest,
+            avg_iso=global_summary.avg_iso,
+            status="warn",
+            thresholds_met=global_summary.thresholds_met,
+            total_stories=global_summary.total_stories,
+            passed=global_summary.passed,
+            warned=global_summary.warned,
+            failed=global_summary.failed,
+        )
+        report = QualityReport(
+            story_scores=story_scores,
+            global_summary=global_summary,
+            ambiguity_findings=ambiguity_findings,
+            recommendations=recommendations,
+        )
 
     gaps = GapReport(dedupe=dedupe, coverage=coverage)
 
@@ -117,8 +201,12 @@ async def run_validator_agent(
     stories: list[dict[str, Any]],
     domain: str | None,
     ontology_ref: str | None,
+    core_journeys: list[str] | None = None,
     rag_hits: list[dict[str, Any]] | None = None,
     rag_manifest_hash: str | None = None,
+    dev_plan: dict[str, Any] | None = None,
+    uiux_pack: dict[str, Any] | None = None,
+    key_personas: list[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     t0 = perf_counter()
 
@@ -142,6 +230,10 @@ async def run_validator_agent(
         stories=stories,
         domain=domain,
         ontology_ref=ontology_ref,
+        core_journeys=core_journeys,
+        dev_plan=dev_plan,
+        uiux_pack=uiux_pack,
+        key_personas=key_personas,
     )
 
     score = ((quality_report.get("global_summary") or {}).get("avg_invest", 0.0) + (quality_report.get("global_summary") or {}).get("avg_iso", 0.0))

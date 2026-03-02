@@ -1,5 +1,5 @@
 import type {
-  BriefInput,
+  Brief,
   Session,
   BundleLinks,
   OkEnvelope
@@ -27,11 +27,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return json as T;
 }
 
-export async function createSession(brief: BriefInput) {
-  const resp = await request<OkEnvelope<Session>>("/sessions/", {
-    method: "POST",
-    body: JSON.stringify(brief)
-  });
+/**
+ * startMafRun
+ * -----------
+ * Calls POST /maf/hello with the brief payload.
+ * Returns { run_id, session_id } from the MAF pipeline.
+ * Replaces the old createSession + startRun two-step flow.
+ */
+export async function startMafRun(brief: Brief) {
+  const resp = await request<OkEnvelope<{ run_id: string; session_id: string }>>(
+    "/maf/hello",
+    {
+      method: "POST",
+      body: JSON.stringify({ brief })
+    }
+  );
   return resp.data;
 }
 
@@ -39,17 +49,6 @@ export async function getSession(sessionId: string) {
   const resp = await request<OkEnvelope<Session>>(`/sessions/${sessionId}`, {
     method: "GET"
   });
-  return resp.data;
-}
-
-export async function startRun(sessionId: string, brief: BriefInput) {
-  const resp = await request<OkEnvelope<Record<string, unknown>>>(
-    `/crew/run/${sessionId}`,
-    {
-      method: "POST",
-      body: JSON.stringify(brief)
-    }
-  );
   return resp.data;
 }
 

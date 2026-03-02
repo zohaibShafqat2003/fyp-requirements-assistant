@@ -1,45 +1,55 @@
 // apps/ui/src/types/gaps.ts
+// Aligned with MAF GapReport Pydantic model (maf/state/contracts.py)
 
-export interface DuplicatePair {
-  keep_id: string;
-  drop_id: string;
-  score: number;
-  strength: "candidate" | "strong";
-}
-
-export interface DuplicateCluster {
-  representative_id: string;
-  member_ids: string[];
-  avg_score: number;
+/**
+ * CoverageSummary
+ * ----------------
+ * Nested { covered[], missing[] } per category.
+ * Replaces old flat journeys_covered/journeys_missing fields.
+ */
+export interface CoverageCategory {
+  covered: string[];
+  missing: string[];
 }
 
 export interface CoverageSummary {
-  journeys_covered: string[];
-  journeys_missing: string[];
-  roles_covered: string[];
-  roles_missing: string[];
-  nfr_categories_covered: string[];
-  nfr_categories_missing: string[];
+  journeys: CoverageCategory;
+  personas: CoverageCategory;
+  nfr_categories: CoverageCategory;
 }
 
+/**
+ * GapItem
+ * -------
+ * Field is gap_type (not type). No id field in MAF model.
+ */
 export interface GapItem {
-  type: "journey" | "role" | "nfr_category";
-  id: string;
+  gap_type: "journey" | "persona" | "nfr_category";
+  severity: "high" | "med" | "low";
   message: string;
-  severity: "high" | "medium" | "low";
 }
 
-export interface DedupeResult {
-  merges: DuplicatePair[];
-  clusters: DuplicateCluster[];
+/**
+ * DuplicatePair
+ * -------------
+ * Field is similarity (not score). strength is candidate|strong.
+ */
+export interface DuplicatePair {
+  keep_id: string;
+  drop_id: string;
+  similarity: number;
+  strength: "candidate" | "strong";
 }
 
-export interface CoverageResult {
-  summary: CoverageSummary;
-  gaps: GapItem[];
-}
-
+/**
+ * GapReport
+ * ---------
+ * Matches the MAF GapReport Pydantic model.
+ * coverage IS the summary object (no .summary nesting).
+ * duplicates replaces old dedupe.merges/clusters.
+ */
 export interface GapReport {
-  dedupe: DedupeResult;
-  coverage: CoverageResult;
+  coverage: CoverageSummary;
+  gaps: GapItem[];
+  duplicates: DuplicatePair[];
 }

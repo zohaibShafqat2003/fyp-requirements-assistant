@@ -14,9 +14,31 @@ from validate.models import (
 # -----------------------------
 
 
+import re as _re
+
+_AS_A_RE = _re.compile(r"^As an?\s+([^,]+),", _re.IGNORECASE)
+
+
 def _contains_any(text: str, needles: List[str]) -> bool:
     lowered = text.lower()
     return any(n in lowered for n in needles)
+
+
+def check_persona_story_alignment(story: StoryForValidation) -> str | None:
+    """Return an issue string if the persona field doesn't match the 'As a X' subject,
+    or None if they are consistent (or if the story text has no 'As a' clause)."""
+    story_text = (story.story or "").strip()
+    persona = (story.persona or "").strip()
+    m = _AS_A_RE.match(story_text)
+    if not m:
+        return None  # no "As a" clause — can't check
+    story_actor = m.group(1).strip()
+    if story_actor.lower() != persona.lower():
+        return (
+            f"Persona mismatch: persona='{persona}' but story says "
+            f"'As a {story_actor}'. They must match."
+        )
+    return None
 
 
 def _length_penalty(text: str, min_len: int, max_len: int) -> float:
@@ -30,6 +52,59 @@ def _length_penalty(text: str, min_len: int, max_len: int) -> float:
         return 1.0
     # Mild penalty outside range
     return max(0.3, 1.0 - abs(length - max_len) / max_len)
+
+
+# ── Weak-AC detection ─────────────────────────────────────────────────────────
+# Patterns that indicate a vague, untestable acceptance criterion.
+_WEAK_AC_PATTERNS: list[str] = [
+    "system confirms",
+    "data is displayed",
+    "functionality exists",
+    "functionality works",
+    "works as expected",
+    "user can view",
+    "information is shown",
+    "data is presented",
+    "is displayed clearly",
+    "is shown correctly",
+    "should work",
+    "feature is available",
+    "system handles",
+    "is updated accordingly",
+    "is processed successfully",
+]
+
+
+def _is_weak_ac(ac: str) -> bool:
+    """Return True if the AC matches a known weak/generic pattern or is too short."""
+    low = ac.strip().lower()
+    if len(low.split()) < 6:
+        return True
+    return any(p in low for p in _WEAK_AC_PATTERNS)
+
+
+def _count_weak_acs(acs: list[str]) -> int:
+    """Count how many ACs in the list are weak/generic."""
+    return sum(1 for ac in acs if _is_weak_ac(ac))
+
+
+def check_weak_acs(stories: list[dict]) -> list[dict]:
+    """Return per-story weak-AC findings.
+
+    Each finding: {story_id, weak_acs: [str], count, total}
+    """
+    findings: list[dict] = []
+    for s in stories:
+        acs = list(s.get("ac") or s.get("acceptance_criteria") or [])
+        weak = [ac for ac in acs if _is_weak_ac(ac)]
+        if weak:
+            findings.append({
+                "story_id": s.get("id", "?"),
+                "weak_acs": weak,
+                "count": len(weak),
+                "total": len(acs),
+            })
+    return findings
 
 
 # -----------------------------
@@ -86,13 +161,22 @@ def score_invest(story: StoryForValidation) -> InvestScores:
 
     # T — Testable:
     # require at least 1–2 ACs + presence of measurable terms.
-    testable_keywords = ["within", "at least", "at most", "no more than", "%", "ms", "seconds"]
-    if len(story.ac) >= 2 and _contains_any("\n".join(story.ac), testable_keywords):
+    # Also penalise weak/generic ACs.
+    testable_keywords = ["within", "at least", "at most", "no more than", "%", "ms", "seconds",
+                         "timestamp", "audit log", "rbac", "role", "status change", "rejected",
+                         "validated", "blocked", "403", "error message", "p95", "p99"]
+    ac_text = "\n".join(story.ac)
+    _weak_count = _count_weak_acs(story.ac)
+    if len(story.ac) >= 2 and _contains_any(ac_text, testable_keywords):
         testable = 1.0
     elif len(story.ac) >= 1:
         testable = 0.7
     else:
         testable = 0.3
+    # Penalise proportionally to the fraction of weak ACs
+    if story.ac and _weak_count > 0:
+        _weak_ratio = _weak_count / len(story.ac)
+        testable = max(0.2, testable - 0.3 * _weak_ratio)
 
     total = independent + negotiable + valuable + estimable + small + testable
 
@@ -137,13 +221,20 @@ def score_iso(story: StoryForValidation) -> IsoScores:
 
     # Verifiable:
     # tied to testability: presence of ACs and measurable language.
-    verifiable_keywords = ["shall", "must", "within", "at least", "no more than", "ms", "seconds", "%"]
+    # Also penalise weak/vague AC patterns.
+    verifiable_keywords = ["shall", "must", "within", "at least", "no more than", "ms", "seconds", "%",
+                           "timestamp", "audit", "log", "rbac", "role", "status", "validated",
+                           "rejected", "blocked", "403", "error", "p95"]
+    _weak_ac_count = _count_weak_acs(story.ac)
     if story.ac and _contains_any("\n".join(story.ac), verifiable_keywords):
         verifiable = 1.0
     elif story.ac:
         verifiable = 0.7
     else:
         verifiable = 0.3
+    if story.ac and _weak_ac_count > 0:
+        _w_ratio = _weak_ac_count / len(story.ac)
+        verifiable = max(0.2, verifiable - 0.25 * _w_ratio)
 
     # Achievable:
     # rough heuristic: avoid impossible phrases ("always 100%", "never fail")
@@ -212,3 +303,177 @@ def aggregate_scores(
         status = "fail"
 
     return round(avg_invest, 2), round(avg_iso, 2), status, thresholds_met
+
+
+# -----------------------------
+# DevPlan completeness check
+# -----------------------------
+
+
+def check_dev_plan_completeness(dev_plan: dict) -> list[str]:
+    """Validate that DevPlan is not shallow.
+
+    Returns a list of warning strings for missing/incomplete sections.
+    An empty list means the plan passes completeness checks.
+    """
+    warnings: list[str] = []
+
+    endpoints = dev_plan.get("api_endpoints") or []
+    if not endpoints:
+        warnings.append("DevPlan has no api_endpoints.")
+    else:
+        no_authz = sum(1 for e in endpoints if not (e.get("authz") or []))
+        if no_authz:
+            warnings.append(
+                f"{no_authz}/{len(endpoints)} endpoints missing authz (RBAC roles)."
+            )
+        # GET/DELETE endpoints legitimately have no request body — only flag others
+        need_body = [e for e in endpoints if (e.get("method") or "").upper() not in ("GET", "DELETE")]
+        no_req = sum(1 for e in need_body if not (e.get("request_schema") or {}))
+        if no_req:
+            warnings.append(
+                f"{no_req}/{len(need_body)} non-GET/DELETE endpoints missing request_schema."
+            )
+        no_resp = sum(1 for e in endpoints if not (e.get("response_schema") or {}))
+        if no_resp:
+            warnings.append(
+                f"{no_resp}/{len(endpoints)} endpoints missing response_schema."
+            )
+        # Check for PATCH endpoints
+        methods_present = {(e.get("method") or "").upper() for e in endpoints}
+        if "PATCH" not in methods_present:
+            warnings.append("No PATCH endpoints (partial updates missing).")
+        if "DELETE" not in methods_present:
+            warnings.append("No DELETE endpoints (soft-delete missing).")
+
+        # Check for audit verify endpoint
+        _has_audit_verify = any(
+            "audit" in (e.get("path") or "").lower() and "verify" in (e.get("path") or "").lower()
+            and (e.get("method") or "").upper() == "GET"
+            for e in endpoints
+        )
+        if not _has_audit_verify:
+            warnings.append("Missing GET /audit-logs/verify endpoint (audit non-repudiation).")
+
+        # Check for idempotency_key on payment/billing/integration POST endpoints
+        _IDEMPOTENT_RESOURCES = {"payment", "billing", "transaction", "integration"}
+        for e in endpoints:
+            if (e.get("method") or "").upper() != "POST":
+                continue
+            _path_low = (e.get("path") or "").lower()
+            if any(r in _path_low for r in _IDEMPOTENT_RESOURCES):
+                _req = e.get("request_schema") or {}
+                if "idempotency_key" not in _req:
+                    warnings.append(
+                        f"POST {e.get('path')} missing idempotency_key in request_schema."
+                    )
+
+    models = dev_plan.get("data_models") or []
+    if not models:
+        warnings.append("DevPlan has no data_models.")
+    else:
+        no_fields = sum(1 for m in models if not (m.get("fields") or []))
+        if no_fields:
+            warnings.append(
+                f"{no_fields}/{len(models)} data models missing field definitions."
+            )
+        no_rels = sum(1 for m in models if not (m.get("relations") or []))
+        if no_rels > len(models) // 2:
+            warnings.append(
+                f"{no_rels}/{len(models)} data models have no relations defined."
+            )
+        # Check for mandatory infrastructure models
+        model_names_lower = {(m.get("name") or "").lower() for m in models}
+        if "user" not in model_names_lower:
+            warnings.append("Mandatory model 'user' not present in data_models.")
+        if "auditlogs" not in model_names_lower and "auditlog" not in model_names_lower:
+            warnings.append("Mandatory model 'AuditLogs' not present in data_models.")
+        # Check for soft-delete and version columns
+        models_without_deleted_at = sum(
+            1 for m in models
+            if not any(
+                (f.get("name") or "") == "deleted_at"
+                for f in (m.get("fields") or [])
+            )
+        )
+        if models_without_deleted_at > len(models) // 2:
+            warnings.append(
+                f"{models_without_deleted_at}/{len(models)} models missing soft-delete (deleted_at) column."
+            )
+        models_without_version = sum(
+            1 for m in models
+            if not any(
+                (f.get("name") or "") == "version"
+                for f in (m.get("fields") or [])
+            )
+        )
+        if models_without_version > len(models) // 2:
+            warnings.append(
+                f"{models_without_version}/{len(models)} models missing optimistic lock (version) column."
+            )
+
+    tasks = dev_plan.get("tasks") or []
+    if tasks:
+        no_deps = sum(1 for t in tasks if not (t.get("depends_on") or []))
+        if no_deps > 1:
+            warnings.append(
+                f"{no_deps}/{len(tasks)} tasks missing depends_on (only root task should have none)."
+            )
+        # Infrastructure tasks legitimately have no story link
+        _INFRA_CATS = {"db", "tests", "docs", "infra", "devops", "rbac", "encryption",
+                       "auditinfra", "apigateway", "cache", "secrets",
+                       "ratelimiting", "pagination", "errormiddleware", "compliance"}
+        feature_tasks = [
+            t for t in tasks
+            if (t.get("category") or "").lower() not in _INFRA_CATS
+        ]
+        no_stories = sum(1 for t in feature_tasks if not (t.get("story_ids") or []))
+        if no_stories:
+            warnings.append(
+                f"{no_stories}/{len(feature_tasks)} feature tasks missing story_ids traceability."
+            )
+        # Check for mandatory infra tasks
+        task_cats_lower = {(t.get("category") or "").lower() for t in tasks}
+        for required_cat in ("rbac", "encryption", "secrets", "compliance", "ratelimiting", "errormiddleware"):
+            if required_cat not in task_cats_lower:
+                warnings.append(f"Missing mandatory task category: {required_cat}.")
+
+    nfr_controls = dev_plan.get("nfr_controls") or []
+    if not nfr_controls:
+        warnings.append("DevPlan has no structured nfr_controls.")
+    else:
+        required_cats = {"security", "performance", "audit", "error_handling", "data_protection", "concurrency", "secrets_management", "compliance"}
+        found_cats = {str(n.get("category") or "").lower() for n in nfr_controls}
+        missing_cats = required_cats - found_cats
+        if missing_cats:
+            warnings.append(
+                f"NFR controls missing categories: {sorted(missing_cats)}."
+            )
+        shallow = sum(1 for n in nfr_controls if len(n.get("controls") or []) < 3)
+        if shallow:
+            warnings.append(
+                f"{shallow}/{len(nfr_controls)} nfr_controls have fewer than 3 controls."
+            )
+
+    if not dev_plan.get("error_envelope"):
+        warnings.append("DevPlan missing error_envelope template.")
+
+    if not dev_plan.get("deployment_notes"):
+        warnings.append("DevPlan missing deployment_notes.")
+
+    return warnings
+
+
+def check_stories_nfr_coverage(stories: list[dict]) -> list[str]:
+    """Warn about stories with empty linked_nfr_ids.
+
+    Returns a list of warning strings. Empty list = all stories have NFR links.
+    """
+    warnings: list[str] = []
+    empty = [s for s in stories if not (s.get("linked_nfr_ids") or [])]
+    if empty:
+        ids = [s.get("id", "?") for s in empty]
+        warnings.append(
+            f"{len(empty)} stories have empty linked_nfr_ids: {ids[:5]}{'...' if len(ids) > 5 else ''}"
+        )
+    return warnings

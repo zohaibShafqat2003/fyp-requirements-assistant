@@ -181,14 +181,14 @@ def test_score_invest_not_testable():
 
 
 def test_score_invest_testable_with_metrics():
-    """Test INVEST rewards stories with measurable ACs."""
+    """Test INVEST rewards stories with measurable ACs (≥6 words, testable keywords)."""
     story = StoryForValidation(
         id="story-008",
         title="Measurable story",
         story="As a user, I want fast response.",
         ac=[
-            "Response time within 200 ms",
-            "At least 99.5% uptime"
+            "API response time must be within 200 ms at P95 under normal load",
+            "System maintains at least 99.5% uptime measured over a rolling 30-day window"
         ],
         tags=[]
     )

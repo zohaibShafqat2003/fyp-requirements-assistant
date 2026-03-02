@@ -10,6 +10,7 @@ path without running the full pipeline.
 
 from __future__ import annotations
 
+import logging
 import os
 import uuid
 from typing import Any
@@ -19,6 +20,15 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from config import settings
+
+logger = logging.getLogger("maf.router")
+
+_HELLO_BRIEF: dict[str, Any] = {
+    "title": "MAF Hello",
+    "scope": "Hello-world run used to validate deterministic workflow execution.",
+    "constraints": [],
+    "domain_hint": None,
+}
 from maf.runner import run_with_maf
 from maf.state.checkpoints import get_latest_checkpoint, load_state_from_checkpoint
 from maf.tools.compose import tool_compose_bundle
@@ -29,6 +39,14 @@ router = APIRouter()
 
 
 class MafHelloRequest(BaseModel):
+    """Accept brief either nested or at top-level for convenience.
+
+    Valid bodies:
+      {"brief": {"title": "...", "scope": "...", "constraints": [...]}}   # nested
+      {"title": "...", "scope": "...", "constraints": [...]}              # flat (auto-detected)
+    """
+    model_config = {"extra": "allow"}        # so top-level title/scope don't get rejected
+
     run_id: str | None = None
     session_id: str | None = None
     brief: dict[str, Any] | None = None
@@ -51,11 +69,34 @@ async def maf_phase3_hello(req: MafHelloRequest | None = Body(default=None)):
     run_id = req.run_id or str(uuid.uuid4())
     session_id = req.session_id or str(uuid.uuid4())
 
+    # ── Determine the brief ─────────────────────────────────────────
+    brief = req.brief
+
+    # Auto-detect flat format: {"title": "...", "scope": "..."} (no "brief" wrapper)
+    if (not brief or not brief.get("title")) and hasattr(req, "model_extra") and req.model_extra:
+        extra = req.model_extra
+        if extra.get("title"):
+            brief = {k: v for k, v in extra.items() if k not in ("run_id", "session_id")}
+            logger.info(
+                "Auto-detected flat brief format (no 'brief' wrapper). "
+                "Extracted title=%s", brief["title"],
+            )
+
+    if brief and brief.get("title"):
+        logger.info("Using caller-supplied brief: title=%s, constraints=%d",
+                     brief["title"], len(brief.get("constraints", [])))
+    else:
+        logger.warning(
+            "No brief (or no title) in request body — falling back to HELLO defaults. "
+            "Send either {\"brief\": {\"title\": ...}} or {\"title\": ...} at top level."
+        )
+        brief = dict(_HELLO_BRIEF)
+
     try:
         result = await run_with_maf(
             run_id=run_id,
             session_id=session_id,
-            brief=req.brief or {},
+            brief=brief,
             settings=settings,
         )
     except RuntimeError as exc:
@@ -383,6 +424,73 @@ async def maf_download_bundle(run_id: str):
 
         signed = storage.signed_url(key=bundle.storage_key, expires_in=expires)
         return RedirectResponse(url=signed, status_code=302)
+    finally:
+        db.close()
+
+
+@router.get("/debug/state/{run_id}/{node_id}")
+async def debug_checkpoint_state(run_id: str, node_id: str) -> OkEnvelope:
+    """Debug endpoint: return full RunState JSON for a specific checkpoint.
+
+    Usage:
+        GET /maf/debug/state/{run_id}/System_Analyze
+        GET /maf/debug/state/{run_id}/Business_Analyze
+        GET /maf/debug/state/{run_id}/UIUX_Design
+        GET /maf/debug/state/{run_id}/LeadDev_Plan
+        GET /maf/debug/state/{run_id}/Validate
+        GET /maf/debug/state/{run_id}/Gap_Apply
+        GET /maf/debug/state/{run_id}/Compose
+
+    Returns the full state snapshot captured after that node completed,
+    including context_pack, stories, uiux_pack, dev_plan, quality_report, etc.
+    """
+    if not settings.USE_MAF:
+        raise HTTPException(status_code=404, detail="MAF disabled (USE_MAF=0)")
+    if not getattr(settings, "DEBUG", True):
+        raise HTTPException(status_code=403, detail="Debug endpoints disabled (DEBUG=0)")
+
+    db = _get_db()
+    try:
+        from sqlalchemy import text as sa_text
+
+        row = db.execute(
+            sa_text(
+                """
+                SELECT run_id, session_id, node_id, state_hash, state_sha256,
+                       idx, state_json, created_at
+                FROM run_checkpoints
+                WHERE run_id = :run_id AND node_id = :node_id
+                ORDER BY idx DESC
+                LIMIT 1
+                """
+            ),
+            {"run_id": run_id, "node_id": node_id},
+        ).mappings().first()
+
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No checkpoint found for run_id={run_id}, node_id={node_id}",
+            )
+
+        import json as _json
+
+        state_json = row.get("state_json")
+        if isinstance(state_json, str):
+            state_json = _json.loads(state_json)
+        elif state_json is None:
+            state_json = {}
+
+        return OkEnvelope(
+            data={
+                "run_id": run_id,
+                "node_id": node_id,
+                "idx": row.get("idx"),
+                "state_sha256": row.get("state_sha256") or row.get("state_hash"),
+                "created_at": str(row.get("created_at")) if row.get("created_at") else None,
+                "state": state_json,
+            }
+        )
     finally:
         db.close()
 

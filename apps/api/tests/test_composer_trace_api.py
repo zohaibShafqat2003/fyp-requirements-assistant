@@ -5,7 +5,9 @@ Validates deterministic sorting and format consistency.
 
 from composer.traceability import export_traceability_csv
 from composer.api_spec import compose_api_spec
-from orchestrator.state import StorySet
+from composer.srs import compose_srs
+from orchestrator.state import StorySet, ContextPack
+from validate.models import QualityReport
 from schemas import Story
 
 
@@ -101,6 +103,54 @@ def test_api_spec_contains_resources():
     # "labs" -> "labs"
     assert "Resource:" in spec_text
 
+    # Must NOT collapse everything to generic "resources"
+    assert "`resources`" not in spec_text, (
+        "All journeys collapsed to generic 'resources' – "
+        "separator handling likely broken"
+    )
+
+
+def test_api_spec_snake_case_journeys():
+    """Test that snake_case journeys (real pipeline format) produce distinct resources."""
+    stories = []
+    journeys = [
+        "patient_registration",
+        "appointment_scheduling",
+        "prescription_management",
+        "billing_and_invoicing",
+        "lab_results",
+    ]
+    for i, j in enumerate(journeys):
+        stories.append(Story(
+            id=f"story-{i:03d}",
+            title=f"{j.replace('_', ' ').title()}: Doctor – manage",
+            persona="Doctor",
+            journey=j,
+            story=f"As a Doctor, I want to manage {j.replace('_', ' ')}...",
+            objective=f"Enable Doctor to manage {j.replace('_', ' ')}.",
+            flow=["Step 1", "Step 2"],
+            ac=[f"Doctor can view {j.replace('_', ' ')} records"],
+            tags=["functional"],
+        ))
+    story_set = StorySet(stories=stories)
+    spec_bytes = compose_api_spec(story_set)
+    spec_text = spec_bytes.decode("utf-8")
+
+    # Each journey must produce its own resource section
+    assert spec_text.count("## Resource:") == len(journeys), (
+        f"Expected {len(journeys)} resources, got {spec_text.count('## Resource:')}"
+    )
+
+    # Must NOT collapse to generic "resources"
+    assert "`resources`" not in spec_text
+
+    # Specific resources should appear (filler words like 'management' dropped)
+    assert "patient_registrations" in spec_text
+    assert "appointment_schedulings" in spec_text
+    assert "prescriptions" in spec_text        # 'management' dropped → single word
+    assert "lab_results" in spec_text           # both words kept
+    assert "billing_invoicings" in spec_text    # 'and' dropped
+
 
 def test_api_spec_infers_methods():
     """Test that API spec infers HTTP methods from story verbs."""
@@ -173,3 +223,186 @@ def test_empty_story_set_api_spec():
     
     # Should have header even if no resources
     assert "# API Specification (Draft)" in spec_text
+
+
+# ── api_spec: DevPlan authoritative path ─────────────────────────────────────
+
+def _sample_dev_plan():
+    return {
+        "api_endpoints": [
+            {
+                "resource": "patients",
+                "method": "GET",
+                "path": "/v1/patients",
+                "purpose": "List patients",
+                "authz": ["Doctor", "Clerk"],
+            },
+            {
+                "resource": "patients",
+                "method": "POST",
+                "path": "/v1/patients",
+                "purpose": "Register patient",
+                "authz": ["Clerk"],
+            },
+            {
+                "resource": "appointments",
+                "method": "POST",
+                "path": "/v1/appointments",
+                "purpose": "Book appointment",
+                "authz": ["Patient", "Clerk"],
+            },
+        ],
+    }
+
+
+def test_api_spec_uses_devplan_when_available():
+    """When dev_plan has api_endpoints, use those instead of heuristic."""
+    story_set = StorySet(stories=[])
+    spec_text = compose_api_spec(story_set, dev_plan=_sample_dev_plan()).decode("utf-8")
+
+    # Should use authoritative header (not "Draft")
+    assert "# API Specification" in spec_text
+    assert "Lead Developer" in spec_text
+
+    # Should have exact endpoint paths
+    assert "/v1/patients" in spec_text
+    assert "/v1/appointments" in spec_text
+
+    # Should have authz info
+    assert "Doctor" in spec_text
+    assert "Clerk" in spec_text
+
+    # Resources should be grouped
+    assert "Resource: `patients`" in spec_text
+    assert "Resource: `appointments`" in spec_text
+
+
+def test_api_spec_falls_back_to_heuristic_without_devplan():
+    """Without dev_plan, should use story-based heuristic."""
+    story_set = _sample_story_set()
+    spec_text = compose_api_spec(story_set, dev_plan=None).decode("utf-8")
+    assert "Draft" in spec_text
+    assert "Resource:" in spec_text
+
+
+def test_api_spec_falls_back_if_devplan_empty_endpoints():
+    """dev_plan with empty endpoints should fall back to heuristic."""
+    story_set = _sample_story_set()
+    spec_text = compose_api_spec(story_set, dev_plan={"api_endpoints": []}).decode("utf-8")
+    assert "Draft" in spec_text
+
+
+# ── SRS: UIUX + DevPlan integration ─────────────────────────────────────────
+
+def _minimal_quality_report():
+    return QualityReport(
+        story_scores=[],
+        global_summary={
+            "avg_invest": 0.0,
+            "avg_iso": 0.0,
+            "status": "warn",
+            "thresholds_met": False,
+        },
+        ambiguity_findings=[],
+        recommendations=[],
+    )
+
+
+def _sample_uiux_for_srs():
+    return {
+        "information_architecture": {
+            "sections": [
+                {"name": "Dashboard", "purpose": "Overview metrics"},
+            ],
+            "navigation": ["Top nav"],
+        },
+        "screens": [
+            {
+                "name": "Patient Registration Form",
+                "purpose": "Register patients",
+                "journey": "patient_registration",
+                "components": ["TextInput"],
+                "derived_from_story_ids": ["ST-001"],
+                "ui_acceptance_criteria": ["Mandatory fields validated"],
+                "states": {},
+                "permissions_required": ["Clerk"],
+            },
+        ],
+        "design_tokens": {
+            "colors": ["Primary: #1E88E5"],
+            "typography": ["Inter"],
+            "spacing": [],
+        },
+        "ui_acceptance_criteria": {},
+        "risks": [],
+    }
+
+
+def _sample_devplan_for_srs():
+    return {
+        "architecture_notes": ["Modular monolith"],
+        "api_endpoints": [
+            {"resource": "patients", "method": "GET", "path": "/v1/patients", "purpose": "List patients"},
+        ],
+        "data_models": [
+            {"name": "Patient", "key_fields": ["id"], "fields": [], "relations": []},
+        ],
+        "nfr_controls": [
+            {"category": "security", "requirement": "JWT auth required", "controls": ["Bearer token"]},
+        ],
+    }
+
+
+def test_srs_contains_uiux_sections():
+    """SRS should include UI requirements when uiux_pack is provided."""
+    ctx = ContextPack(domain="hospital")
+    story_set = _sample_story_set()
+    quality = _minimal_quality_report()
+
+    srs = compose_srs(
+        context_pack=ctx, story_set=story_set, quality_report=quality,
+        uiux_pack=_sample_uiux_for_srs(),
+    ).decode("utf-8")
+
+    assert "## 5. UI / UX Requirements" in srs
+    assert "Dashboard" in srs
+    assert "Patient Registration Form" in srs
+    assert "Screen Inventory" in srs
+    assert "#1E88E5" in srs
+
+
+def test_srs_contains_devplan_sections():
+    """SRS should include tech architecture when dev_plan is provided."""
+    ctx = ContextPack(domain="hospital")
+    story_set = _sample_story_set()
+    quality = _minimal_quality_report()
+
+    srs = compose_srs(
+        context_pack=ctx, story_set=story_set, quality_report=quality,
+        dev_plan=_sample_devplan_for_srs(),
+    ).decode("utf-8")
+
+    assert "## 6. Technical Architecture" in srs
+    assert "Modular monolith" in srs
+    assert "**patients**" in srs  # resource group in API surface summary
+    assert "`Patient`" in srs
+    assert "JWT auth required" in srs
+
+
+def test_srs_graceful_without_uiux_devplan():
+    """SRS should still work without uiux_pack or dev_plan."""
+    ctx = ContextPack(domain="hospital")
+    story_set = _sample_story_set()
+    quality = _minimal_quality_report()
+
+    srs = compose_srs(
+        context_pack=ctx, story_set=story_set, quality_report=quality,
+    ).decode("utf-8")
+
+    assert "## 5. UI / UX Requirements" in srs
+    assert "No UIUX pack was generated" in srs
+    assert "## 6. Technical Architecture" in srs
+    assert "No DevPlan was generated" in srs
+    # Gaps and appendix should still be there with updated numbering
+    assert "## 7. Known Gaps" in srs
+    assert "## 8. Appendix" in srs

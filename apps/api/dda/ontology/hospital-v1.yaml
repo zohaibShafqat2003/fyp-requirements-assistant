@@ -70,7 +70,15 @@ roles:
 
   - id: staff
     label: "Hospital Staff"
-    description: "Generic staff role for operational tasks such as lab, pharmacy, or ward management."
+    description: "Generic staff role for operational tasks such as ward management."
+
+  - id: lab_technician
+    label: "Lab Technician"
+    description: "Laboratory staff who process test orders, collect samples, and report results."
+
+  - id: billing_operator
+    label: "Billing Operator"
+    description: "Finance staff responsible for invoice generation, payment processing, and financial reconciliation."
 
 verbs:
   - "register"

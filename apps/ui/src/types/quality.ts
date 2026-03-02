@@ -28,12 +28,18 @@ export interface StoryQuality {
   thresholds_met: boolean;
 }
 
+/**
+ * GlobalQualitySummary
+ * ---------------------
+ * Matches the MAF backend QualityReport Pydantic model.
+ * Fields: avg_invest, avg_iso, status, thresholds_met.
+ * (Replaced legacy: total_stories, passed, warned, failed, avg_score_global)
+ */
 export interface GlobalQualitySummary {
-  total_stories: number;
-  passed: number;
-  warned: number;
-  failed: number;
-  avg_score_global: number;
+  avg_invest: number;
+  avg_iso: number;
+  status: "pass" | "warn" | "fail";
+  thresholds_met: boolean;
 }
 
 export interface AmbiguityFinding {

@@ -207,7 +207,7 @@ class GapItem(BaseModel):
     Single gap detected in coverage auditing.
     """
 
-    type: str = Field(..., description="journey | role | nfr_category")
+    type: str = Field(..., description="journey | role | nfr_category | duplicate")
     id: str = Field(..., description="Identifier of the missing/weak item.")
     message: str = Field(..., description="Human-readable description of the gap.")
     severity: str = Field(..., description="high | medium | low")

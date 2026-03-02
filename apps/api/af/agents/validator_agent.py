@@ -126,7 +126,35 @@ async def run_validator_agent_af(
     instructions = (
         "You are the Validator Agent.\n"
         "Return ONLY valid JSON matching this exact JSON Schema. "
-        "No prose, no markdown, no code fences.\n"
+        "No prose, no markdown, no code fences.\n\n"
+        "## REQUIRED TOP-LEVEL STRUCTURE\n"
+        "Your output MUST be a JSON object with exactly TWO keys:\n"
+        "```\n"
+        "{\n"
+        '  "quality_report": { ... },\n'
+        '  "gap_report": { ... }\n'
+        "}\n"
+        "```\n"
+        "DO NOT return story IDs, NFR IDs, or any other keys at the top level.\n\n"
+        "## quality_report STRUCTURE (required keys inside)\n"
+        '  - "global_summary": {"avg_invest": float (0-6 scale, 6=best), '
+        '"avg_iso": float (0-5 scale, 5=best), '
+        '"status": "pass"|"warn"|"fail", "thresholds_met": bool, '
+        '"passed": int, "warned": int, "failed": int}\n'
+        '  - "story_scores": list of objects, each with '
+        '{"story_id": str, "invest_score": float (0-6 scale), '
+        '"iso_score": float (0-5 scale), '
+        '"avg_score": float (0-1 scale), "status": "pass"|"warn"|"fail", '
+        '"thresholds_met": bool, "issues": list[str]}\n\n'
+        "## gap_report STRUCTURE (required keys inside)\n"
+        '  - "coverage": {"summary": {"journeys_covered": [str], '
+        '"journeys_missing": [str], "roles_covered": [str], '
+        '"roles_missing": [str], "nfr_categories_covered": [str], '
+        '"nfr_categories_missing": [str]}, "gaps": list of '
+        '{"type": "journey"|"role"|"nfr_category"|"duplicate", '
+        '"id": str, "message": str, '
+        '"severity": "high"|"medium"|"low"}}\n'
+        '  - "dedupe": {"merges": list, "clusters": list}\n\n'
         f"Schema: {_schema_json}"
     )
     messages = [

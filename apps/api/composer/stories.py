@@ -108,11 +108,29 @@ def export_stories_md(story_set: StorySet) -> bytes:
         if tags:
             tag_str = ", ".join(str(t) for t in tags)
             lines.append(f"**Tags:** {tag_str}")
+
+        linked_nfr_ids = s.get("linked_nfr_ids") or []
+        if linked_nfr_ids:
+            lines.append(f"**Linked NFRs:** {', '.join(linked_nfr_ids)}")
         lines.append("")
+
+        objective = s.get("objective") or ""
+        if objective:
+            lines.append(f"**Objective:** {objective}")
+            lines.append("")
+
         if description:
             lines.append("**Story:**")
             lines.append(description)
             lines.append("")
+
+        flow = s.get("flow") or []
+        if flow:
+            lines.append("**Flow:**")
+            for step_i, step in enumerate(flow, 1):
+                lines.append(f"{step_i}. {step}")
+            lines.append("")
+
         if ac_list:
             lines.append("**Acceptance Criteria:**")
             for ac in ac_list:

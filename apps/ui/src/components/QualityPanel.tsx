@@ -10,35 +10,32 @@ export function QualityPanel({ report }: { report: QualityReport }) {
         <div className="flex items-center justify-between mb-4">
           <div>
             <p className="text-sm uppercase text-slate-600 dark:text-slate-300 mb-1 font-semibold">Global Quality Score</p>
-            <p className="text-base text-slate-900 dark:text-white">
-              Average: <span className="font-bold text-2xl text-blue-600 dark:text-blue-400">{summary.avg_score_global.toFixed(2)}</span> <span className="text-slate-500 dark:text-slate-400">/ 11.0</span>
-            </p>
+            <div className="flex gap-6 mt-2">
+              <p className="text-base text-slate-900 dark:text-white">
+                INVEST avg: <span className="font-bold text-2xl text-blue-600 dark:text-blue-400">{summary.avg_invest.toFixed(2)}</span>
+                <span className="text-slate-500 dark:text-slate-400 text-sm"> / 6.0</span>
+              </p>
+              <p className="text-base text-slate-900 dark:text-white">
+                ISO avg: <span className="font-bold text-2xl text-purple-600 dark:text-purple-400">{summary.avg_iso.toFixed(2)}</span>
+                <span className="text-slate-500 dark:text-slate-400 text-sm"> / 5.0</span>
+              </p>
+            </div>
           </div>
-          <span
-            className={`px-4 py-2 rounded-lg text-sm font-bold ${
-              summary.passed === summary.total_stories
-                ? "bg-green-500/30 text-green-700 dark:text-green-200 border-2 border-green-400"
-                : summary.failed > 0
-                ? "bg-red-500/30 text-red-700 dark:text-red-200 border-2 border-red-400"
-                : "bg-yellow-500/30 text-yellow-700 dark:text-yellow-200 border-2 border-yellow-400"
-            }`}
-          >
-            {summary.passed === summary.total_stories ? "ALL PASS" : `${summary.passed}/${summary.total_stories} PASS`}
-          </span>
-        </div>
-        
-        <div className="grid grid-cols-3 gap-4">
-          <div className="text-center p-4 rounded-lg bg-green-500/20 border-2 border-green-500/40">
-            <p className="text-green-700 dark:text-green-200 font-bold text-2xl">{summary.passed}</p>
-            <p className="text-slate-600 dark:text-slate-300 uppercase text-xs font-semibold mt-1">Passed</p>
-          </div>
-          <div className="text-center p-4 rounded-lg bg-yellow-500/20 border-2 border-yellow-500/40">
-            <p className="text-yellow-700 dark:text-yellow-200 font-bold text-2xl">{summary.warned}</p>
-            <p className="text-slate-600 dark:text-slate-300 uppercase text-xs font-semibold mt-1">Warned</p>
-          </div>
-          <div className="text-center p-4 rounded-lg bg-red-500/20 border-2 border-red-500/40">
-            <p className="text-red-700 dark:text-red-200 font-bold text-2xl">{summary.failed}</p>
-            <p className="text-slate-600 dark:text-slate-300 uppercase text-xs font-semibold mt-1">Failed</p>
+          <div className="flex flex-col gap-2 items-end">
+            <span
+              className={`px-4 py-2 rounded-lg text-sm font-bold ${summary.status === "pass"
+                  ? "bg-green-500/30 text-green-700 dark:text-green-200 border-2 border-green-400"
+                  : summary.status === "fail"
+                    ? "bg-red-500/30 text-red-700 dark:text-red-200 border-2 border-red-400"
+                    : "bg-yellow-500/30 text-yellow-700 dark:text-yellow-200 border-2 border-yellow-400"
+                }`}
+            >
+              {summary.status.toUpperCase()}
+            </span>
+            <span className={`text-xs font-semibold ${summary.thresholds_met ? "text-green-600 dark:text-green-300" : "text-red-600 dark:text-red-300"
+              }`}>
+              Thresholds: {summary.thresholds_met ? "✓ Met" : "✗ Not met"}
+            </span>
           </div>
         </div>
       </div>
@@ -74,24 +71,22 @@ export function QualityPanel({ report }: { report: QualityReport }) {
           {report.story_qualities.map((sq) => (
             <div
               key={sq.story_id}
-              className={`border-2 rounded-lg p-4 ${
-                sq.status === "pass"
+              className={`border-2 rounded-lg p-4 ${sq.status === "pass"
                   ? "border-green-600/60 bg-green-500/15 dark:bg-green-500/10"
                   : sq.status === "warn"
-                  ? "border-yellow-600/60 bg-yellow-500/15 dark:bg-yellow-500/10"
-                  : "border-red-600/60 bg-red-500/15 dark:bg-red-500/10"
-              }`}
+                    ? "border-yellow-600/60 bg-yellow-500/15 dark:bg-yellow-500/10"
+                    : "border-red-600/60 bg-red-500/15 dark:bg-red-500/10"
+                }`}
             >
               <div className="flex items-center justify-between mb-3">
                 <p className="text-sm font-bold text-slate-900 dark:text-white">{sq.story_id}</p>
                 <span
-                  className={`px-3 py-1 rounded-lg text-xs font-bold ${
-                    sq.status === "pass"
+                  className={`px-3 py-1 rounded-lg text-xs font-bold ${sq.status === "pass"
                       ? "bg-green-500/30 text-green-700 dark:text-green-200 border-2 border-green-400"
                       : sq.status === "warn"
-                      ? "bg-yellow-500/30 text-yellow-700 dark:text-yellow-200 border-2 border-yellow-400"
-                      : "bg-red-500/30 text-red-700 dark:text-red-200 border-2 border-red-400"
-                  }`}
+                        ? "bg-yellow-500/30 text-yellow-700 dark:text-yellow-200 border-2 border-yellow-400"
+                        : "bg-red-500/30 text-red-700 dark:text-red-200 border-2 border-red-400"
+                    }`}
                 >
                   {sq.status.toUpperCase()}
                 </span>

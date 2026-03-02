@@ -6,6 +6,9 @@ from .stories import export_stories_json, export_stories_md
 from .srs import compose_srs
 from .traceability import export_traceability_csv
 from .api_spec import compose_api_spec
+from .uiux_spec import compose_uiux_spec
+from .devplan_spec import compose_devplan_spec
+from .gap_report import compose_gap_report
 from .bundle import build_manifest, build_zip_bundle
 from .trace_log import build_trace_jsonl
 
@@ -22,6 +25,10 @@ def compose_all(
     quality_report: QualityReport,
     gap_report: GapReport,
     domain_pack: DomainPack,
+    uiux_pack: Any = None,
+    dev_plan: Any = None,
+    brief: Any = None,
+    notes: Any = None,
 ) -> BundleArtifacts:
     """
     L5 entry point: compose all artifacts from pipeline outputs.
@@ -29,9 +36,9 @@ def compose_all(
     Phase 3: Generate story exports (stories.json, stories.md).
     Phase 4: Generate SRS document (srs.md).
     Phase 5: Generate traceability matrix (traceability.csv), API spec (api_spec.md), quality report (quality.json), and trace log (trace.jsonl).
-    Phase 6: Generate bundle manifest (manifest.json) and ZIP packaging (bundle.zip).
+    Phase 6: Generate UIUX spec (uiux_spec.md), DevPlan spec (devplan_spec.md), bundle manifest (manifest.json) and ZIP packaging (bundle.zip).
     
-    Returns BundleArtifacts with up to 9 artifacts total (trace.jsonl is optional if no trace events).
+    Returns BundleArtifacts with up to 13 artifacts total (trace.jsonl is optional if no trace events).
     """
     artifacts: dict[str, Artifact] = {}
 
@@ -56,6 +63,11 @@ def compose_all(
         context_pack=context_pack,
         story_set=story_set,
         quality_report=quality_report,
+        uiux_pack=uiux_pack,
+        dev_plan=dev_plan,
+        brief=brief,
+        gap_report=gap_report,
+        notes=notes,
     )
     artifacts["srs.md"] = Artifact(
         name="srs.md",
@@ -72,11 +84,35 @@ def compose_all(
     )
 
     # 5) API Spec (Phase 5)
-    api_spec_bytes = compose_api_spec(story_set)
+    api_spec_bytes = compose_api_spec(story_set, dev_plan=dev_plan)
     artifacts["api_spec.md"] = Artifact(
         name="api_spec.md",
         content_type="text/markdown; charset=utf-8",
         data=api_spec_bytes,
+    )
+
+    # 5b) UIUX Spec (Phase 6)
+    uiux_spec_bytes = compose_uiux_spec(uiux_pack)
+    artifacts["uiux_spec.md"] = Artifact(
+        name="uiux_spec.md",
+        content_type="text/markdown; charset=utf-8",
+        data=uiux_spec_bytes,
+    )
+
+    # 5c) DevPlan Spec (Phase 6)
+    devplan_spec_bytes = compose_devplan_spec(dev_plan)
+    artifacts["devplan_spec.md"] = Artifact(
+        name="devplan_spec.md",
+        content_type="text/markdown; charset=utf-8",
+        data=devplan_spec_bytes,
+    )
+
+    # 5d) Gap Report Markdown (Phase 6)
+    gap_report_md_bytes = compose_gap_report(gap_report)
+    artifacts["gap_report.md"] = Artifact(
+        name="gap_report.md",
+        content_type="text/markdown; charset=utf-8",
+        data=gap_report_md_bytes,
     )
 
     # 6) Quality Report JSON
@@ -140,4 +176,7 @@ __all__ = [
     "Artifact",
     "BundleArtifacts",
     "compose_all",
+    "compose_uiux_spec",
+    "compose_devplan_spec",
+    "compose_gap_report",
 ]

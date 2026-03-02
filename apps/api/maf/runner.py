@@ -6,11 +6,14 @@ persisted Postgres checkpoints and resumability.
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from typing import Any
 from datetime import datetime, timezone
 import json
+
+logger = logging.getLogger(__name__)
 
 from orchestrator.store import emit_run_event
 from orchestrator.trace import emit_trace
@@ -31,6 +34,10 @@ from maf.agents import (
     run_uiux_agent,
     run_leaddev_agent,
     run_gap_agent,
+    select_stories,
+    UIUX_MAX_STORIES,
+    UIUX_SCREEN_HARD_LIMIT,
+    UIUX_UI_AC_HARD_LIMIT,
 )
 from af.runner import run_node as _af_run_node
 
@@ -40,6 +47,11 @@ from maf.tools.compose import tool_compose_bundle as _maf_tool_compose_bundle
 from maf.providers.rag_provider import inject_rag
 from maf.state.contracts import ArtifactRef, RagHitMaf, RagHits, UIUXPack, DevPlan, RoutingState, LoopRecord
 from maf.state.threads import append_message, load_thread
+from maf.state.hashing import (
+    compute_workflow_version as _compute_workflow_version,
+    compute_prompts_version as _compute_prompts_version,
+    compute_rules_version as _compute_rules_version,
+)
 from maf.workflow import (
     NODE_A,
     NODE_B,
@@ -52,6 +64,7 @@ from maf.workflow import (
     VALIDATE,
     GAP_APPLY,
     COMPOSE,
+    get_workflow_descriptor,
     new_state,
     node_a,
     node_b,
@@ -63,6 +76,60 @@ try:
     from db.session import SessionLocal  # type: ignore
 except Exception:  # pragma: no cover
     SessionLocal = None  # type: ignore
+
+
+# ---------------------------------------------------------------------------
+# Provenance helpers
+# ---------------------------------------------------------------------------
+
+def _stamp_provenance_pins(state: RunState, db: Any, run_id: str) -> RunState:
+    """Compute and stamp workflow/prompts/rules_version onto state.pins.
+
+    Safe: any individual hash failure is silently swallowed so it never blocks
+    agent execution.  Idempotent: already-set fields are left unchanged.
+    """
+    from pathlib import Path as _Path
+
+    pins = state.pins
+    updates: dict[str, str] = {}
+
+    # workflow_version — pure function of the static graph descriptor
+    if pins.workflow_version is None:
+        try:
+            updates["workflow_version"] = _compute_workflow_version(get_workflow_descriptor())
+        except Exception:
+            pass
+
+    # prompts_version — hash of all prompt files under apps/api/prompts/v1
+    if pins.prompts_version is None:
+        try:
+            _api_root = _Path(__file__).resolve().parent.parent
+            updates["prompts_version"] = _compute_prompts_version(_api_root / "prompts" / "v1")
+        except Exception:
+            pass
+
+    # rules_version — hash of RULES.md + validation sources + thresholds
+    if pins.rules_version is None:
+        try:
+            _repo_root = _Path(__file__).resolve().parents[3]
+            _api_root = _Path(__file__).resolve().parent.parent
+            _run_record = db.get(RunDB, run_id) if hasattr(db, "get") else None
+            _cfg = (getattr(_run_record, "config_json", None) or {}) if _run_record else {}
+            _thresholds = _cfg.get("thresholds") if isinstance(_cfg, dict) and isinstance(_cfg.get("thresholds"), dict) else {}
+            updates["rules_version"] = _compute_rules_version(
+                _repo_root / "RULES.md",
+                thresholds=_thresholds,
+                domain_catalogs={
+                    "validate_ambiguity_py": _api_root / "validate" / "ambiguity.py",
+                    "validate_rules_py": _api_root / "validate" / "rules.py",
+                },
+            )
+        except Exception:
+            pass
+
+    if not updates:
+        return state
+    return state.model_copy(update={"pins": pins.model_copy(update=updates)})
 
 
 def _af_tools_enabled() -> bool:
@@ -214,15 +281,15 @@ async def tool_compose_bundle(
 
 
 def _default_brief_if_missing(brief: dict[str, Any] | None) -> dict[str, Any]:
-    brief = dict(brief or {})
-    title = str(brief.get("title") or "MAF Hello")
-    scope = str(
-        brief.get("scope")
-        or "Hello-world run used to validate deterministic workflow execution."
-    )
+    """Fill in missing structural keys — but never inject hello-world content.
 
-    brief.setdefault("title", title)
-    brief.setdefault("scope", scope)
+    The *router* is responsible for deciding whether to use the caller's
+    brief or the HELLO fallback.  This helper only ensures the dict has
+    the minimum keys the pipeline expects so downstream nodes don't KeyError.
+    """
+    brief = dict(brief or {})
+    brief.setdefault("title", "Untitled")
+    brief.setdefault("scope", "")
     brief.setdefault("constraints", [])
     if "domain_hint" not in brief:
         brief["domain_hint"] = None
@@ -384,13 +451,39 @@ def _mark_run_status(
         pass  # non-fatal — don't let a status-write failure abort the run
 
 
-def _quality_score_from_report(quality_report: dict[str, Any] | None) -> float:
+def _quality_score_from_report(
+    quality_report: dict[str, Any] | None,
+    gap_report: dict[str, Any] | None = None,
+) -> float:
     gs = (quality_report or {}).get("global_summary") or {}
     avg_invest = float(gs.get("avg_invest") or 0.0)
     avg_iso = float(gs.get("avg_iso") or 0.0)
-    # Keep consistent with existing validator trace proxy (sum), but normalize to 0–1.
-    raw = avg_invest + avg_iso
-    return float(_normalize_quality_score_0_1(raw) or 0.0)
+    # Detect pre-normalized (0–1) scores returned by AF LLMs.
+    # Native validator uses raw scales: INVEST 0–6, ISO 0–5 (sum max 11).
+    # If both values are ≤ 1.0 they are already on a 0–1 scale — average
+    # them instead of summing then dividing by 11.
+    if avg_invest <= 1.0 and avg_iso <= 1.0:
+        base = (avg_invest + avg_iso) / 2.0
+    else:
+        raw = avg_invest + avg_iso
+        base = float(_normalize_quality_score_0_1(raw) or 0.0)
+
+    # ── Gap severity penalty ─────────────────────────────────────────────
+    # Subtract a penalty per coverage gap so score reflects completeness,
+    # not just per-story writing quality.  Values chosen so that even one
+    # high-severity gap visibly depresses the score (≤0.90).
+    penalty = 0.0
+    if gap_report:
+        gaps = ((gap_report.get("coverage") or {}).get("gaps") or [])
+        for g in gaps:
+            sev = str(g.get("severity") or "").lower()
+            if sev == "high":
+                penalty += 0.10
+            elif sev == "medium":
+                penalty += 0.05
+            elif sev == "low":
+                penalty += 0.02
+    return max(0.0, round(base - penalty, 6))
 
 
 _QUALITY_SCORE_RAW_MAX = 11.0  # INVEST max 6 + ISO max 5
@@ -441,6 +534,34 @@ def _routing_snapshot(*, state: RunState, settings: Any) -> dict[str, Any]:
     }
 
 
+def _high_severity_gap_count(gap_report: dict[str, Any] | None) -> int:
+    """Count gaps with severity == 'high'."""
+    gaps = (((gap_report or {}).get("coverage") or {}).get("gaps") or [])
+    return sum(1 for g in gaps if str(g.get("severity") or "").lower() == "high")
+
+
+def _apply_dedupe_merges(
+    stories: list[dict[str, Any]],
+    gap_report: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """Remove drop_id stories flagged by dedupe merges.
+
+    Applied after validation so that both the gap-apply loop and the compose
+    step always operate on a duplicate-free story list.
+    """
+    merges = (((gap_report or {}).get("dedupe") or {}).get("merges") or [])
+    if not merges:
+        return stories
+    drop_ids: set[str] = set()
+    for m in merges:
+        did = str(m.get("drop_id") or "") if isinstance(m, dict) else str(getattr(m, "drop_id", ""))
+        if did:
+            drop_ids.add(did)
+    if not drop_ids:
+        return stories
+    return [s for s in stories if str(s.get("id") or "") not in drop_ids]
+
+
 def _decide_after_validate(*, state: RunState, settings: Any) -> tuple[str, str | None, str | None, float | None]:
     """Return (decision, guard, reason, delta). Decision is one of: compose|gap_apply."""
 
@@ -456,9 +577,13 @@ def _decide_after_validate(*, state: RunState, settings: Any) -> tuple[str, str 
         delta = float(quality_score) - float(prev)
 
     gaps_count = _gaps_count_from_report(state.gap_report)
+    high_gaps = _high_severity_gap_count(state.gap_report)
     pass_quality = _quality_thresholds_met(state.quality_report)
 
-    if pass_quality and gaps_count == 0:
+    # ── Coverage gate: high-severity gaps block compose regardless of score ───
+    coverage_ok = high_gaps == 0
+
+    if pass_quality and gaps_count == 0 and coverage_ok:
         return "compose", "pass", "quality_pass_and_no_gaps", delta
 
     # Max-iteration guard: iter_no tracks number of applied gap patches.
@@ -470,11 +595,12 @@ def _decide_after_validate(*, state: RunState, settings: Any) -> tuple[str, str 
         return "compose", "regression", f"delta {delta:.4f} < 0", delta
 
     # Poison-pill stagnation guard (no meaningful improvement)
-    if delta is not None and delta < min_delta:
+    # BUT: if high-severity gaps remain, keep looping even if delta is small
+    if delta is not None and delta < min_delta and coverage_ok:
         return "compose", "poison_pill", f"delta {delta:.4f} < min_quality_delta {min_delta}", delta
 
     # Otherwise, loop if gaps exist or quality failed.
-    if gaps_count > 0 or not pass_quality:
+    if gaps_count > 0 or not pass_quality or not coverage_ok:
         return "gap_apply", None, "attempt_gap_patch", delta
 
     return "compose", "fallback", "no_loop_needed", delta
@@ -662,6 +788,19 @@ async def run_with_maf(
                 },
             )
 
+        # ── Stamp provenance hashes onto state.pins at run start ─────────────
+        state = _stamp_provenance_pins(state, db, run_id)
+        _thread_log(
+            agent_name="runner",
+            role="system",
+            content="pins_bootstrapped",
+            content_json={
+                "workflow_version": state.pins.workflow_version,
+                "prompts_version": state.pins.prompts_version,
+                "rules_version": state.pins.rules_version,
+            },
+        )
+
         def _next_step_after(node_id: str | None, st: RunState) -> str | None:
             if node_id is None:
                 return NODE_A
@@ -830,6 +969,22 @@ async def run_with_maf(
                     context_pack = native_context_pack
                     if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
                         context_pack = dict(af_res["output"])
+                        # ── Canonicalize AF SA output so downstream BA gets clean inputs ──
+                        from maf.agents.system_analyst import canonicalize_journeys as _canon_j
+                        from maf.agents.normalize_guard import _resolve_persona, CANONICAL_PERSONAS
+                        _af_cj = list(context_pack.get("core_journeys") or [])
+                        if _af_cj:
+                            context_pack["core_journeys"] = _canon_j(_af_cj)
+                        _af_kp = list(context_pack.get("key_personas") or [])
+                        if _af_kp:
+                            _seen_p: set[str] = set()
+                            _clean_p: list[str] = []
+                            for _rp in _af_kp:
+                                _cp, _ = _resolve_persona(_rp.strip())
+                                if _cp.lower() not in _seen_p:
+                                    _seen_p.add(_cp.lower())
+                                    _clean_p.append(_cp)
+                            context_pack["key_personas"] = sorted(_clean_p)
                     state = state.model_copy(update={"context_pack": context_pack})
                     _thread_log(
                         agent_name="System_Analyze",
@@ -838,7 +993,66 @@ async def run_with_maf(
                         content_json={"context_pack_keys": sorted(list((context_pack or {}).keys()))},
                     )
                 elif step == BUSINESS_ANALYZE:
-                    _thread_log(agent_name="Business_Analyze", role="system", content="agent_started")
+                    # ── Rich inputs_summary thread log (replaces bare "agent_started") ──────
+                    _ba_cp = state.context_pack or {}
+                    _ba_journeys: list[str] = list((_ba_cp.get("core_journeys")) or [])
+                    _ba_personas: list[str] = list((_ba_cp.get("key_personas")) or [])
+                    _ba_rag_ids: list[str] = list((_ba_cp.get("rag_hit_ids")) or [])
+                    _ba_dp_journey: str = str(((state.domain_pack or {}).get("journey")) or "").strip()
+                    _thread_log(
+                        agent_name="Business_Analyze",
+                        role="system",
+                        content="inputs_summary",
+                        content_json={
+                            "journeys_count": len(_ba_journeys),
+                            "journeys": _ba_journeys,
+                            "personas_count": len(_ba_personas),
+                            "personas": _ba_personas,
+                            "rag_hit_ids": _ba_rag_ids[:20],
+                            "domain": _ba_cp.get("domain"),
+                            "context_pack_keys": sorted(_ba_cp.keys()),
+                            "dp_journey": _ba_dp_journey,
+                            "main_goals": (_ba_cp.get("main_goals") or [])[:5],
+                            "rag_manifest_hash": state.pins.rag_manifest_hash,
+                        },
+                    )
+                    # ── User message: brief + coverage expectations ───────────────────────
+                    _ba_brief = dict(state.brief or brief)
+                    _ba_target = max(len(_ba_journeys) * 2, 12)
+                    _thread_log(
+                        agent_name="Business_Analyze",
+                        role="user",
+                        content="prompt_context",
+                        content_json={
+                            "title": _ba_brief.get("title"),
+                            "scope_preview": str(_ba_brief.get("scope") or "")[:200],
+                            "coverage_contract": {
+                                "target_stories": _ba_target,
+                                "min_journeys": min(len(_ba_journeys), 6),
+                                "max_per_journey": 3,
+                                "journey_ids": _ba_journeys,
+                            },
+                        },
+                    )
+                    # ── Diagnostic emit_trace: proves which impl is executing ──────────────
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="runner",
+                        type="runner.ba_debug_inputs",
+                        data={
+                            "node_id": BUSINESS_ANALYZE,
+                            "ba_impl": "AF" if _af_agents_mode() == "active" else "DET",
+                            "af_agents_mode": _af_agents_mode(),
+                            "core_journeys_count": len(_ba_journeys),
+                            "core_journeys": _ba_journeys,
+                            "dp_journey": _ba_dp_journey,
+                            "context_pack_keys": sorted(_ba_cp.keys()),
+                        },
+                        node_id=BUSINESS_ANALYZE,
+                    )
+
                     rag_hits_dicts: list[dict[str, Any]] = []
                     if state.rag_hits is not None:
                         rag_hits_dicts = [h.model_dump() for h in state.rag_hits.hits]
@@ -869,35 +1083,170 @@ async def run_with_maf(
                     if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), list):
                         stories = list(af_res["output"])
 
+                    # ── BA Normalization Guard ─────────────────────────────────────────────
+                    # Centralised persona + journey canonicalization with audit trail.
+                    from maf.agents.normalize_guard import normalize_ba_output
+                    _norm_personas = list((_ba_cp.get("key_personas")) or [])
+                    _norm_result = normalize_ba_output(
+                        stories,
+                        allowed_personas=_norm_personas or None,
+                    )
+                    stories = _norm_result.stories   # modified in-place, but be explicit
+
+                    # ── Auto-link NFR IDs ──────────────────────────────────────────────────
+                    # Backfill stories with empty linked_nfr_ids via keyword rules.
+                    from maf.agents._schema_guard import auto_link_nfr_ids
+                    auto_link_nfr_ids(stories)
+                    if _norm_result.run_warnings:
+                        state = state.model_copy(
+                            update={"run_warnings": list(state.run_warnings or []) + _norm_result.run_warnings}
+                        )
+                        await emit_trace(
+                            db=db,
+                            session_id=session_id,
+                            run_id=run_id,
+                            agent="runner",
+                            type="runner.ba_normalization_guard",
+                            data={
+                                "node_id": BUSINESS_ANALYZE,
+                                "persona_mappings": _norm_result.persona_mappings,
+                                "journey_mappings": _norm_result.journey_mappings,
+                                "warnings": _norm_result.run_warnings,
+                            },
+                            node_id=BUSINESS_ANALYZE,
+                        )
+
+                    # ── Journey distribution for audit ────────────────────────────────────
+                    _journey_dist: dict[str, int] = {}
+                    for _s in (stories or []):
+                        _jk = str((_s.get("journey") or "unknown")).strip()
+                        _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
+
+                    # ── Hard coverage guard ───────────────────────────────────────────────
+                    # If BA returned only 1 unique journey that equals domain_pack.journey
+                    # (i.e. LLM collapsed to DDA hint), record a run_warning and fall back
+                    # to the deterministic native stories which DO spread across journeys.
+                    _ba_unique_journeys = len(_journey_dist)
+                    _ba_collapsed = (
+                        _ba_unique_journeys <= 1
+                        and bool(_ba_dp_journey)
+                        and set(_journey_dist.keys()) == {_ba_dp_journey}
+                    )
+                    if _ba_collapsed and native_stories:
+                        _warn = (
+                            f"BA coverage collapse: all stories = '{_ba_dp_journey}' "
+                            f"(domain_pack.journey). Falling back to deterministic native stories."
+                        )
+                        state = state.model_copy(
+                            update={"run_warnings": list(state.run_warnings or []) + [_warn]}
+                        )
+                        await emit_trace(
+                            db=db,
+                            session_id=session_id,
+                            run_id=run_id,
+                            agent="runner",
+                            type="runner.ba_coverage_fallback",
+                            data={
+                                "node_id": BUSINESS_ANALYZE,
+                                "collapsed_to": _ba_dp_journey,
+                                "af_stories": len(stories or []),
+                                "native_stories": len(native_stories),
+                                "action": "fallback_to_native",
+                            },
+                            node_id=BUSINESS_ANALYZE,
+                        )
+                        stories = native_stories
+                        # Recompute distribution for the log
+                        _journey_dist = {}
+                        for _s in stories:
+                            _jk = str((_s.get("journey") or "unknown")).strip()
+                            _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
+
                     state = state.model_copy(update={"stories": stories})
+                    # ── Hard coverage guard ───────────────────────────────────────────────
+                    # Raises RuntimeError if coverage is still insufficient after
+                    # the collapse-fallback.  This prevents silent degradation into
+                    # downstream UIUX / LeadDev nodes that would mirror bad stories.
+                    _final_unique_j = sorted({str(s.get("journey") or "") for s in (stories or []) if s.get("journey")})
+                    _cp_journeys = list((_ba_cp.get("core_journeys")) or [])
+                    _min_required = min(6, len(_cp_journeys)) if _cp_journeys else 2
+                    if len(_final_unique_j) < _min_required:
+                        _guard_msg = (
+                            f"BA coverage violation: got {len(_final_unique_j)} unique journeys "
+                            f"({_final_unique_j}), required at least {_min_required} "
+                            f"from context_pack.core_journeys ({_cp_journeys[:6]})."
+                        )
+                        await emit_trace(
+                            db=db,
+                            session_id=session_id,
+                            run_id=run_id,
+                            agent="runner",
+                            type="runner.ba_coverage_violation",
+                            data={
+                                "node_id": BUSINESS_ANALYZE,
+                                "unique_journeys": _final_unique_j,
+                                "required": _min_required,
+                                "cp_journeys": _cp_journeys[:12],
+                            },
+                            node_id=BUSINESS_ANALYZE,
+                        )
+                        raise RuntimeError(_guard_msg)
                     _thread_log(
                         agent_name="Business_Analyze",
                         role="assistant",
                         content="agent_completed",
-                        content_json={"stories": len(list(stories or []))},
+                        content_json={
+                            "stories_count": len(list(stories or [])),
+                            "unique_journeys": len(_journey_dist),
+                            "journey_distribution": _journey_dist,
+                            "unique_personas": len({str(s.get("persona") or "") for s in (stories or [])}),
+                            "af_mode": (af_res or {}).get("mode"),
+                            "coverage_collapse_fallback": _ba_collapsed,
+                        },
                     )
                 elif step == UIUX_DESIGN:
-                    _thread_log(agent_name="UIUX_Design", role="system", content="agent_started")
+                    _thread_log(agent_name="UIUX_Design", role="system", content="step_started")
+
+                    # ── Story Selector: select diversity-preserving subset ─────────────────────
+                    _all_stories_for_uiux = list(state.stories or [])
+                    _uiux_stories = select_stories(_all_stories_for_uiux, max_stories=UIUX_MAX_STORIES)
+                    _sel_journeys = sorted({str(s.get("journey") or "") for s in _uiux_stories} - {""})
+                    _thread_log(
+                        agent_name="UIUX_Design",
+                        role="system",
+                        content="inputs_summary",
+                        content_json={
+                            "total_stories": len(_all_stories_for_uiux),
+                            "selected_stories": len(_uiux_stories),
+                            "selected_journeys": len(_sel_journeys),
+                            "journey_list": _sel_journeys,
+                            "max_stories": UIUX_MAX_STORIES,
+                        },
+                    )
+
                     rag_hits_dicts: list[dict[str, Any]] = []
                     if state.rag_hits is not None:
                         rag_hits_dicts = [h.model_dump() for h in state.rag_hits.hits]
 
+                    # Run deterministic UIUX agent with selected stories
                     native_uiux_pack = await run_uiux_agent(
                         db=db,
                         session_id=session_id,
                         run_id=run_id,
                         node_id=UIUX_DESIGN,
-                        stories=list(state.stories or []),
+                        stories=_uiux_stories,
                         context_pack=(state.context_pack or None),
                         domain_pack=(state.domain_pack or None),
                         rag_hits=rag_hits_dicts,
                         rag_manifest_hash=state.pins.rag_manifest_hash,
                     )
 
+                    # Run AF UIUX agent with selected-stories state
+                    _state_for_uiux = state.model_copy(update={"stories": _uiux_stories})
                     af_res = await _af_run_node(
                         UIUX_DESIGN,
                         db=db,
-                        state=state,
+                        state=_state_for_uiux,
                         brief=dict(state.brief or brief),
                         run_id=run_id,
                         session_id=session_id,
@@ -909,10 +1258,126 @@ async def run_with_maf(
                     if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
                         uiux_pack = dict(af_res["output"])
 
+                    # ── Rebuild top-level ui_acceptance_criteria from screens if empty ────────
+                    _screens_list = uiux_pack.get("screens") or []
+                    _top_ui_ac = uiux_pack.get("ui_acceptance_criteria") or {}
+                    if not _top_ui_ac and _screens_list:
+                        _rebuilt: dict[str, list[str]] = {}
+                        for _sc in _screens_list:
+                            _sname = _sc.get("name") if isinstance(_sc, dict) else getattr(_sc, "name", None)
+                            _sac = _sc.get("ui_acceptance_criteria") if isinstance(_sc, dict) else getattr(_sc, "ui_acceptance_criteria", [])
+                            if _sname and _sac:
+                                _rebuilt[_sname] = list(_sac)
+                        if _rebuilt:
+                            uiux_pack["ui_acceptance_criteria"] = {k: _rebuilt[k] for k in sorted(_rebuilt)}
+
+                    # ── UIUX validator guard ──────────────────────────────────────────────────
+                    # Count total UI ACs by summing across all screens (authoritative source)
+                    _ui_ac_total = sum(
+                        len((_sc.get("ui_acceptance_criteria") if isinstance(_sc, dict) else getattr(_sc, "ui_acceptance_criteria", [])) or [])
+                        for _sc in _screens_list
+                    )
+                    _screens_without_journey = [
+                        (s.get("name") if isinstance(s, dict) else getattr(s, "name", "?"))
+                        for s in _screens_list
+                        if not (s.get("journey") if isinstance(s, dict) else getattr(s, "journey", None))
+                    ]
+
+                    if len(_screens_list) > UIUX_SCREEN_HARD_LIMIT:
+                        await emit_trace(
+                            db=db, session_id=session_id, run_id=run_id,
+                            agent="maf", type="uiux.guard.screens_over_limit",
+                            data={"screen_count": len(_screens_list), "limit": UIUX_SCREEN_HARD_LIMIT},
+                            node_id=UIUX_DESIGN,
+                        )
+                        raise RuntimeError(
+                            f"UIUX guard: {len(_screens_list)} screens exceeds hard limit of {UIUX_SCREEN_HARD_LIMIT}"
+                        )
+
+                    if _ui_ac_total > UIUX_UI_AC_HARD_LIMIT:
+                        await emit_trace(
+                            db=db, session_id=session_id, run_id=run_id,
+                            agent="maf", type="uiux.guard.ui_ac_over_limit",
+                            data={"ui_ac_count": _ui_ac_total, "limit": UIUX_UI_AC_HARD_LIMIT},
+                            node_id=UIUX_DESIGN,
+                        )
+                        raise RuntimeError(
+                            f"UIUX guard: {_ui_ac_total} ui_ac items exceeds hard limit of {UIUX_UI_AC_HARD_LIMIT}"
+                        )
+
+                    if _screens_without_journey:
+                        await emit_trace(
+                            db=db, session_id=session_id, run_id=run_id,
+                            agent="maf", type="uiux.guard.screens_unmapped_journey",
+                            data={"unmapped": _screens_without_journey, "count": len(_screens_without_journey)},
+                            node_id=UIUX_DESIGN,
+                        )
+                        # Warn only — do not fail; post-processing in AF agent should have assigned journeys
+
                     state = state.model_copy(update={"uiux_pack": UIUXPack.model_validate(uiux_pack)})
-                    _thread_log(agent_name="UIUX_Design", role="assistant", content="agent_completed")
+                    _thread_log(
+                        agent_name="UIUX_Design",
+                        role="assistant",
+                        content="agent_completed",
+                        content_json={
+                            "screen_count": len(_screens_list),
+                            "ui_ac_count": _ui_ac_total,
+                            "screens_without_journey": len(_screens_without_journey),
+                            "selected_stories": len(_uiux_stories),
+                            "selected_journeys": len(_sel_journeys),
+                        },
+                    )
                 elif step == LEADDEV_PLAN:
-                    _thread_log(agent_name="LeadDev_Plan", role="system", content="agent_started")
+                    # ── B) Debug snapshot at step start ──────────────────────
+                    _ld_stories = list(state.stories or [])
+                    _ld_screens = list((state.uiux_pack.screens if state.uiux_pack else []) or [])
+                    _ld_rag_query = state.rag_hits.query if state.rag_hits else None
+                    _ld_rag_hit_ids = [h.id for h in (state.rag_hits.hits if state.rag_hits else [])]
+                    _ld_cp = state.context_pack or {}
+                    _ld_unique_journeys = sorted({str(s.get("journey") or "") for s in _ld_stories} - {""})
+                    _ld_unique_personas = sorted({str(s.get("persona") or "") for s in _ld_stories} - {""})
+
+                    _thread_log(
+                        agent_name="LeadDev_Plan",
+                        role="system",
+                        content="step_started",
+                        content_json={
+                            "run_id": run_id,
+                            "node_id": LEADDEV_PLAN,
+                            "pins": {
+                                "workflow_version": state.pins.workflow_version,
+                                "prompts_version": state.pins.prompts_version,
+                                "rules_version": state.pins.rules_version,
+                                "rag_manifest_hash": state.pins.rag_manifest_hash,
+                            },
+                            "stories_count": len(_ld_stories),
+                            "screens_count": len(_ld_screens),
+                            "rag_query": _ld_rag_query,
+                            "rag_hit_ids": _ld_rag_hit_ids[:20],
+                            "schema": "DevPlan",
+                            "schema_version": "v2",
+                        },
+                    )
+
+                    # ── A) Persist the user message: compiled prompt context ─
+                    _thread_log(
+                        agent_name="LeadDev_Plan",
+                        role="user",
+                        content="prompt_context",
+                        content_json={
+                            "brief_title": (state.brief or {}).get("title"),
+                            "domain": _ld_cp.get("domain"),
+                            "core_journeys": list(_ld_cp.get("core_journeys") or []),
+                            "stories_count": len(_ld_stories),
+                            "screens_count": len(_ld_screens),
+                            "screen_names": [s.name for s in _ld_screens][:20],
+                            "ui_contracts_expected": len(_ld_screens),
+                            "unique_personas": _ld_unique_personas,
+                            "unique_journeys": _ld_unique_journeys,
+                            "uiux_pack_keys": sorted((state.uiux_pack.model_dump() if state.uiux_pack else {}).keys()),
+                        },
+                    )
+
                     rag_hits_dicts: list[dict[str, Any]] = []
                     if state.rag_hits is not None:
                         rag_hits_dicts = [h.model_dump() for h in state.rag_hits.hits]
@@ -946,7 +1411,55 @@ async def run_with_maf(
                         dev_plan = dict(af_res["output"])
 
                     state = state.model_copy(update={"dev_plan": DevPlan.model_validate(dev_plan)})
-                    _thread_log(agent_name="LeadDev_Plan", role="assistant", content="agent_completed")
+
+                    # ── A) Persist the assistant output with full stats ───────
+                    _dp = state.dev_plan
+                    _thread_log(
+                        agent_name="LeadDev_Plan",
+                        role="assistant",
+                        content="agent_completed",
+                        content_json={
+                            "endpoints_count": len(_dp.api_endpoints) if _dp else 0,
+                            "data_models_count": len(_dp.data_models) if _dp else 0,
+                            "tasks_count": len(_dp.tasks) if _dp else 0,
+                            "ui_contracts_count": len(_dp.ui_contracts) if _dp else 0,
+                            "nfr_controls_count": len(_dp.nfr_controls) if _dp else 0,
+                            "deployment_notes_count": len(_dp.deployment_notes) if _dp else 0,
+                            "architecture_notes_count": len(_dp.architecture_notes) if _dp else 0,
+                            "has_error_envelope": bool(_dp.error_envelope) if _dp else False,
+                            "endpoints_with_authz": sum(1 for e in (_dp.api_endpoints if _dp else []) if e.authz),
+                            "models_with_fields": sum(1 for m in (_dp.data_models if _dp else []) if m.fields),
+                            "models_with_relations": sum(1 for m in (_dp.data_models if _dp else []) if m.relations),
+                            "tasks_with_deps": sum(1 for t in (_dp.tasks if _dp else []) if t.depends_on),
+                            "af_mode": (af_res or {}).get("mode"),
+                        },
+                    )
+
+                    # ── DevPlan completeness guard (warn, not fail) ──────────
+                    from validate.rules import check_dev_plan_completeness
+                    _dp_warnings = check_dev_plan_completeness(dev_plan)
+                    if _dp_warnings:
+                        _thread_log(
+                            agent_name="LeadDev_Plan",
+                            role="system",
+                            content="dev_plan_completeness_warnings",
+                            content_json={
+                                "warning_count": len(_dp_warnings),
+                                "warnings": _dp_warnings,
+                            },
+                        )
+                        await emit_trace(
+                            db=db,
+                            session_id=session_id,
+                            run_id=run_id,
+                            agent="runner",
+                            type="runner.dev_plan_completeness",
+                            data={
+                                "node_id": LEADDEV_PLAN,
+                                "warnings": _dp_warnings,
+                            },
+                            node_id=LEADDEV_PLAN,
+                        )
                 elif step == VALIDATE:
                     _thread_log(agent_name="Validate", role="system", content="agent_started")
                     rag_hits_dicts: list[dict[str, Any]] = []
@@ -958,6 +1471,21 @@ async def run_with_maf(
                         domain = state.domain_pack.get("domain")
                         ontology_ref = state.domain_pack.get("ontology_ref")
 
+                    _core_journeys_for_validator: list[str] = list(
+                        (state.context_pack or {}).get("core_journeys") or []
+                    )
+                    _thread_log(
+                        agent_name="Validate",
+                        role="system",
+                        content="inputs_summary",
+                        content_json={
+                            "stories_count": len(list(state.stories or [])),
+                            "core_journeys_count": len(_core_journeys_for_validator),
+                            "core_journeys": _core_journeys_for_validator,
+                            "domain": str(domain) if domain is not None else None,
+                            "ontology_ref": str(ontology_ref) if ontology_ref is not None else None,
+                        },
+                    )
                     native_quality_report, native_gap_report = await run_validator_agent(
                         db=db,
                         session_id=session_id,
@@ -966,8 +1494,12 @@ async def run_with_maf(
                         stories=list(state.stories or []),
                         domain=(str(domain) if domain is not None else None),
                         ontology_ref=(str(ontology_ref) if ontology_ref is not None else None),
+                        core_journeys=_core_journeys_for_validator or None,
                         rag_hits=rag_hits_dicts,
                         rag_manifest_hash=state.pins.rag_manifest_hash,
+                        dev_plan=(state.dev_plan.model_dump() if state.dev_plan is not None else None),
+                        uiux_pack=(state.uiux_pack.model_dump() if state.uiux_pack is not None else None),
+                        key_personas=list((state.context_pack or {}).get("key_personas") or []),
                     )
 
                     af_res = await _af_run_node(
@@ -989,13 +1521,58 @@ async def run_with_maf(
                     if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
                         qr = af_res["output"].get("quality_report")
                         gr = af_res["output"].get("gap_report")
-                        if isinstance(qr, dict) and isinstance(gr, dict):
+                        # Structural validation: only accept AF output if it has the
+                        # expected schema keys.  LLMs frequently return empty dicts or
+                        # hallucinated structures (e.g. NFR-id keyed maps) that break
+                        # downstream consumers (coverage_report, quality_score, etc.).
+                        _qr_valid = (
+                            isinstance(qr, dict)
+                            and "global_summary" in qr
+                            and "story_scores" in qr
+                        )
+                        _gr_valid = (
+                            isinstance(gr, dict)
+                            and "coverage" in gr
+                            and "dedupe" in gr
+                        )
+                        if _qr_valid and _gr_valid:
                             quality_report, gap_report = dict(qr), dict(gr)
+                        else:
+                            logger.warning(
+                                "AF validator output rejected (missing required keys): "
+                                "qr_keys=%s gr_keys=%s — using native output",
+                                list((qr or {}).keys())[:6],
+                                list((gr or {}).keys())[:6],
+                            )
+                    # ── Patch global_summary counts to match actual data ─────
+                    # AF LLM may hallucinate total_stories / passed / warned /
+                    # failed counts.  Always reconcile from story_scores.
+                    _gs_patch = quality_report.get("global_summary")
+                    if isinstance(_gs_patch, dict):
+                        _ss_patch = quality_report.get("story_scores") or []
+                        _gs_patch["total_stories"] = len(list(state.stories or []))
+                        _gs_patch["passed"] = sum(
+                            1 for sq in _ss_patch if str(sq.get("status") or "").lower() == "pass"
+                        )
+                        _gs_patch["warned"] = sum(
+                            1 for sq in _ss_patch if str(sq.get("status") or "").lower() == "warn"
+                        )
+                        _gs_patch["failed"] = sum(
+                            1 for sq in _ss_patch if str(sq.get("status") or "").lower() == "fail"
+                        )
+
                     prev_score = _normalize_quality_score_0_1(state.quality_score)
-                    score = _quality_score_from_report(quality_report)
+                    score = _quality_score_from_report(quality_report, gap_report=gap_report)
+
+                    # ── Dedupe enforcement: remove drop_id stories ───────────
+                    deduped_stories = _apply_dedupe_merges(
+                        list(state.stories or []),
+                        gap_report,
+                    )
 
                     state = state.model_copy(
                         update={
+                            "stories": deduped_stories,
                             "quality_report": quality_report,
                             "gap_report": gap_report,
                             "quality_score_prev": prev_score,
@@ -1049,6 +1626,27 @@ async def run_with_maf(
                         settings=settings,
                     )
 
+                    # ── Coverage report thread log ────────────────────────────
+                    _coverage_obj = (state.gap_report or {}).get("coverage") or {}
+                    _cov_raw = _coverage_obj.get("summary") if isinstance(_coverage_obj, dict) else None
+                    _cov_summary: dict[str, Any] = dict(_cov_raw) if isinstance(_cov_raw, dict) else {}
+                    # AF fallback: some LLM outputs place summary fields directly
+                    # under "coverage" instead of nesting under "coverage.summary".
+                    if not _cov_summary and isinstance(_coverage_obj, dict):
+                        _fb_keys = {
+                            "journeys_covered", "journeys_missing", "roles_covered",
+                            "roles_missing", "nfr_categories_covered", "nfr_categories_missing",
+                        }
+                        _fb = {k: v for k, v in _coverage_obj.items() if k in _fb_keys}
+                        if _fb:
+                            _cov_summary = _fb
+                    _persona_mismatches = sum(
+                        1
+                        for sq in ((state.quality_report or {}).get("story_scores") or [])
+                        for note in (sq.get("notes") or [])
+                        if "Persona mismatch" in note
+                    )
+                    _dup_merges = ((state.gap_report or {}).get("dedupe") or {}).get("merges") or []
                     _thread_log(
                         agent_name="Validate",
                         role="assistant",
@@ -1057,6 +1655,18 @@ async def run_with_maf(
                             "quality_score": state.quality_score,
                             "gaps_count": _gaps_count_from_report(state.gap_report),
                             "decision": (state.routing.last_decision if state.routing is not None else None),
+                            "coverage_report": {
+                                "journeys_covered": _cov_summary.get("journeys_covered", []),
+                                "journeys_missing": _cov_summary.get("journeys_missing", []),
+                                "journeys_covered_count": len(_cov_summary.get("journeys_covered") or []),
+                                "journeys_missing_count": len(_cov_summary.get("journeys_missing") or []),
+                                "roles_covered": _cov_summary.get("roles_covered", []),
+                                "roles_missing": _cov_summary.get("roles_missing", []),
+                                "nfr_covered": _cov_summary.get("nfr_categories_covered", []),
+                                "nfr_missing": _cov_summary.get("nfr_categories_missing", []),
+                            },
+                            "persona_mismatch_count": _persona_mismatches,
+                            "duplicate_pair_count": len(_dup_merges),
                         },
                     )
 
@@ -1100,8 +1710,15 @@ async def run_with_maf(
                     new_stories = native_new_stories
                     if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
                         s = af_res["output"].get("stories")
-                        if isinstance(s, list):
+                        if isinstance(s, list) and len(s) >= len(native_new_stories):
+                            # Only use AF stories if it returned at least as many as native.
+                            # LLMs frequently return only the NEW stories, dropping the originals.
                             new_stories = list(s)
+                        elif isinstance(s, list):
+                            logger.warning(
+                                "Gap_Apply AF returned %d stories vs native %d — ignoring AF (likely partial)",
+                                len(s), len(native_new_stories),
+                            )
 
                     state = state.model_copy(
                         update={

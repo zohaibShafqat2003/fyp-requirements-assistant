@@ -63,6 +63,7 @@ def export_traceability_csv(story_set: StorySet) -> bytes:
             "persona",
             "journey",
             "nfr_tags",
+            "linked_nfr_ids",
             "acceptance_criteria",
         ]
     )
@@ -76,11 +77,13 @@ def export_traceability_csv(story_set: StorySet) -> bytes:
         journey = s.get("journey") or ""
         tags = s.get("tags") or []
         ac_list = s.get("ac") or s.get("acceptance_criteria") or []
+        linked_nfr_ids = s.get("linked_nfr_ids") or []
 
         nfr_tags = ",".join(str(t) for t in tags)
+        linked_nfrs = ",".join(str(n) for n in linked_nfr_ids)
         ac_joined = " || ".join(str(ac) for ac in ac_list)
 
-        writer.writerow([sid, title, persona, journey, nfr_tags, ac_joined])
+        writer.writerow([sid, title, persona, journey, nfr_tags, linked_nfrs, ac_joined])
 
     csv_text = output.getvalue()
     return csv_text.encode("utf-8")
