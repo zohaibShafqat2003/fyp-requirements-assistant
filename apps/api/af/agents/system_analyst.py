@@ -7,12 +7,99 @@ from orchestrator.trace import emit_trace
 
 import af.runtime as af_runtime
 
-from maf.agents.system_analyst import build_context_pack
+from maf.agents.system_analyst import build_context_pack, _roles_from_agent_kit, canonicalize_journeys
 from maf.agents._schema_guard import ContextPackMaf
 
 from af.tools.rag_tools import tool_rag_search
 
 from .base import AgentResult, BaseAFAgent, af_mock_mode, run_with_schema, stable_json
+
+
+def _expand_journeys_from_context(
+    af_journeys: list[str],
+    brief: dict[str, Any] | None,
+    domain_pack: dict[str, Any] | None,
+    agent_kit: dict[str, Any] | None,
+) -> list[str]:
+    """Post-process: merge AF-generated journeys with deterministic expansion.
+
+    The LLM only sees domain_pack.journey (single value) and brief scope, so it
+    tends to produce 1-2 journeys.  We union that with role+constraint expansion
+    from the deterministic layer to guarantee comprehensive coverage.
+    """
+    journeys: list[str] = list(af_journeys or [])
+
+    # Expand from roles (same logic as deterministic system_analyst)
+    roles = _roles_from_agent_kit(agent_kit)
+    role_lower = {r.lower() for r in roles}
+    for r in role_lower:
+        if "patient" in r:
+            journeys.extend(["patient_onboarding", "appointment_management"])
+        if "doctor" in r or "physician" in r or "clinician" in r:
+            journeys.extend(["clinical_recording", "prescription_management"])
+        if "admin" in r or "clerk" in r or "staff" in r or "operator" in r:
+            journeys.extend(["reporting_analytics", "record_management"])
+        if "vendor" in r or "third" in r:
+            journeys.append("third_party_integration")
+        if "regulator" in r or "auditor" in r:
+            journeys.append("audit_and_compliance")
+        if "nurse" in r:
+            journeys.append("patient_monitoring")
+
+    constraints = list((brief or {}).get("constraints") or [])
+    scope = str((brief or {}).get("scope") or "")
+    constraint_text = " ".join(str(c).lower() for c in constraints)
+    scope_lower = scope.lower()
+
+    if "audit" in constraint_text or "tamper" in constraint_text:
+        journeys.append("audit_and_compliance")
+    if "encrypt" in constraint_text or "pii" in constraint_text or "privacy" in constraint_text:
+        journeys.append("identity_and_access_management")
+    if "retain" in constraint_text or "archiv" in constraint_text:
+        journeys.append("data_retention_and_archival")
+    if "region" in constraint_text or "residency" in constraint_text:
+        journeys.append("multi_region_deployment")
+    if "offline" in constraint_text or "sync" in constraint_text:
+        journeys.append("offline_sync_and_reconciliation")
+    if "multi-language" in constraint_text or "locale" in constraint_text:
+        journeys.append("localization")
+    if "authenticat" in constraint_text or "authoris" in constraint_text or "authoriz" in constraint_text:
+        journeys.append("identity_and_access_management")
+    if "concurrent" in constraint_text or "availability" in constraint_text or "fault" in constraint_text:
+        journeys.append("scalability_and_resilience")
+    if "api" in constraint_text or "integration" in constraint_text:
+        journeys.append("third_party_integration")
+    if "notification" in scope_lower or "communication" in scope_lower:
+        journeys.append("notifications_and_alerts")
+    if "transaction" in scope_lower:
+        journeys.append("transaction_processing")
+    if "search" in scope_lower or "filter" in scope_lower:
+        journeys.append("search_and_filtering")
+    if "report" in scope_lower or "analytics" in scope_lower:
+        journeys.append("reporting_analytics")
+    if "record" in scope_lower:
+        journeys.append("record_management")
+
+    journeys = sorted(set(journeys))
+
+    # Canonicalize all names to snake_case + apply synonym map + deduplicate
+    journeys = canonicalize_journeys(journeys)
+
+    # Enforce minimum of 6
+    if len(journeys) < 6:
+        fallbacks = [
+            "core_workflow", "record_management", "reporting_analytics",
+            "identity_and_access_management", "notifications_and_alerts",
+            "data_retention_and_archival",
+        ]
+        for fb in fallbacks:
+            if fb not in journeys:
+                journeys.append(fb)
+            if len(journeys) >= 6:
+                break
+        journeys = sorted(set(journeys))
+
+    return journeys
 
 
 class SystemAnalystAFAgent(BaseAFAgent):
@@ -103,16 +190,28 @@ async def run_system_analyst_agent_af(
 
     # ── Phase E path: run_with_schema ────────────────────────────────────────
     _schema_json = json.dumps(ContextPackMaf.model_json_schema(), ensure_ascii=False)
+
+    # Extract roles from agent_kit so the LLM knows the full persona set
+    roles = _roles_from_agent_kit(agent_kit)
+    roles_hint = (
+        f"Roles/personas available: {', '.join(roles)}"
+        if roles else "No role kit provided."
+    )
+
     instructions = (
         "You are a System Analyst.\n"
         "Return ONLY valid JSON matching this exact JSON Schema. "
         "No prose, no markdown, no code fences.\n"
+        "For 'core_journeys': identify ALL distinct end-to-end user journeys needed for the system "
+        "(minimum 6). Each role typically has multiple journeys. Do NOT copy only the DDA hint — "
+        "expand to cover every role's primary workflows.\n"
         f"Schema: {_schema_json}"
     )
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": f"brief={stable_json(brief_d)}"},
         {"role": "user", "content": f"domain_pack={stable_json(domain_pack or {})}"},
+        {"role": "user", "content": f"agent_kit_roles={roles_hint}"},
         {"role": "user", "content": f"rag_hits={stable_json(rag_hits or [])}"},
     ]
 
@@ -162,8 +261,20 @@ async def run_system_analyst_agent_af(
             f"AF SystemAnalyst failed schema validation after retries: {result.parse_errors}"
         )
 
+    # ── Post-process: merge LLM journeys with deterministic expansion ─────────
+    # The LLM may only return 1-2 journeys (it sees domain_pack.journey as the hint).
+    # Union with role+constraint-derived journeys to guarantee comprehensive coverage.
+    output = result.value.model_dump()
+    expanded = _expand_journeys_from_context(
+        af_journeys=list(output.get("core_journeys") or []),
+        brief=brief_d,
+        domain_pack=domain_pack,
+        agent_kit=agent_kit,
+    )
+    output["core_journeys"] = expanded
+
     return AgentResult(
-        output=result.value.model_dump(),
+        output=output,
         usage=result.usage,
         raw=result.raw_text,
     )

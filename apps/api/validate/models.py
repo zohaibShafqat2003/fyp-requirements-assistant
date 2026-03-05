@@ -102,7 +102,7 @@ class StoryQuality(BaseModel):
     iso: IsoScores
     notes: List[str] = Field(default_factory=list)
     # Optional fields used by internal orchestrator flows
-    avg_score: Optional[float] = Field(None, description="Combined INVEST + ISO score (0-11)")
+    avg_score: Optional[float] = Field(None, description="Normalised combined score 0–1: (invest/6 + iso/5) / 2")
     status: Optional[str] = Field(None, description="pass | warn | fail")
     thresholds_met: Optional[bool] = Field(None, description="Whether quality thresholds are met")
 
@@ -207,7 +207,7 @@ class GapItem(BaseModel):
     Single gap detected in coverage auditing.
     """
 
-    type: str = Field(..., description="journey | role | nfr_category")
+    type: str = Field(..., description="journey | role | nfr_category | duplicate")
     id: str = Field(..., description="Identifier of the missing/weak item.")
     message: str = Field(..., description="Human-readable description of the gap.")
     severity: str = Field(..., description="high | medium | low")

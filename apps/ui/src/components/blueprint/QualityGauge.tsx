@@ -1,0 +1,85 @@
+// apps/ui/src/components/blueprint/QualityGauge.tsx
+"use client";
+
+interface Props {
+  score: number; // 0.0 – 1.0
+  size?: number; // SVG width/height in px, default 120
+}
+
+function getColor(score: number): string {
+  if (score >= 0.75) return "#22c55e"; // green-500
+  if (score >= 0.5) return "#f59e0b"; // amber-500
+  return "#ef4444"; // red-500
+}
+
+export function QualityGauge({ score, size = 120 }: Props) {
+  const pct = Math.round(Math.max(0, Math.min(1, score)) * 100);
+  const color = getColor(score);
+
+  // SVG arc parameters — 270° sweep starting at 135° (bottom-left)
+  const radius = 44;
+  const cx = size / 2;
+  const cy = size / 2;
+  const startAngle = 135; // degrees
+  const sweepAngle = 270; // total sweep
+  const filledSweep = sweepAngle * Math.max(0, Math.min(1, score));
+
+  function polarToCart(angleDeg: number, r: number) {
+    const rad = ((angleDeg - 90) * Math.PI) / 180;
+    return {
+      x: cx + r * Math.cos(rad),
+      y: cy + r * Math.sin(rad),
+    };
+  }
+
+  function describeArc(startDeg: number, endDeg: number, r: number): string {
+    const s = polarToCart(startDeg, r);
+    const e = polarToCart(endDeg, r);
+    const largeArc = endDeg - startDeg > 180 ? 1 : 0;
+    return `M ${s.x} ${s.y} A ${r} ${r} 0 ${largeArc} 1 ${e.x} ${e.y}`;
+  }
+
+  const trackPath = describeArc(startAngle, startAngle + sweepAngle, radius);
+  const filledPath =
+    filledSweep > 0
+      ? describeArc(startAngle, startAngle + filledSweep, radius)
+      : null;
+
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        {/* Track */}
+        <path
+          d={trackPath}
+          fill="none"
+          stroke="#334155" /* slate-700 */
+          strokeWidth="8"
+          strokeLinecap="round"
+        />
+        {/* Filled arc */}
+        {filledPath && (
+          <path
+            d={filledPath}
+            fill="none"
+            stroke={color}
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
+        )}
+        {/* Center percentage */}
+        <text
+          x={cx}
+          y={cy + 6}
+          textAnchor="middle"
+          fontSize="20"
+          fontWeight="bold"
+          fill={color}
+          fontFamily="monospace"
+        >
+          {pct}%
+        </text>
+      </svg>
+      <p className="text-xs text-slate-400 font-medium">Quality Score</p>
+    </div>
+  );
+}

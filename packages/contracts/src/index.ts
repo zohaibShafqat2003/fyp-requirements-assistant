@@ -86,3 +86,64 @@ export type OkEnvelope<T> = {
  * L1 DDA Contracts — Domain detection and agent generation
  */
 export * from "./dda";
+
+// ── RichBrief V2 ─────────────────────────────────────────────────────────────
+// Structured payload sent by the UI to the MAF backend.
+// schema_version / domain_config_version / compiler_version enable
+// deterministic replay and future migration without breaking existing runs.
+
+export const RichBriefCapabilitySchema = z.object({
+  module_id:      z.string(),
+  label:          z.string(),
+  selected_flows: z.array(z.string()).default([]),
+  custom_flows:   z.array(z.string()).default([]),
+  integrations:   z.array(z.string()).default([]),
+  edge_cases:     z.string().optional(),
+  entities:       z.array(z.string()).default([]),
+});
+export type RichBriefCapability = z.infer<typeof RichBriefCapabilitySchema>;
+
+export const RichBriefQualityFlagsSchema = z.object({
+  rbac:             z.boolean().default(false),
+  mfa:              z.boolean().default(false),
+  audit_logs:       z.boolean().default(false),
+  rate_limits:      z.boolean().default(false),
+  availability:     z.string().default("business_hours"),
+  backups:          z.boolean().default(false),
+  dr:               z.boolean().default(false),
+  monitoring:       z.boolean().default(false),
+  caching:          z.boolean().default(false),
+  compliance_level: z.string().default("none"),
+  concurrent_users: z.number().int().min(0).default(0),
+  latency_ms:       z.number().int().min(0).default(0),
+  payment_provider: z.boolean().default(false),
+  sms_email:        z.boolean().default(false),
+  external_api:     z.boolean().default(false),
+});
+export type RichBriefQualityFlags = z.infer<typeof RichBriefQualityFlagsSchema>;
+
+export const RichBriefSchema = z.object({
+  // Version pins — never remove these
+  schema_version:        z.literal("v2"),
+  domain_config_version: z.string(),
+  compiler_version:      z.literal("v2"),
+
+  // Core
+  title:             z.string().min(1),
+  primary_objective: z.string().default(""),
+  domain:            z.string().default(""),
+  region:            z.string().optional(),
+  roles:             z.array(z.string()).default([]),
+  capabilities:      z.array(RichBriefCapabilitySchema).default([]),
+  constraints:       z.array(z.string()).default([]),
+  quality_flags:     RichBriefQualityFlagsSchema.default(() => RichBriefQualityFlagsSchema.parse({})),
+  output_pack:       z.string().default("stories"),
+  depth:             z.string().default("standard"),
+  max_stories:       z.number().int().default(20),
+  success_metrics:   z.array(z.string()).default([]),
+
+  // Backward-compat fields for existing MAF agents
+  scope:        z.string().default(""),
+  domain_hint:  z.string().optional(),
+});
+export type RichBrief = z.infer<typeof RichBriefSchema>;

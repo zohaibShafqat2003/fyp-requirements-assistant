@@ -88,8 +88,19 @@ class ContextPack(BaseModel):
 
 class Story(BaseModel):
     """User story (INVEST-compliant)"""
-    id: str = Field(..., pattern=r"^story-\d{3}$", description="Semantic ID: story-001, story-002, ...")
-    journey: str = Field(..., description="User journey this story belongs to")
+    # Accepts both legacy numeric IDs (story-001) AND stable-hash IDs (story_a1b2c3d4)
+    id: str = Field(
+        ...,
+        pattern=r"^story[_-][a-zA-Z0-9]{3,16}$",
+        description="Stable story ID: story_<8hex> or story-001",
+    )
+    # MUST be a canonical snake_case journey ID — enforces contract across the full pipeline.
+    journey: str = Field(
+        ...,
+        min_length=1,
+        pattern=r"^[a-z0-9_]+$",
+        description="Canonical snake_case journey ID (e.g. lab_management)",
+    )
     persona: str = Field(..., description="User persona")
     title: str = Field(..., description="Story title")
     story: str = Field(..., description="User story (As a... I want... So that...)")
@@ -361,7 +372,24 @@ class ScreenSpec(BaseModel):
 
     name: str
     purpose: str
+    journey: str | None = None  # canonical snake_case journey this screen belongs to
     components: list[str] = Field(default_factory=list)
+    derived_from_story_ids: list[str] = Field(
+        default_factory=list,
+        description="Story IDs this screen was derived from (traceability)",
+    )
+    ui_acceptance_criteria: list[str] = Field(
+        default_factory=list,
+        description="Per-screen UI acceptance criteria (testable, RBAC-aware)",
+    )
+    states: dict[str, str] = Field(
+        default_factory=dict,
+        description="UI states: loading, empty, error, success descriptions",
+    )
+    permissions_required: list[str] = Field(
+        default_factory=list,
+        description="Roles / permissions required to access this screen",
+    )
 
 
 class DesignTokens(BaseModel):
@@ -377,10 +405,11 @@ class UIUXPack(BaseModel):
 
     model_config = {"extra": "forbid"}
 
-    information_architecture: InformationArchitecture
+    information_architecture: InformationArchitecture = Field(default_factory=InformationArchitecture)
     screens: list[ScreenSpec] = Field(default_factory=list)
-    design_tokens: DesignTokens
+    design_tokens: DesignTokens = Field(default_factory=DesignTokens)
     ui_acceptance_criteria: dict[str, list[str]] = Field(default_factory=dict)
+    ui_contracts: list["UIContract"] = Field(default_factory=list)
     risks: list[str] = Field(default_factory=list)
 
 
@@ -390,6 +419,37 @@ class ApiEndpoint(BaseModel):
     resource: str
     method: str
     path: str
+    purpose: str = Field("", description="Human-readable purpose of this endpoint")
+    authz: list[str] = Field(
+        default_factory=list,
+        description="Roles allowed to call this endpoint",
+    )
+    request_schema: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Field→type map for request body / query params",
+    )
+    response_schema: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Field→type map for the response payload",
+    )
+
+
+class DataModelField(BaseModel):
+    """Single field in a data model (column-level spec)."""
+    model_config = {"extra": "forbid"}
+
+    name: str
+    type: str = "string"
+    constraints: list[str] = Field(default_factory=list, description="e.g. NOT NULL, UNIQUE, FK→Patient")
+
+
+class DataModelRelation(BaseModel):
+    """Relationship between two data models."""
+    model_config = {"extra": "forbid"}
+
+    target: str = Field(..., description="Target model name")
+    type: str = Field("many-to-one", description="many-to-one | one-to-many | many-to-many")
+    foreign_key: str | None = None
 
 
 class DataModelEntity(BaseModel):
@@ -397,6 +457,14 @@ class DataModelEntity(BaseModel):
 
     name: str
     key_fields: list[str] = Field(default_factory=list)
+    fields: list[DataModelField] = Field(
+        default_factory=list,
+        description="Column-level field definitions",
+    )
+    relations: list[DataModelRelation] = Field(
+        default_factory=list,
+        description="Relationships to other models",
+    )
 
 
 class DevTask(BaseModel):
@@ -405,6 +473,44 @@ class DevTask(BaseModel):
     id: str
     title: str
     category: str
+    depends_on: list[str] = Field(
+        default_factory=list,
+        description="Task IDs this task depends on",
+    )
+    story_ids: list[str] = Field(
+        default_factory=list,
+        description="Story IDs this task implements",
+    )
+
+
+class UIContract(BaseModel):
+    """Maps a UIUX screen to its backing API calls and permissions."""
+    model_config = {"extra": "forbid"}
+
+    screen_name: str
+    derived_from_story_ids: list[str] = Field(default_factory=list)
+    api_calls: list[dict[str, str]] = Field(
+        default_factory=list,
+        description="Each entry: {method, path, purpose}",
+    )
+    permissions_required: list[str] = Field(default_factory=list)
+    audit_events_emitted: list[str] = Field(default_factory=list)
+
+
+# UIUXPack references UIContract via a forward ref — rebuild now that UIContract is defined
+UIUXPack.model_rebuild()
+
+
+class NfrControl(BaseModel):
+    """Non-functional requirement with specific controls."""
+    model_config = {"extra": "forbid"}
+
+    category: str = Field(..., description="e.g. security, performance, audit, error_handling")
+    requirement: str = Field(..., description="Human-readable NFR statement")
+    controls: list[str] = Field(
+        default_factory=list,
+        description="Specific implementation controls (audit, encryption, retention, perf)",
+    )
 
 
 class DevPlan(BaseModel):
@@ -417,6 +523,22 @@ class DevPlan(BaseModel):
     data_models: list[DataModelEntity] = Field(default_factory=list)
     tasks: list[DevTask] = Field(default_factory=list)
     non_functional_plan: list[str] = Field(default_factory=list)
+    nfr_controls: list[NfrControl] = Field(
+        default_factory=list,
+        description="Structured NFR controls (security, performance, audit, error handling)",
+    )
+    ui_contracts: list[UIContract] = Field(
+        default_factory=list,
+        description="Screen → API call mapping derived from UIUX pack",
+    )
+    error_envelope: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Standard API error response envelope template",
+    )
+    deployment_notes: list[str] = Field(
+        default_factory=list,
+        description="Deployment architecture, infra components, service boundaries",
+    )
 
 
 class GapPatchAction(BaseModel):
@@ -513,6 +635,19 @@ class RunState(BaseModel):
     
     pins: PinnedVersions = Field(default_factory=PinnedVersions)
     
+    # ── V2 RichBrief structured fields ───────────────────────────────────────
+    # Injected from RichBrief when schema_version == "v2".
+    # Agents should prefer these over parsing brief.scope for structured info.
+    rich_roles:            list[str]  | None = None    # sorted role list from intake
+    rich_capabilities:     list[dict] | None = None    # capabilities with module_id, flows, entities
+    rich_quality_flags:    dict       | None = None    # security/performance/reliability toggles
+    output_pack:           str        | None = None    # "stories" | "spec" | "build"
+    depth:                 str        | None = None    # "quick" | "standard" | "detailed"
+    max_stories:           int        | None = None    # 10 | 20 | 30
+    primary_objective:     str        | None = None    # raw primary objective text
+    rich_brief_schema_version: str    | None = None    # "v2" when V2 path used
+    baseline_story_count:  int        | None = None    # story count after BUSINESS_ANALYZE; used for AF floor
+
     # Bookkeeping
     notes: list[str] = Field(default_factory=list)
 

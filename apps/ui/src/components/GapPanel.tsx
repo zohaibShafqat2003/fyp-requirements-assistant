@@ -1,16 +1,40 @@
 import type { GapReport } from "@/types/gaps";
 
+const EMPTY: string[] = [];
+
 export function GapPanel({ report }: { report: GapReport }) {
-  const coverage = report.coverage.summary;
-  const gaps = report.coverage.gaps;
-  const merges = report.dedupe.merges;
-  const clusters = report.dedupe.clusters;
+  // Debug: log the raw report so coverage issues can be diagnosed in the browser console
+  if (typeof window !== "undefined") {
+    // eslint-disable-next-line no-console
+    console.debug("[GapPanel] raw report:", JSON.parse(JSON.stringify(report)));
+  }
+
+  // coverage.summary has flat arrays: journeys_covered, journeys_missing, etc.
+  const summary = report.coverage?.summary;
+  const journeysCovered  = summary?.journeys_covered  ?? EMPTY;
+  const journeysMissing  = summary?.journeys_missing  ?? EMPTY;
+  const rolesCovered     = summary?.roles_covered     ?? EMPTY;
+  const rolesMissing     = summary?.roles_missing     ?? EMPTY;
+  const nfrCovered       = summary?.nfr_categories_covered ?? EMPTY;
+  const nfrMissing       = summary?.nfr_categories_missing ?? EMPTY;
+  const gaps       = report.coverage?.gaps  ?? [];
+  const duplicates = report.dedupe?.merges  ?? [];
+
+  const hasCoverageData =
+    journeysCovered.length + journeysMissing.length +
+    rolesCovered.length + rolesMissing.length +
+    nfrCovered.length + nfrMissing.length > 0;
 
   return (
     <div className="space-y-4">
       {/* Coverage Summary Card */}
       <div className="rounded-xl border border-slate-300 dark:border-slate-600 p-5 bg-white dark:bg-slate-800/60 shadow-sm">
         <p className="text-sm uppercase text-slate-600 dark:text-slate-300 mb-4 font-bold">Coverage Summary</p>
+        {!hasCoverageData ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400 italic">
+            No coverage data available for this run — stories may not carry journey/role/NFR tags, or the pipeline ran without an ontology reference.
+          </p>
+        ) : (
         <div className="grid grid-cols-3 gap-4">
           {/* Journeys */}
           <div className="space-y-2">
@@ -19,19 +43,19 @@ export function GapPanel({ report }: { report: GapReport }) {
             </p>
             <div className="text-sm space-y-1">
               <p className="text-slate-800 dark:text-white">
-                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{coverage.journeys_covered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
+                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{journeysCovered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
               </p>
               <p className="text-slate-800 dark:text-white">
-                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{coverage.journeys_missing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
+                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{journeysMissing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
               </p>
             </div>
-            {coverage.journeys_covered.length > 0 && (
+            {journeysCovered.length > 0 && (
               <details className="mt-2">
                 <summary className="text-[10px] text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-300">
-                  View covered ({coverage.journeys_covered.length})
+                  View covered ({journeysCovered.length})
                 </summary>
                 <ul className="mt-1 ml-3 text-[10px] text-slate-600 dark:text-slate-300 list-disc list-inside">
-                  {coverage.journeys_covered.map((j, idx) => (
+                  {journeysCovered.map((j, idx) => (
                     <li key={idx}>{j}</li>
                   ))}
                 </ul>
@@ -46,19 +70,19 @@ export function GapPanel({ report }: { report: GapReport }) {
             </p>
             <div className="text-sm space-y-1">
               <p className="text-slate-800 dark:text-white">
-                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{coverage.roles_covered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
+                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{rolesCovered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
               </p>
               <p className="text-slate-800 dark:text-white">
-                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{coverage.roles_missing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
+                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{rolesMissing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
               </p>
             </div>
-            {coverage.roles_covered.length > 0 && (
+            {rolesCovered.length > 0 && (
               <details className="mt-2">
                 <summary className="text-[10px] text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-300">
-                  View covered ({coverage.roles_covered.length})
+                  View covered ({rolesCovered.length})
                 </summary>
                 <ul className="mt-1 ml-3 text-[10px] text-slate-600 dark:text-slate-300 list-disc list-inside">
-                  {coverage.roles_covered.map((p, idx) => (
+                  {rolesCovered.map((p, idx) => (
                     <li key={idx}>{p}</li>
                   ))}
                 </ul>
@@ -73,19 +97,19 @@ export function GapPanel({ report }: { report: GapReport }) {
             </p>
             <div className="text-sm space-y-1">
               <p className="text-slate-800 dark:text-white">
-                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{coverage.nfr_categories_covered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
+                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{nfrCovered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
               </p>
               <p className="text-slate-800 dark:text-white">
-                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{coverage.nfr_categories_missing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
+                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{nfrMissing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
               </p>
             </div>
-            {coverage.nfr_categories_covered.length > 0 && (
+            {nfrCovered.length > 0 && (
               <details className="mt-2">
                 <summary className="text-[10px] text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-300">
-                  View covered ({coverage.nfr_categories_covered.length})
+                  View covered ({nfrCovered.length})
                 </summary>
                 <ul className="mt-1 ml-3 text-[10px] text-slate-600 dark:text-slate-300 list-disc list-inside">
-                  {coverage.nfr_categories_covered.map((nfr, idx) => (
+                  {nfrCovered.map((nfr, idx) => (
                     <li key={idx}>{nfr}</li>
                   ))}
                 </ul>
@@ -93,6 +117,7 @@ export function GapPanel({ report }: { report: GapReport }) {
             )}
           </div>
         </div>
+        )}
       </div>
 
       {/* Gaps/Missing Items */}
@@ -110,31 +135,28 @@ export function GapPanel({ report }: { report: GapReport }) {
             {gaps.map((g, idx) => (
               <div
                 key={idx}
-                className={`text-sm p-3 rounded-lg border-2 ${
-                  g.severity === "high"
+                className={`text-sm p-3 rounded-lg border-2 ${g.severity === "high"
                     ? "bg-red-500/20 dark:bg-red-500/10 border-red-500/50"
-                    : g.severity === "medium"
-                    ? "bg-yellow-500/20 dark:bg-yellow-500/10 border-yellow-500/50"
-                    : "bg-slate-500/20 dark:bg-slate-500/10 border-slate-500/50"
-                }`}
+                    : g.severity === "med"
+                      ? "bg-yellow-500/20 dark:bg-yellow-500/10 border-yellow-500/50"
+                      : "bg-slate-500/20 dark:bg-slate-500/10 border-slate-500/50"
+                  }`}
               >
                 <div className="flex items-start gap-3">
                   <span
-                    className={`inline-block px-3 py-1 rounded-lg text-xs font-bold uppercase whitespace-nowrap ${
-                      g.severity === "high"
+                    className={`inline-block px-3 py-1 rounded-lg text-xs font-bold uppercase whitespace-nowrap ${g.severity === "high"
                         ? "bg-red-500/30 text-red-700 dark:text-red-200 border-2 border-red-400"
-                        : g.severity === "medium"
-                        ? "bg-yellow-500/30 text-yellow-700 dark:text-yellow-200 border-2 border-yellow-400"
-                        : "bg-slate-500/30 text-slate-700 dark:text-slate-200 border-2 border-slate-400"
-                    }`}
+                        : g.severity === "med"
+                          ? "bg-yellow-500/30 text-yellow-700 dark:text-yellow-200 border-2 border-yellow-400"
+                          : "bg-slate-500/30 text-slate-700 dark:text-slate-200 border-2 border-slate-400"
+                      }`}
                   >
-                    {g.type.replace("_", " ")}
+                    {/* g.type (not g.gap_type) matches Python GapItem.type */}
+                    {(g.type ?? "").replace(/_/g, " ")}
                   </span>
                   <div className="flex-1">
                     <p className="text-slate-900 dark:text-white leading-relaxed">{g.message}</p>
-                    {g.id && (
-                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-mono">ID: {g.id}</p>
-                    )}
+                    {/* Removed: g.id — not in MAF GapItem model */}
                   </div>
                 </div>
               </div>
@@ -149,17 +171,18 @@ export function GapPanel({ report }: { report: GapReport }) {
           <span className="text-xl">🔄</span>
           Duplicate Stories
         </p>
-        {merges.length === 0 ? (
+        {duplicates.length === 0 ? (
           <p className="text-sm text-green-600 dark:text-green-300 flex items-center gap-2 font-semibold">
             <span className="text-lg">✓</span> No duplicate stories detected.
           </p>
         ) : (
           <div className="space-y-2">
             <p className="text-xs text-slate-600 dark:text-slate-300 mb-2">
-              Found <span className="font-semibold text-yellow-600 dark:text-yellow-200">{merges.length}</span> potential merges
+              Found <span className="font-semibold text-yellow-600 dark:text-yellow-200">{duplicates.length}</span> potential duplicate(s)
             </p>
             <div className="space-y-1.5 max-h-48 overflow-auto pr-2">
-              {merges.map((m, idx) => (
+              {/* Fixed: report.duplicates (was report.dedupe.merges), m.similarity (was m.score) */}
+              {duplicates.map((m, idx) => (
                 <div key={idx} className="border border-yellow-700/30 rounded-lg p-2 bg-yellow-500/5">
                   <p className="text-xs text-slate-700 dark:text-slate-200">
                     <span className="font-semibold text-green-600 dark:text-green-300">{m.keep_id}</span>
@@ -173,9 +196,8 @@ export function GapPanel({ report }: { report: GapReport }) {
                     {" · "}
                     Strength:{" "}
                     <span
-                      className={`font-semibold ${
-                        m.strength === "strong" ? "text-red-600 dark:text-red-300" : "text-yellow-600 dark:text-yellow-300"
-                      }`}
+                      className={`font-semibold ${m.strength === "strong" ? "text-red-600 dark:text-red-300" : "text-yellow-600 dark:text-yellow-300"
+                        }`}
                     >
                       {m.strength}
                     </span>
@@ -185,31 +207,7 @@ export function GapPanel({ report }: { report: GapReport }) {
             </div>
           </div>
         )}
-
-        {/* Clusters Section */}
-        {clusters.length > 0 && (
-          <div className="mt-3 pt-3 border-t border-slate-300/50 dark:border-slate-700/50">
-            <p className="text-xs text-slate-600 dark:text-slate-400 mb-2">
-              Grouped into <span className="font-semibold text-indigo-600 dark:text-indigo-300">{clusters.length}</span> cluster(s)
-            </p>
-            <div className="space-y-1.5 max-h-40 overflow-auto pr-2">
-              {clusters.map((cluster, idx) => (
-                <div key={idx} className="border border-indigo-700/30 rounded-lg p-2 bg-indigo-500/5">
-                  <p className="text-xs text-slate-700 dark:text-slate-200">
-                    <span className="text-indigo-600 dark:text-indigo-300 font-semibold">Cluster {idx + 1}:</span>{" "}
-                    {cluster.member_ids.length} stories
-                  </p>
-                  <p className="text-[10px] text-slate-600 dark:text-slate-400 mt-0.5">
-                    Representative: <span className="font-mono text-slate-700 dark:text-slate-300">{cluster.representative_id}</span>
-                  </p>
-                  <p className="text-[10px] text-slate-600 dark:text-slate-400">
-                    Avg similarity: <span className="font-mono text-indigo-600 dark:text-indigo-300">{(cluster.avg_score * 100).toFixed(1)}%</span>
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* Removed: clusters section — not in MAF GapReport model */}
       </div>
     </div>
   );

@@ -3,9 +3,16 @@ L5 – API Specification Composer (Phase 5)
 Infers a simple API surface from user stories.
 """
 
+import re
 from typing import Any, Dict, List, Set
 
 from orchestrator.state import StorySet
+
+# Words that don't carry resource identity – dropped when building slugs.
+_FILLER = frozenset({
+    "and", "the", "for", "with", "management", "handling",
+    "processing", "of", "in", "on", "to", "by",
+})
 
 
 def _story_to_dict(story: Any) -> dict:
@@ -22,22 +29,33 @@ def _infer_resource_name(journey: str, title: str) -> str:
     """
     Very simple heuristic: prefer journey, fall back to a word from title.
     Output is a lowercase plural-ish slug, used in URLs.
+
+    Journey slugs are typically snake_case (e.g. ``patient_registration``).
+    We normalise separators before splitting so that underscores, hyphens,
+    slashes and other non-alpha characters are treated as word boundaries.
     """
     base = (journey or "").strip().lower()
     if not base:
         base = title.strip().lower()
 
-    # Pick first 1–2 words only
-    words = [w for w in base.split() if w.isalpha()]
+    # Normalise separators: underscores, hyphens, slashes, colons → spaces
+    base = re.sub(r"[_\-/:.]+", " ", base)
+
+    # Extract alphabetic tokens (≥ 2 chars to skip noise like "a", "I")
+    words = [w for w in base.split() if w.isalpha() and len(w) >= 2]
     if not words:
         return "resources"
 
-    if len(words) == 1:
-        root = words[0]
-    else:
-        root = "_".join(words[:2])
+    # Drop filler words that don't carry resource identity
+    meaningful = [w for w in words if w not in _FILLER] or words
 
-    # naive pluralization: add "s" if not already
+    # Take up to 2 meaningful words
+    if len(meaningful) == 1:
+        root = meaningful[0]
+    else:
+        root = "_".join(meaningful[:2])
+
+    # naive pluralisation: add "s" if not already
     if not root.endswith("s"):
         root = f"{root}s"
     return root
@@ -87,11 +105,67 @@ def _infer_methods_for_story(s: dict) -> Set[str]:
     return methods
 
 
-def compose_api_spec(story_set: StorySet) -> bytes:
+def compose_api_spec(story_set: StorySet, dev_plan: Any = None) -> bytes:
     """
-    Infer a simple REST-like API spec from the StorySet.
-    Output is Markdown.
+    Generate a REST-like API spec as Markdown.
+
+    If *dev_plan* is provided and contains ``api_endpoints``, those authoritative
+    endpoints are used directly (grouped by resource, with authz and schemas).
+    Otherwise, falls back to heuristic keyword inference from stories.
     """
+    # ── Authoritative path: use DevPlan endpoints when available ─────────
+    endpoints: list[dict] = []
+    if dev_plan:
+        dp = dev_plan
+        if hasattr(dp, "model_dump"):
+            dp = dp.model_dump()
+        elif hasattr(dp, "dict"):
+            dp = dp.dict()
+        if isinstance(dp, dict):
+            endpoints = dp.get("api_endpoints") or []
+
+    if endpoints:
+        return _compose_from_devplan_endpoints(endpoints)
+
+    # ── Fallback: heuristic inference from stories ───────────────────────
+    return _compose_from_stories(story_set)
+
+
+def _compose_from_devplan_endpoints(endpoints: list[dict]) -> bytes:
+    """Render API spec from authoritative DevPlan endpoints."""
+    # Group by resource
+    by_resource: Dict[str, list[dict]] = {}
+    for ep in endpoints:
+        res = ep.get("resource") or "misc"
+        by_resource.setdefault(res, []).append(ep)
+
+    lines: List[str] = []
+    lines.append("# API Specification")
+    lines.append("")
+    lines.append("> Generated from the Lead Developer agent's API endpoint definitions.")
+    lines.append(f"> {len(endpoints)} endpoint(s) across {len(by_resource)} resource(s).")
+    lines.append("")
+
+    for resource in sorted(by_resource.keys()):
+        eps = sorted(by_resource[resource], key=lambda e: (e.get("method", ""), e.get("path", "")))
+        lines.append(f"## Resource: `{resource}`")
+        lines.append("")
+        lines.append("| Method | Path | Purpose | Authz |")
+        lines.append("|--------|------|---------|-------|")
+        for ep in eps:
+            method = ep.get("method") or "?"
+            path = ep.get("path") or "?"
+            purpose = ep.get("purpose") or ""
+            authz = ", ".join(ep.get("authz") or []) or "—"
+            lines.append(f"| `{method}` | `{path}` | {purpose} | {authz} |")
+        lines.append("")
+
+    markdown = "\n".join(lines).strip() + "\n"
+    return markdown.encode("utf-8")
+
+
+def _compose_from_stories(story_set: StorySet) -> bytes:
+    """Fallback: infer API spec heuristically from story keywords."""
     # Map: resource_name -> set of methods
     resource_methods: Dict[str, Set[str]] = {}
 

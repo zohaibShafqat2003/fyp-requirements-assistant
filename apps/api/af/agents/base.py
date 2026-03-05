@@ -84,6 +84,81 @@ class AgentResult:
 # Phase E — run_with_schema (single source of truth, lives here)
 # ---------------------------------------------------------------------------
 
+def _extract_json_text(raw: str) -> str:
+    """Extract the first valid JSON object or array from a raw LLM response.
+
+    Handles:
+    - Markdown code fences (```json ... ``` or ``` ... ```)
+    - Trailing garbage / extra closing brackets after the valid JSON token
+    - Leading prose before the first { or [
+    - Internally broken JSON (missing commas, colons, unclosed brackets) via
+      json-repair fallback
+
+    Strategy:
+      1. Clean markdown fences, find first { or [
+      2. Try json.JSONDecoder.raw_decode() — handles trailing garbage.
+      3. On failure, try json_repair.repair_json() — fixes missing commas,
+         colons, unclosed strings/brackets that LLMs produce in long outputs.
+      4. Final fallback: return cleaned text and let Pydantic report the error.
+    """
+    # 1. Strip markdown code fences line-by-line
+    cleaned_lines = [
+        ln for ln in raw.strip().splitlines()
+        if not ln.strip().startswith("```")
+    ]
+    cleaned = "\n".join(cleaned_lines).strip()
+
+    # 2. Find first JSON start character
+    start = -1
+    for i, ch in enumerate(cleaned):
+        if ch in ("{", "["):
+            start = i
+            break
+    if start == -1:
+        # No JSON structure found — return as-is and let Pydantic report the error
+        return cleaned
+
+    candidate = cleaned[start:]
+
+    # 3. Try raw_decode first (fast, handles trailing chars)
+    decoder = json.JSONDecoder()
+    try:
+        obj, _ = decoder.raw_decode(cleaned, start)
+        # Re-serialise to guarantee clean JSON string (no trailing garbage)
+        return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    except json.JSONDecodeError:
+        pass
+
+    # 4. Fallback: use json-repair to fix internally broken JSON
+    try:
+        from json_repair import repair_json  # type: ignore[import-untyped]
+        repaired = repair_json(candidate, return_objects=False)
+        if isinstance(repaired, str) and repaired.strip():
+            # Re-parse and re-serialise via json.dumps to produce clean canonical
+            # JSON — Pydantic's Rust-based model_validate_json is stricter than
+            # Python's json.loads and rejects some repaired-but-non-canonical forms.
+            repaired_obj = json.loads(repaired)
+            clean = json.dumps(repaired_obj, ensure_ascii=False, separators=(",", ":"))
+            logger.info(
+                "json-repair rescued malformed JSON (input %d chars \u2192 repaired %d chars)",
+                len(candidate), len(clean),
+            )
+            return clean
+    except Exception as repair_exc:
+        logger.debug("json-repair fallback also failed: %s", repair_exc)
+
+    # 5. Check for obvious truncation (no matching closing bracket)
+    open_ch = candidate[0]
+    close_ch = "}" if open_ch == "{" else "]"
+    if candidate.rstrip()[-1:] != close_ch:
+        logger.warning(
+            "JSON appears truncated (%d chars, last=%r) — will fail parse",
+            len(candidate), candidate[-20:],
+        )
+
+    # 6. Final fallback: return as-is, let Pydantic report the error
+    return candidate
+
 @dataclass
 class AgentRunResult:
     """Normalized result from an AF agent run (schema-validated)."""
@@ -106,6 +181,7 @@ async def run_with_schema(
     max_retries: int = 2,
     strict_allowlist: bool = True,
     fail_on_schema_error: bool = True,
+    max_output_tokens: int | None = None,
 ) -> AgentRunResult:
     """Run an AF agent with schema validation and automatic retry.
 
@@ -132,7 +208,10 @@ async def run_with_schema(
         name=agent_name,
         tools=list(tools),
         middleware=[],
-        model_config={"instructions": system_instructions},
+        model_config={
+            "instructions": system_instructions,
+            **(({"max_output_tokens": max_output_tokens}) if max_output_tokens is not None else {}),
+        },
     )
 
     last_text: str | None = None
@@ -155,12 +234,7 @@ async def run_with_schema(
                 )
 
             if isinstance(last_text, str) and last_text.strip():
-                # Strip markdown code fences from prefix AND suffix
-                # e.g. ```json\n{...}\n``` or {\n...\n}\n```
-                inner = "\n".join(
-                    ln for ln in last_text.strip().splitlines()
-                    if not ln.strip().startswith("```")
-                ).strip()
+                inner = _extract_json_text(last_text)
                 return AgentRunResult(
                     value=output_model.model_validate_json(inner),
                     usage=last_usage,
@@ -174,15 +248,25 @@ async def run_with_schema(
             logger.warning("AF schema parse failed [%s] %s", agent_name, err)
 
         if attempt < max_retries:
-            msgs = list(msgs) + [
-                {
-                    "role": "system",
-                    "content": (
-                        f"Your previous response could not be parsed as {output_model.__name__}."
-                        " Return ONLY valid JSON matching the schema. No prose, no markdown."
-                    ),
-                }
-            ]
+            _is_truncation = any(
+                kw in err for kw in ("EOF", "truncat", "Unterminated", "Expecting", "Invalid JSON")
+            )
+            if _is_truncation:
+                # EOF / truncation — ask for shorter output on retry
+                repair_hint = (
+                    f"Your previous response was TRUNCATED (parse error: {err[:120]}).\n"
+                    "On this retry you MUST produce SHORTER output:\n"
+                    "- Max 4 acceptance criteria per story (each ≤ 12 words).\n"
+                    "- Max 3 flow steps per story (each ≤ 12 words).\n"
+                    "- Objective ≤ 1 short sentence.\n"
+                    "- Omit optional fields. Return ONLY valid JSON. No prose."
+                )
+            else:
+                repair_hint = (
+                    f"Your previous response could not be parsed as {output_model.__name__}."
+                    " Return ONLY valid JSON matching the schema. No prose, no markdown."
+                )
+            msgs = list(msgs) + [{"role": "system", "content": repair_hint}]
 
     if fail_on_schema_error:
         raise RuntimeError(

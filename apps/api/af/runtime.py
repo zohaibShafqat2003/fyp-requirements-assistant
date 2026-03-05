@@ -40,14 +40,14 @@ def _resolve_provider_and_model(model_config: dict[str, Any] | None) -> tuple[st
     return provider_s or None, model_id_s or None
 
 
-def _try_build_client(provider: str | None, model_id: str | None):
+def _try_build_client(provider: str | None, model_id: str | None, max_output_tokens: int | None = None):
     if provider is None:
         return None
 
     if provider == "gemini":
         from af.gemini import GeminiChatClient
 
-        return GeminiChatClient(model_id=model_id)
+        return GeminiChatClient(model_id=model_id, max_output_tokens=max_output_tokens)
 
     if provider == "openai":
         from agent_framework.openai import OpenAIChatClient
@@ -112,10 +112,11 @@ def get_agent(
             return _StubAgent(name=name, system_prompt="Reply with 'agent ok'.")
 
     provider, model_id = _resolve_provider_and_model(model_config)
+    _max_out_tok = model_config.get("max_output_tokens") if model_config else None
     client = None
     _build_error: Exception | None = None
     try:
-        client = _try_build_client(provider, model_id)
+        client = _try_build_client(provider, model_id, max_output_tokens=_max_out_tok)
     except Exception as exc:
         _build_error = exc
         client = None

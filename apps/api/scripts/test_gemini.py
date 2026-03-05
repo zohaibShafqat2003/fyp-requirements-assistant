@@ -31,7 +31,7 @@ def main() -> None:
     if not api_key:
         raise SystemExit(f"GEMINI_API_KEY is not set. (Checked {env_path})")
 
-    model_id = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+    model_id = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
     print("GEMINI_API_KEY loaded (first 6 chars):", api_key[:6], "********")
     print("Using model:", model_id)

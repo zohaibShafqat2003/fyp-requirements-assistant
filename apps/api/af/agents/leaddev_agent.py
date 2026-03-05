@@ -23,11 +23,45 @@ class LeadDevAFAgent(BaseAFAgent):
         stories: list[dict[str, Any]],
         uiux_pack: dict[str, Any] | None,
         context_pack: dict[str, Any] | None,
+        rich_quality_flags: dict[str, Any] | None = None,
+        rich_capabilities: list[dict] | None = None,
     ) -> list[dict[str, str]]:
+        # Build NFR block from quality flags (anti-hallucination win)
+        _nfr_block = ""
+        if rich_quality_flags:
+            nfrs = []
+            if rich_quality_flags.get("rbac"):        nfrs.append("RBAC with least-privilege enforcement")
+            if rich_quality_flags.get("mfa"):         nfrs.append("MFA required for privileged accounts")
+            if rich_quality_flags.get("audit_logs"):  nfrs.append("Tamper-evident audit logging on all write operations")
+            if rich_quality_flags.get("rate_limits"): nfrs.append("API rate limiting and brute-force protection")
+            avail = rich_quality_flags.get("availability", "business_hours")
+            if avail == "24x7":    nfrs.append("99.9%+ availability with automated failover")
+            elif avail == "extended": nfrs.append("Extended hours availability with defined maintenance window")
+            if rich_quality_flags.get("dr"):          nfrs.append("Disaster Recovery plan with defined RPO and RTO")
+            if rich_quality_flags.get("monitoring"):  nfrs.append("Real-time monitoring and alerting")
+            if rich_quality_flags.get("payment_provider"): nfrs.append("PCI DSS compliant payment processing via tokenised gateway")
+            if nfrs:
+                _nfr_block = "\nRequired NFR Controls:\n" + "\n".join(f"  - {n}" for n in nfrs)
+
+        # Build entity hints from capabilities
+        _entity_block = ""
+        if rich_capabilities:
+            entity_lines = []
+            for cap in rich_capabilities:
+                ents = cap.get("entities", [])
+                if ents:
+                    entity_lines.append(f"  - {cap.get('label', cap.get('module_id'))}: {', '.join(ents[:6])}")
+            if entity_lines:
+                _entity_block = "\nCapability Entity Hints (for DB/API design):\n" + "\n".join(entity_lines)
+
         return [
             {
                 "role": "system",
-                "content": "You are a Lead Developer Agent. Produce DevPlan as strict JSON.",
+                "content": (
+                    "You are a Lead Developer Agent. Produce DevPlan as strict JSON.\n"
+                    "When NFR controls are listed, include them in your nfr_controls array.\n"
+                    "When entity hints are provided, use them as the basis for data_models and api_endpoints."
+                ),
             },
             {
                 "role": "user",
@@ -37,6 +71,8 @@ class LeadDevAFAgent(BaseAFAgent):
                     f"Domain: {(context_pack or {}).get('domain')}\n"
                     f"Story count: {len(list(stories or []))}\n"
                     f"UIUX present: {bool(uiux_pack)}\n"
+                    f"{_nfr_block}"
+                    f"{_entity_block}\n"
                     "Return: a JSON object matching DevPlan schema."
                 ),
             },
@@ -78,6 +114,9 @@ async def run_leaddev_agent_af(
     domain_pack: dict[str, Any] | None,
     rag_hits: list[dict[str, Any]] | None,
     rag_manifest_hash: str | None,
+    # V2 rich fields
+    rich_quality_flags: dict[str, Any] | None = None,
+    rich_capabilities: list[dict] | None = None,
 ) -> AgentResult:
     brief_d = dict(brief or {})
     stories_d = list(stories or [])
@@ -90,6 +129,8 @@ async def run_leaddev_agent_af(
             stories=stories_d,
             uiux_pack=uiux_pack,
             context_pack=context_pack,
+            rich_quality_flags=rich_quality_flags,
+            rich_capabilities=rich_capabilities,
         )
         context_items = [
             {
@@ -122,7 +163,86 @@ async def run_leaddev_agent_af(
     instructions = (
         "You are the Lead Developer Agent.\n"
         "Return ONLY valid JSON matching this exact JSON Schema. "
-        "No prose, no markdown, no code fences.\n"
+        "No prose, no markdown, no code fences.\n\n"
+        "## ARCHITECTURE CONSTRAINT (MANDATORY)\n"
+        "Architecture MUST be **modular monolith** (single FastAPI service, domain modules). "
+        "Do NOT use microservices. deployment_notes MUST say 'modular monolith'.\n\n"
+        "## DEV PLAN QUALITY RULES (MANDATORY)\n\n"
+        "api_endpoints[]:\n"
+        "  - MUST include .authz (list of roles allowed)\n"
+        "  - MUST include .request_schema (field→type map for body/query params)\n"
+        "  - MUST include .response_schema (field→type map for response)\n"
+        "  - MUST include .purpose (human-readable action description)\n"
+        "  - MUST include PATCH endpoints for partial updates (optimistic lock via version)\n"
+        "  - MUST include DELETE endpoints (soft-delete, sets deleted_at)\n"
+        "  - GET list endpoints MUST include cursor-based pagination params (page, limit, cursor, sort, filter)\n"
+        "  - No endpoint without versioning prefix consideration (v1)\n"
+        "  - MUST include GET /audit-logs/verify (authz: [Admin, Compliance Officer], params: from/to datetime, returns: integrity_status + first_broken_index)\n"
+        "  - POST endpoints for payment, billing, booking, appointment, invoice, or integration resources MUST include idempotency_key in request_schema\n"
+        "  - GET endpoints for sensitive/PHI resources (patient, medical, prescription, lab, billing, appointment, invoice) MUST include access_reason in request_schema\n"
+        "  - For healthcare domains: Pharmacist role MUST appear in authz for prescription-related GET endpoints (read-only)\n"
+        "  - For healthcare domains: Compliance Officer role MUST appear in authz for audit-logs endpoints\n"
+        "  - Use plural kebab-case for audit resource: /audit-logs (NOT /audit_log or /audit-log)\n\n"
+        "data_models[]:\n"
+        "  - MUST include .fields[] with {name, type, constraints}\n"
+        "  - MUST include .relations[] with {target, type, foreign_key} where applicable\n"
+        "  - Minimum 5 fields per model (id, created_at, updated_at + domain fields)\n"
+        "  - MUST include: deleted_at (NULLABLE, soft-delete), version (integer, optimistic lock), owner_role (row-level access)\n"
+        "  - Sensitive/PII fields MUST have ENCRYPTED_PII constraint (or ENCRYPTED_PHI for healthcare domains)\n"
+        "  - AuditLogs model MUST have prev_hash and row_hash fields for tamper-proof hash chaining\n"
+        "  - Mandatory models: User, AuditLogs, Notification, SystemSetting (always present)\n\n"
+        "tasks[]:\n"
+        "  - MUST include .depends_on[] (task IDs this task blocks on)\n"
+        "  - MUST include .story_ids[] (user story IDs this task implements) for feature tasks\n"
+        "  - Infrastructure tasks (DB, RBAC, Encryption, Secrets, AuditInfra, Pagination, etc.) MUST have EMPTY story_ids[] — they are NFR-driven cross-cutting concerns, not traceable to individual stories\n"
+        "  - Only feature-implementation tasks (API endpoints, UI integration) should list the specific story_ids[] they implement\n"
+        "  - Ordering: DB → RBAC → Encryption → Secrets → AuditInfra → API → Pagination → ErrorMiddleware → APIGateway → RateLimiting → Cache → Compliance → UI → Tests → Docs\n"
+        "  - MUST include explicit tasks for: RBAC middleware, encryption (sensitive field-level), audit immutability,\n"
+        "    secrets management (vault, env injection, key rotation),\n"
+        "    API gateway (CORS, versioning), rate limiting (per-user/per-role throttling, token bucket, Redis counters),\n"
+        "    pagination framework (cursor-based, consistent meta envelope),\n"
+        "    centralized error middleware (global exception handler, standard error envelope, correlation IDs),\n"
+        "    compliance (data retention scheduler, secure archival, log export signing),\n"
+        "    caching (Redis)\n\n"
+        "nfr_controls[]:\n"
+        "  - At least 8 categories: security, performance, audit, error_handling, data_protection, concurrency, secrets_management, compliance\n"
+        "  - Each MUST have .controls[] with 3+ specific implementation controls\n"
+        "  - Security MUST include: token refresh strategy, key management definition\n"
+        "  - Audit MUST include: tamper-proof strategy (hash chaining), integrity verification\n"
+        "  - Data protection MUST include: field-level encryption mapping, key rotation policy\n"
+        "  - Concurrency MUST include: optimistic locking, resource-level locking for time-slot resources\n"
+        "  - Secrets management MUST include: vault integration, env injection, automatic rotation schedule, access audit\n"
+        "  - Compliance MUST include: data retention scheduler, secure archival (encrypted cold storage), log export signing (SHA-256 + RSA)\n"
+        "  - FORBIDDEN vague controls: 'ensure security', 'add monitoring'\n\n"
+        "architecture_notes[]:\n"
+        "  - MUST define service boundary definitions appropriate to the domain\n"
+        "  - MUST define domain-driven separation strategy\n"
+        "  - MUST define database isolation policy (schema-per-context or database-per-service)\n"
+        "  - MUST define API versioning strategy\n"
+        "  - MUST define audit event taxonomy with standardized action names: "
+        "{resource}.created, {resource}.updated, {resource}.deleted, {resource}.viewed, "
+        "auth.login, auth.logout, rbac.permission_denied, audit.integrity_check\n"
+        "  - MUST define audit log block signing strategy: daily segmentation, RSA-2048 signing via vault, "
+        "public key published for verification, SHA-256 hash algorithm\n\n"
+        "ui_contracts[]:\n"
+        "  - MUST contain exactly one entry for every screen in uiux_pack.screens\n"
+        "  - Each entry MUST set screen_name to the screen's exact name field\n"
+        "  - Each entry MUST set derived_from_story_ids to the screen's derived_from_story_ids list\n"
+        "  - Each entry MUST set api_calls[] to the api_endpoints this screen calls: "
+        "match by the screen's journey keyword against the endpoint's resource field "
+        "(e.g. journey 'patient_onboarding' → resource 'patients', 'audit_and_compliance' → 'audit-logs'). "
+        "Include 2-6 relevant endpoints as {method, path, purpose} objects.\n"
+        "  - Each entry MUST set permissions_required to the roles required to view/use this screen "
+        "(derive from the authz fields of the matched api_endpoints)\n"
+        "  - Each entry MUST set audit_events_emitted to 3 audit log event strings: "
+        "page_view event, create/update mutation event, permission-denied event\n"
+        "  - If uiux_pack is empty/missing, produce an empty ui_contracts[]\n\n"
+        "error_envelope:\n"
+        "  - MUST define both success_response and error_response templates\n"
+        "  - error_response MUST include code, message, details[], correlation_id\n\n"
+        "deployment_notes[]:\n"
+        "  - At least 5 entries covering: architecture, database, auth, CI/CD, monitoring, caching, DR\n"
+        "  - MUST include capacity target (e.g. 200 concurrent users)\n\n"
         f"Schema: {_schema_json}"
     )
     messages = [

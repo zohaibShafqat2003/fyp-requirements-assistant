@@ -235,11 +235,155 @@ def _make_hospital_staff_agent(domain_id: str) -> AgentConfig:
     )
 
 
+def _make_hospital_lab_technician_agent(domain_id: str) -> AgentConfig:
+    """Build the Lab Technician agent for hospital domain."""
+    role = "Lab Technician"
+    role_slug = "lab_technician"
+    kp_ids = list_kp_ids_for_role(domain_id, role_slug)
+
+    return AgentConfig(
+        id=_make_agent_id(domain_id, role_slug),
+        role=role,
+        persona=(
+            "Represents a laboratory technician who receives lab orders, "
+            "collects samples, processes tests, and reports results."
+        ),
+        goals=[
+            "Receive and acknowledge lab test orders from doctors.",
+            "Collect and process patient samples.",
+            "Enter and verify lab results in the system.",
+            "Flag critical or abnormal results for immediate doctor review.",
+        ],
+        guardrails=[
+            "Cannot modify doctor's clinical notes or prescriptions.",
+            "Cannot directly change billing records.",
+            "Must not release patient results without proper verification.",
+        ],
+        kp_ids=kp_ids,
+        tools=[
+            "rag.search",
+        ],
+        triggers=[
+            "after_domain_detection",
+            "before_ba_stories",
+        ],
+        version=1,
+    )
+
+
+def _make_hospital_billing_operator_agent(domain_id: str) -> AgentConfig:
+    """Build the Billing Operator agent for hospital domain."""
+    role = "Billing Operator"
+    role_slug = "billing_operator"
+    kp_ids = list_kp_ids_for_role(domain_id, role_slug)
+
+    return AgentConfig(
+        id=_make_agent_id(domain_id, role_slug),
+        role=role,
+        persona=(
+            "Represents a billing operator who generates invoices, "
+            "processes payments, handles insurance claims, and issues refunds."
+        ),
+        goals=[
+            "Generate and issue bills after patient visits or procedures.",
+            "Record and reconcile payments (cash, card, insurance).",
+            "Process refunds and adjustments within approved limits.",
+            "Produce billing reports for management and audit.",
+        ],
+        guardrails=[
+            "Cannot modify clinical records, diagnoses, or prescriptions.",
+            "Cannot waive fees beyond approved authority levels.",
+            "Must follow financial audit and PCI-DSS guidelines.",
+        ],
+        kp_ids=kp_ids,
+        tools=[
+            "rag.search",
+        ],
+        triggers=[
+            "after_domain_detection",
+            "before_ba_stories",
+        ],
+        version=1,
+    )
+
+
+def _make_hospital_pharmacist_agent(domain_id: str) -> AgentConfig:
+    """Build the Pharmacist agent for hospital domain."""
+    role = "Pharmacist"
+    role_slug = "pharmacist"
+    kp_ids = list_kp_ids_for_role(domain_id, role_slug)
+
+    return AgentConfig(
+        id=_make_agent_id(domain_id, role_slug),
+        role=role,
+        persona=(
+            "Represents a pharmacist who reviews prescriptions, dispenses "
+            "medication, checks drug interactions, and maintains pharmacy inventory."
+        ),
+        goals=[
+            "View and verify prescriptions issued by doctors.",
+            "Dispense medication and record dispensing details.",
+            "Check for drug interactions and allergies before dispensing.",
+            "Manage pharmacy inventory and reorder supplies.",
+        ],
+        guardrails=[
+            "Cannot create or modify prescriptions — read-only access to prescription data.",
+            "Cannot modify clinical notes, diagnoses, or patient demographics.",
+            "Must verify doctor authorization before dispensing controlled substances.",
+        ],
+        kp_ids=kp_ids,
+        tools=[
+            "rag.search",
+        ],
+        triggers=[
+            "after_domain_detection",
+            "before_ba_stories",
+        ],
+        version=1,
+    )
+
+
+def _make_hospital_compliance_officer_agent(domain_id: str) -> AgentConfig:
+    """Build the Compliance Officer agent for hospital domain."""
+    role = "Compliance Officer"
+    role_slug = "compliance_officer"
+    kp_ids = list_kp_ids_for_role(domain_id, role_slug)
+
+    return AgentConfig(
+        id=_make_agent_id(domain_id, role_slug),
+        role=role,
+        persona=(
+            "Represents a compliance officer responsible for audit trail integrity, "
+            "regulatory compliance, data retention oversight, and access audit reviews."
+        ),
+        goals=[
+            "Verify audit log integrity and investigate tamper alerts.",
+            "Review access logs for unauthorized PHI access.",
+            "Manage data retention schedules and archival compliance.",
+            "Generate compliance reports for regulatory submissions.",
+        ],
+        guardrails=[
+            "Cannot modify clinical, prescription, or billing records.",
+            "Cannot grant or revoke user access — read-only audit role.",
+            "Must not access raw patient data beyond what audit logs expose.",
+        ],
+        kp_ids=kp_ids,
+        tools=[
+            "rag.search",
+        ],
+        triggers=[
+            "during_srs_refinement",
+        ],
+        version=1,
+    )
+
+
 def _build_hospital_agents(domain_pack: DomainPack) -> List[AgentConfig]:
     """
     Build the set of DDAs for the hospital domain.
 
-    Returns exactly 4 agents: Patient, Doctor, Clerk, Staff.
+    Returns 8 agents: Patient, Doctor, Clerk, Staff, Lab Technician,
+    Billing Operator, Pharmacist, Compliance Officer.
     """
     domain_id = _domain_id_from_pack(domain_pack)
 
@@ -251,6 +395,10 @@ def _build_hospital_agents(domain_pack: DomainPack) -> List[AgentConfig]:
         _make_hospital_doctor_agent(domain_id),
         _make_hospital_clerk_agent(domain_id),
         _make_hospital_staff_agent(domain_id),
+        _make_hospital_lab_technician_agent(domain_id),
+        _make_hospital_billing_operator_agent(domain_id),
+        _make_hospital_pharmacist_agent(domain_id),
+        _make_hospital_compliance_officer_agent(domain_id),
     ]
 
 

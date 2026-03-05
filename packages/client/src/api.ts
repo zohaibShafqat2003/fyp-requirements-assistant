@@ -1,5 +1,6 @@
 import type {
-  BriefInput,
+  Brief,
+  RichBrief,
   Session,
   BundleLinks,
   OkEnvelope
@@ -27,11 +28,41 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return json as T;
 }
 
-export async function createSession(brief: BriefInput) {
-  const resp = await request<OkEnvelope<Session>>("/sessions/", {
-    method: "POST",
-    body: JSON.stringify(brief)
-  });
+/**
+ * startMafRun (V2)
+ * ----------------
+ * Calls POST /maf/hello with a RichBrief payload (V2 contract).
+ * The backend derives the legacy brief internally for backward compat.
+ * Returns { run_id, session_id } from the MAF pipeline.
+ *
+ * Phase 1: UI sends rich_brief only; backend derives legacy brief.
+ * Phase 2: brief field will be deprecated server-side.
+ */
+export async function startMafRun(richBrief: RichBrief) {
+  const resp = await request<OkEnvelope<{ run_id: string; session_id: string }>>(
+    "/maf/hello",
+    {
+      method: "POST",
+      body: JSON.stringify({ rich_brief: richBrief })
+    }
+  );
+  return resp.data;
+}
+
+/**
+ * startMafRunLegacy
+ * -----------------
+ * Legacy wrapper for callers that still use the old Brief shape.
+ * @deprecated Use startMafRun with RichBrief instead.
+ */
+export async function startMafRunLegacy(brief: Brief) {
+  const resp = await request<OkEnvelope<{ run_id: string; session_id: string }>>(
+    "/maf/hello",
+    {
+      method: "POST",
+      body: JSON.stringify({ brief })
+    }
+  );
   return resp.data;
 }
 
@@ -39,17 +70,6 @@ export async function getSession(sessionId: string) {
   const resp = await request<OkEnvelope<Session>>(`/sessions/${sessionId}`, {
     method: "GET"
   });
-  return resp.data;
-}
-
-export async function startRun(sessionId: string, brief: BriefInput) {
-  const resp = await request<OkEnvelope<Record<string, unknown>>>(
-    `/crew/run/${sessionId}`,
-    {
-      method: "POST",
-      body: JSON.stringify(brief)
-    }
-  );
   return resp.data;
 }
 

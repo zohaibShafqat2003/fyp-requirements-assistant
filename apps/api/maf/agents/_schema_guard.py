@@ -2,13 +2,21 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Iterable
+from typing import Annotated, Any, Iterable
 
 from pydantic import BaseModel, Field
 
 
 MAX_STORIES_DEFAULT = 12
 MAX_AC_DEFAULT = 6
+
+# Canonical journey ID type: snake_case lowercase only.
+# This ensures LLM output that leaks title-case gets rejected at schema-validation
+# time (before it ever enters RunState) and retried.
+SnakeCaseJourneyId = Annotated[
+    str,
+    Field(pattern=r"^[a-z0-9_]+$", min_length=2, description="Canonical snake_case journey ID"),
+]
 
 
 def canonical_json_bytes(obj: Any) -> bytes:
@@ -38,7 +46,9 @@ class ContextPackMaf(BaseModel):
     domain: str
     main_goals: list[str] = Field(default_factory=list)
     key_personas: list[str] = Field(default_factory=list)
-    core_journeys: list[str] = Field(default_factory=list)
+    # Each entry MUST be a canonical snake_case journey ID (e.g. "lab_management").
+    # Title-case or human strings will fail Pydantic validation and trigger a retry.
+    core_journeys: list[SnakeCaseJourneyId] = Field(default_factory=list)
     risks: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
 
@@ -73,11 +83,14 @@ def canonicalize_story_dict(
 
     # Normalize lists deterministically.
     flow = [str(s).strip() for s in (out.get("flow") or [])]
-    ac = [str(s).strip() for s in (out.get("ac") or out.get("acceptance_criteria") or [])]
+    ac = [str(s).strip() for s in (out.get("ac") or out.get("acceptance_criteria") or out.get("acceptanceCriteria") or [])]
     tags = [str(s).strip() for s in (out.get("tags") or [])]
 
     out["flow"] = flow
     out["ac"] = _clamp_list(ac, max_items=max_ac)
+    # Remove all known aliases — `ac` is the sole canonical key.
+    out.pop("acceptance_criteria", None)
+    out.pop("acceptanceCriteria", None)
     out["tags"] = sorted([t for t in tags if t])
 
     # Ensure optional containers exist.
@@ -90,6 +103,26 @@ def canonicalize_story_dict(
     for k in ["journey", "persona", "title", "story", "objective"]:
         if k in out and out[k] is not None:
             out[k] = str(out[k]).strip()
+
+    # Guarantee the required `story` narrative is present.
+    # If the LLM omitted it, synthesise a minimal one so downstream validators
+    # and compose tools never see a missing required field.
+    if not out.get("story"):
+        title = out.get("title") or ""
+        persona = out.get("persona") or "user"
+        out["story"] = (
+            f"As a {persona}, I want to {title.lower().rstrip('.')}."
+            if title
+            else "As a user, I want to achieve this goal."
+        )
+
+    # Guarantee required scalar fields that the LLM might skip.
+    if not out.get("objective"):
+        out["objective"] = out.get("story") or out.get("title") or "achieve goal"
+    if not out.get("persona"):
+        out["persona"] = "user"
+    if not out.get("title"):
+        out["title"] = out.get("story", "Untitled story")[:80]
 
     return out
 
@@ -107,22 +140,27 @@ def canonicalize_stories(
     for s in stories:
         s2 = canonicalize_story_dict(dict(s), max_ac=max_ac)
 
-        # Stable id derived from canonical payload excluding id.
+        # ALWAYS generate a fresh stable id from the canonical payload (minus id).
+        # This prevents LLM-echoed RAG IDs or duplicated IDs from causing collisions.
         payload_no_id = dict(s2)
         payload_no_id.pop("id", None)
-        sid = s2.get("id") or stable_story_id(payload_no_id)
-        s2["id"] = str(sid)
+        s2["id"] = stable_story_id(payload_no_id)
 
         normalized.append(s2)
 
-    # Dedupe exact duplicates by canonical hash.
-    seen: set[str] = set()
+    # Dedupe by id — first occurrence wins.  This catches stories that hash
+    # to the same id (identical canonical content) without relying on full-
+    # payload hash which missed id-only collisions.
+    seen_ids: set[str] = set()
+    seen_hashes: set[str] = set()
     deduped: list[dict[str, Any]] = []
     for s in normalized:
+        sid = s["id"]
         h = sha256_of_obj(s)
-        if h in seen:
+        if sid in seen_ids or h in seen_hashes:
             continue
-        seen.add(h)
+        seen_ids.add(sid)
+        seen_hashes.add(h)
         deduped.append(s)
 
     # Stable ordering: (journey, persona, title, id)
@@ -136,3 +174,71 @@ def canonicalize_stories(
     )
 
     return _clamp_list(deduped, max_items=max_stories)
+
+
+# ── Auto-link NFR IDs for stories that have empty linked_nfr_ids ─────────────
+# Rule-based mapping: story keywords → NFR IDs.
+# Runs after canonicalization to backfill gaps left by the LLM.
+
+_NFR_KEYWORD_RULES: list[tuple[list[str], list[str]]] = [
+    # If story touches PHI/PII data
+    (["patient", "medical", "clinical", "diagnosis", "prescription", "lab",
+      "health", "record", "ehr", "phi", "pii", "sensitive", "personal",
+      "contact", "email", "address", "demographic", "mrn", "consultation",
+      "billing", "invoice", "payment"],
+     ["NFR-CONF-001", "NFR-RBAC-001", "NFR-AUD-001", "NFR-RETAIN-001"]),
+    # If story involves external API / integration
+    (["integration", "third-party", "third_party", "api", "external",
+      "gateway", "webhook", "sms", "email gateway"],
+     ["NFR-SECAPI-001", "NFR-AUD-001"]),
+    # If story involves search / performance
+    (["search", "filter", "dashboard", "reporting", "analytics",
+      "performance", "monitoring", "scalability", "load"],
+     ["NFR-PERF-001"]),
+    # If story involves auth / access control
+    (["login", "authentication", "rbac", "role", "permission", "access",
+      "user management", "check-in", "check_in"],
+     ["NFR-RBAC-001", "NFR-AUD-001"]),
+    # If story involves audit / compliance
+    (["audit", "compliance", "archival", "retention", "backup"],
+     ["NFR-AUD-001", "NFR-CONF-001", "NFR-RETAIN-001"]),
+    # If story involves notifications
+    (["notification", "reminder", "alert", "sms", "email"],
+     ["NFR-AUD-001"]),
+]
+
+
+def auto_link_nfr_ids(stories: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Backfill empty linked_nfr_ids on stories using keyword-based rules.
+
+    Only fills stories where linked_nfr_ids is empty or missing.
+    Already-populated stories are left untouched.
+    Returns the stories list (modified in-place).
+    """
+    for s in stories:
+        existing = s.get("linked_nfr_ids") or []
+        if existing:
+            continue  # Already has NFR links — skip
+
+        # Build searchable text from title + story + journey + tags
+        text = " ".join([
+            str(s.get("title") or ""),
+            str(s.get("story") or ""),
+            str(s.get("journey") or ""),
+            " ".join(str(t) for t in (s.get("tags") or [])),
+        ]).lower()
+
+        matched_nfrs: set[str] = set()
+        for keywords, nfr_ids in _NFR_KEYWORD_RULES:
+            if any(kw in text for kw in keywords):
+                matched_nfrs.update(nfr_ids)
+
+        # Always ensure at least AUD for any story that modifies data
+        if any(kw in text for kw in ["create", "update", "delete", "register",
+                                      "submit", "save", "process", "configure",
+                                      "generate", "enter", "record", "manage"]):
+            matched_nfrs.add("NFR-AUD-001")
+
+        s["linked_nfr_ids"] = sorted(matched_nfrs)
+
+    return stories

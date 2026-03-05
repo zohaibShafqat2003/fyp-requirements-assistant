@@ -5,7 +5,8 @@ from typing import Any
 
 from orchestrator.trace import emit_trace
 
-from maf.state.contracts import UIUXPack, InformationArchitecture, IASection, ScreenSpec, DesignTokens
+from maf.state.contracts import UIUXPack, InformationArchitecture, IASection, ScreenSpec, DesignTokens, UIContract
+from maf.agents.story_selector import select_screens_round_robin, UIUX_MAX_SCREENS
 
 
 def _stable_unique(items: list[str]) -> list[str]:
@@ -23,32 +24,124 @@ def _stable_unique(items: list[str]) -> list[str]:
     return out
 
 
-def _infer_screens_from_stories(stories: list[dict[str, Any]]) -> list[str]:
-    # Deterministic mapping from story titles/tags to a minimal screen set.
-    keywords = []
+def _screens_from_stories(stories: list[dict[str, Any]]) -> list[ScreenSpec]:
+    """Build one ScreenSpec per story, tagged with its journey, capped at UIUX_MAX_SCREENS round-robin.
+
+    Each screen now carries:
+      - derived_from_story_ids  (traceability)
+      - ui_acceptance_criteria  (per-screen, testable + RBAC-aware)
+      - states                  (loading / empty / error / success)
+      - permissions_required    (from story persona → role needed)
+    """
+    raw: list[ScreenSpec] = []
+    seen_names: set[str] = set()
     for s in stories:
-        title = str(s.get("title") or "").lower()
-        tags = [str(t).lower() for t in (s.get("tags") or [])]
-        keywords.extend([title, *tags])
+        title = str(s.get("title") or "").strip()
+        journey = str(s.get("journey") or "").strip() or None
+        persona = str(s.get("persona") or "User").strip()
+        story_id = str(s.get("id") or "").strip()
+        jn = (journey or "this module").replace("_", " ")
+        if not title or title.lower() in seen_names:
+            continue
+        seen_names.add(title.lower())
 
-    def has_any(*subs: str) -> bool:
-        return any(sub in k for k in keywords for sub in subs)
+        # Per-screen UI acceptance criteria derived from story ACs + RBAC
+        story_acs = list(s.get("ac") or [])
+        ui_acs = [
+            f"Screen layout matches the described flow steps for {title}.",
+            f"Only users with {persona} role can access this screen (RBAC enforced).",
+            f"All form inputs include client-side validation with inline error messages.",
+            f"Empty state displays a descriptive message when no {jn} data exists.",
+            f"Loading state shows a skeleton/spinner within 200 ms of navigation.",
+            f"Error state shows actionable guidance with a retry option.",
+        ]
+        # Carry over the first 2 strongest story ACs that mention audit/state/validation
+        _strong_kw = ("audit", "log", "timestamp", "status", "validated", "rejected", "rbac", "role")
+        for ac in story_acs:
+            if any(kw in ac.lower() for kw in _strong_kw):
+                ui_acs.append(ac)
+                if len(ui_acs) >= 8:
+                    break
 
-    screens: list[str] = ["Home"]
-    if has_any("login", "auth", "sign in"):
-        screens.append("Sign In")
-    if has_any("profile", "account", "settings"):
-        screens.append("Profile")
-    if has_any("search", "browse", "catalog"):
-        screens.append("Search")
-    if has_any("create", "add", "new"):
-        screens.append("Create")
-    if has_any("review", "approve", "verify"):
-        screens.append("Review")
-    if has_any("report", "analytics", "dashboard"):
-        screens.append("Dashboard")
+        raw.append(
+            ScreenSpec(
+                name=title,
+                purpose=str(s.get("objective") or s.get("story") or f"Screen for {title}")[:200],
+                journey=journey,
+                components=["Header", "Content", "Primary Action"],
+                derived_from_story_ids=[story_id] if story_id else [],
+                ui_acceptance_criteria=ui_acs,
+                states={
+                    "loading": f"Skeleton placeholder shown while {jn} data loads.",
+                    "empty": f"Informational message displayed when no {jn} records exist.",
+                    "error": f"Error banner with description and retry action shown on failure.",
+                    "success": f"{jn.title()} action completed; confirmation toast with summary displayed.",
+                },
+                permissions_required=[persona],
+            )
+        )
+    return select_screens_round_robin(raw, max_screens=UIUX_MAX_SCREENS)
 
-    return _stable_unique(screens)
+
+def _build_components(screen: ScreenSpec) -> list[str]:
+    """Derive a sensible component list from the screen name when the LLM leaves it empty."""
+    name_lower = screen.name.lower()
+    comps: list[str] = ["Page Header"]
+
+    # Form-oriented / write screens
+    if any(kw in name_lower for kw in (
+        "register", "create", "add", "new", "configure",
+        "update", "edit", "dispense", "send", "record",
+        "archive", "schedule", "order",
+    )):
+        comps += ["Form", "Input Fields", "Validation Messages", "Submit Button"]
+
+    # List / search / table screens
+    if any(kw in name_lower for kw in (
+        "search", "list", "viewer", "log", "manage",
+        "accounts", "records", "inventory", "history",
+    )):
+        comps += ["Search Bar", "Data Table", "Pagination Controls", "Filter Panel"]
+
+    # Report / analytics screens
+    if any(kw in name_lower for kw in ("report", "analytics", "dashboard")):
+        comps += ["Report Parameters", "Chart / Data Visualization", "Export Button"]
+
+    # Notification / alert screens
+    if any(kw in name_lower for kw in ("notification", "alert")):
+        comps += ["Recipient Selector", "Message Composer", "Send Button"]
+
+    # Fallback — always have at least something beyond the header
+    if len(comps) == 1:
+        comps += ["Content Area", "Primary Action"]
+
+    return comps
+
+
+def _build_ui_contracts(screens: list[ScreenSpec]) -> list[UIContract]:
+    """Generate UIContract objects deterministically from each screen spec."""
+    contracts: list[UIContract] = []
+    for sc in screens:
+        # Derive a snake-case resource name from the screen name
+        resource = sc.name.lower().replace(" ", "_").replace("-", "_")
+        api_calls = [
+            {"method": "GET",  "path": f"/{resource}",       "purpose": f"List {sc.name} records"},
+            {"method": "POST", "path": f"/{resource}",       "purpose": f"Create a new {sc.name} entry"},
+            {"method": "PUT",  "path": f"/{resource}/{{id}}", "purpose": f"Update an existing {sc.name} entry"},
+        ]
+        audit_events = [
+            f"{resource}.viewed",
+            f"{resource}.created",
+            f"{resource}.updated",
+        ]
+        contracts.append(UIContract(
+            screen_name=sc.name,
+            derived_from_story_ids=list(sc.derived_from_story_ids or []),
+            api_calls=api_calls,
+            permissions_required=list(sc.permissions_required or []),
+            audit_events_emitted=audit_events,
+        ))
+    return contracts
 
 
 def build_uiux_pack(
@@ -68,19 +161,11 @@ def build_uiux_pack(
 
     sections = [IASection(name="Home", purpose="Entry point for the product")]
     for j in journeys[:10]:
-        sections.append(IASection(name=j.title(), purpose=f"Journey: {j}"))
+        sections.append(IASection(name=j.replace("_", " ").title(), purpose=f"Journey: {j}"))
 
     nav = ["Home", *[s.name for s in sections[1:]]]
 
-    screen_names = _infer_screens_from_stories(stories)
-    screens = [
-        ScreenSpec(
-            name=n,
-            purpose=f"Primary screen: {n}",
-            components=["Header", "Content", "Primary Action"],
-        )
-        for n in screen_names
-    ]
+    screens = _screens_from_stories(stories)
 
     # Simple deterministic tokens; do not invent branding.
     tokens = DesignTokens(
@@ -89,15 +174,14 @@ def build_uiux_pack(
         spacing=["xs", "sm", "md", "lg"],
     )
 
-    # UI acceptance criteria keyed by story id (stable ordering).
+    # Pack-level ui_acceptance_criteria — screen-name-keyed index that mirrors
+    # each ScreenSpec's ui_acceptance_criteria for quick lookup by consumers.
     ui_ac: dict[str, list[str]] = {}
-    for s in stories:
-        sid = str(s.get("id") or "")
-        if not sid:
-            continue
-        ui_ac[sid] = [
-            "UI matches the described flow steps.",
-            "All required inputs have validation and helpful error messages.",
+    for sc in screens:
+        ui_ac[sc.name] = list(sc.ui_acceptance_criteria) if sc.ui_acceptance_criteria else [
+            f"Screen '{sc.name}' layout matches the described flow steps.",
+            "All form inputs include client-side validation with inline error messages.",
+            "Error state shows actionable guidance with a retry option.",
         ]
 
     risks = [
@@ -105,11 +189,14 @@ def build_uiux_pack(
         "Accessibility requirements may be under-specified; add measurable ACs.",
     ]
 
+    ui_contracts = _build_ui_contracts(screens)
+
     pack = UIUXPack(
         information_architecture=InformationArchitecture(sections=sections, navigation=nav),
         screens=screens,
         design_tokens=tokens,
         ui_acceptance_criteria={k: ui_ac[k] for k in sorted(ui_ac.keys())},
+        ui_contracts=ui_contracts,
         risks=sorted(_stable_unique(risks), key=lambda x: x.lower()),
     )
 

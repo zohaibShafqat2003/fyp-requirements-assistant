@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ModelConfig:
     provider: str = "gemini"
-    model_id: str = "gemini-2.5-flash-lite"
+    model_id: str = "gemini-2.5-flash"
     temperature: float = 0.0
     seed: int = 42
 
@@ -27,7 +27,7 @@ class ModelConfig:
         are optional overrides.
         """
         provider = os.getenv("MODEL_PROVIDER", "gemini")
-        model_id = os.getenv("GEMINI_MODEL_ID", "gemini-2.5-flash-lite")
+        model_id = os.getenv("GEMINI_MODEL_ID", "gemini-2.5-flash")
         temperature_str = os.getenv("LLM_TEMPERATURE", "0.0")
         seed_str = os.getenv("ORCHESTRATOR_SEED", "42")
 

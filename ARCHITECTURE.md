@@ -91,7 +91,81 @@ All of this runs through a **deterministic, traceable, multi-agent pipeline** bu
 
 ## AF Integration Architecture (Phases A–G) ✅ COMPLETE
 
-All 6 pipeline agents now run through Microsoft Agentic Framework `ChatAgent`. The outer MAF deterministic runner is unchanged; the AF layer sits inside each workflow node.
+All 6 pipeline agents now run through Microsoft Agentic Framework `ChatAgent`. The outer MAF deterministic runner is unchanged; the AF layer sits **inside** each workflow node.
+
+```
+POST /maf/hello
+      │
+      ▼
+MAF Runner (maf/runner.py)                    ← outer deterministic loop
+  11-node workflow: NodeA → NodeB → DDA → RAG
+  → SA → BA → UIUX → LeadDev
+  → Validate ⇄ Gap_Apply → Compose
+      │ (per AI agent node)
+      ▼
+inject_rag()  (maf/providers/rag_provider.py) ← pre-node RAG injection
+      │
+      ▼
+af/runner.py → run_node(node_id)              ← AF dispatcher
+      │
+      ▼
+  ┌─────────────────────────────────────────┐
+  │  AF ChatAgent (agent_framework package)  │
+  │  + GeminiChatClient (af/gemini.py)       │
+  │  + tool allowlist (policies.py)          │
+  │  + quality_gate middleware               │
+  │  + _cap_message_history guard            │
+  └─────────────────────────────────────────┘
+```
+
+### AF Components
+
+| File | Purpose |
+|------|--------|
+| `af/runtime.py` | `get_agent()` factory; `run_agent()` executes + normalizes; `_cap_message_history()` hard-caps message list |
+| `af/gemini.py` | `GeminiChatClient` extends AF `BaseChatClient` for Google Gemini |
+| `af/session.py` | Deterministic `af_session_id` / `af_thread_id` persisted to `sessions` DB table |
+| `af/runner.py` | `run_node(node_id)` dispatcher routing to per-agent handlers; `REPLAY_MODE` guard |
+| `af/agents/` | 6 AF agent wrappers: `system_analyst`, `business_analyst`, `uiux`, `leaddev`, `validator`, `gap` |
+| `af/tools/` | AF `@ai_function` tool declarations + `policies.py` with `ROLE_ALLOWLISTS` |
+| `af/middleware/quality_gate.py` | Post-call hook: vague language detection, token + latency trace events |
+
+### MAF Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/maf/hello` | POST | Start run; returns `run_id` even on crash |
+| `/maf/replay/{run_id}` | POST | Re-compose from checkpoint, no LLM calls (`REPLAY_MODE=1`) |
+| `/maf/resume/{run_id}` | POST | Crash recovery from last checkpoint |
+| `/maf/threads/{run_id}` | GET | List agent message threads |
+| `/maf/threads/{run_id}/{agent}` | GET | Full ordered message thread |
+| `/maf/checkpoints/{run_id}` | GET | All checkpoints ordered by idx |
+| `/maf/download/{run_id}` | GET | Signed artifact URLs |
+| `/maf/bundle/{run_id}` | GET | Redirect to bundle.zip signed URL |
+
+### Phase G — Bundle Provenance
+
+Every bundle `manifest.json` includes:
+```json
+{
+  "run_config": {
+    "provider": "gemini",
+    "model_id": "gemini-2.5-flash-lite",
+    "seed": 42,
+    "temperature": 0.0,
+    "agent_framework_version": "1.0.0b260130",
+    "middleware_version": "a3f9c12de7b84f01"
+  },
+  "files": [...],
+  "pinned_versions": {
+    "rag_manifest_hash": "ac7db3bc...",
+    "workflow_version": "b2f1e9...",
+    "prompts_version": "d4a7c8...",
+    "rules_version": "f1b3e5..."
+  }
+}
+```
+`checksums.txt` is enforced to be exactly consistent with `manifest.files[]` via `assert_manifest_checksums_consistent()`.
 
 ```
 ┌───────────────────────────────────────────────────┐
@@ -157,12 +231,415 @@ Every bundle `manifest.json` includes:
   "files": [...],
   "pinned_versions": {...}
 }
+---
+
+## MAF Architecture — Deep Dive
+
+### Directory Structure
+
 ```
-`checksums.txt` is enforced to be exactly consistent with `manifest.files[]` via `assert_manifest_checksums_consistent()`.
+apps/api/maf/
+├── runner.py               # Main execution loop, crash recovery, replay
+├── workflow.py             # 11-node DAG: node names, edges, guards (graph v6)
+├── agents/                 # Per-node AF agent invocation wrappers
+│   ├── system_analyst.py
+│   ├── business_analyst.py
+│   ├── uiux_agent.py
+│   ├── leaddev_agent.py
+│   ├── validator_agent.py
+│   └── gap_agent.py
+├── providers/              # Pre-node service injection
+│   ├── rag_provider.py     # inject_rag(): query build, hit inject, pin, trace
+│   └── rag_query.py        # build_query_for_step() + per-node query hints table
+├── tools/                  # MAF tool implementations
+│   ├── rag.py              # tool_rag_search() + _rag_search_impl()
+│   └── trace_bridge.py     # tool_trace() for trace emission
+└── state/                  # All Pydantic state contracts
+    ├── contracts.py        # 25+ models (RunState, Brief, Story, QualityReport…)
+    ├── run_config.py       # ManifestRunConfig + build_run_config()
+    ├── checkpoints.py      # save/load checkpoint to DB (run_checkpoints)
+    ├── hashing.py          # Deterministic SHA-256 of RunState
+    ├── threads.py          # Message thread persistence (af_threads)
+    ├── patch.py            # Deterministic state patching (Gap_Apply)
+    └── canonical.py        # Canonical field ordering for hashing
+```
 
 ---
 
+### MAF Workflow Graph (v6)
 
+**Canonical 11-node execution order** (determines checkpoint `idx`):
+
+```
+NodeA → NodeB → DDA_Prepare → RAG_Search
+     → System_Analyze → Business_Analyze → UIUX_Design
+     → LeadDev_Plan → Validate ⇄ Gap_Apply → Compose
+```
+
+**Full edge and guard table** (`maf/workflow.py`::`get_workflow_descriptor()`):
+
+| From | To | Guard Condition | Guard Name |
+|------|----|-----------------|------------|
+| `NodeA` | `NodeB` | — | — |
+| `NodeB` | `DDA_Prepare` | — | — |
+| `DDA_Prepare` | `RAG_Search` | — | — |
+| `RAG_Search` | `System_Analyze` | — | — |
+| `System_Analyze` | `Business_Analyze` | — | — |
+| `Business_Analyze` | `UIUX_Design` | — | — |
+| `UIUX_Design` | `LeadDev_Plan` | — | — |
+| `LeadDev_Plan` | `Validate` | — | — |
+| `Validate` | `Compose` | `quality_pass && gaps_count==0` | `route_to_compose` |
+| `Validate` | `Gap_Apply` | `!pass && iter_no < max_iters && !stagnant && !regression` | `route_to_gap_apply` |
+| `Gap_Apply` | `Validate` | — | loop-back |
+
+**Node responsibilities:**
+
+| Node | Type | RAG? | Agent Output |
+|------|------|------|-------------|
+| `NodeA` | Setup | No | Appends "hello" note |
+| `NodeB` | Setup | No | Appends "hello world" note |
+| `DDA_Prepare` | Service | No | `state.domain_pack` + `state.agent_kit` |
+| `RAG_Search` | Service | Yes | Pins `state.pins.rag_manifest_hash` |
+| `System_Analyze` | **AF Agent** | Yes | `ContextPack` (goals, personas, journeys, assumptions, risks) |
+| `Business_Analyze` | **AF Agent** | Yes | `StorySet` (INVEST stories, max 6 ACs each) |
+| `UIUX_Design` | **AF Agent** | Yes | `UIUXPack` (screens, IA, design tokens, UI ACs) |
+| `LeadDev_Plan` | **AF Agent** | Yes | `DevPlan` (API endpoints, data models, tasks) |
+| `Validate` | **AF Agent** | Yes | `QualityReport` + routing decision |
+| `Gap_Apply` | **AF Agent** | Yes | `list[GapPatchAction]` → patched `StorySet` |
+| `Compose` | Service | No | `bundle.zip` + `manifest.json` |
+
+---
+
+### MAF `RunState` — Immutable Pipeline State
+
+`RunState` (Pydantic `BaseModel`) flows through all 11 nodes. All updates use `state.model_copy(update={...})` — never mutated in-place.
+
+```python
+class RunState(BaseModel):
+    # Identity
+    run_id: str
+    session_id: str
+
+    # Input
+    brief: Brief | None           # title, scope, domain_hint, constraints (sorted), target_tech
+    notes: list[str]              # NodeA/NodeB debug notes
+
+    # L1 Domain
+    domain_pack: DomainPack | None    # domain, confidence, journeys[], personas[], policies[]
+    agent_kit: AgentKit | None        # agent_ids[], agent_roles{}
+
+    # L2 RAG
+    rag_hits: RagHits | None          # Latest injection (per-node, overwritten)
+    rag_by_step: dict[str, RagHits]   # Audit log per node_id (preserved for replay)
+
+    # L3 Agent Outputs
+    context_pack: ContextPack | None  # SA output
+    story_set: StorySet | None        # BA output (sorted by journey+title+id)
+    uiux_pack: UIUXPack | None        # UIUX output
+    dev_plan: DevPlan | None          # LeadDev output
+
+    # L4 Quality
+    quality_report: QualityReport | None
+    gap_report: GapReport | None
+    gap_patches: list[GapPatchAction]     # Pending gap remediation actions
+    gap_iter: int                          # Current Validate⇄Gap loop iteration
+    gap_stagnant: bool                     # True if no delta between iterations
+
+    # L5 Artifacts
+    artifacts: list[ArtifactRef]           # Produced artifact references
+
+    # Pins (SHA-256 hashes, all become required in PinnedVersionsFrozen at bundle time)
+    pins: PinnedVersions    # rag_manifest_hash, workflow_version, prompts_version, rules_version
+
+    # Run Config
+    run_config: RunConfig | None   # provider, model_id, temperature (≤0.2), seed, top_p, max_tokens
+```
+
+**State hash** (`maf/state/hashing.py`): SHA-256 of `RunState` serialized JSON, with `ts` and `created_at` excluded per `PHASE0_HASHING_RULES.md`. Stored in `run_checkpoints.state_hash`.
+
+---
+
+### Pydantic State Contracts — Complete Reference
+
+All in `maf/state/contracts.py`:
+
+| Model | Key Fields | Purpose |
+|-------|-----------|---------|
+| `Brief` | title, scope, domain_hint, constraints (sorted), target_tech | Normalized brief input |
+| `DomainPack` | domain, confidence, journeys[], personas[], policies[] | Domain classification |
+| `AgentKit` | agent_ids[], agent_roles{} | Dynamic agent configs for domain |
+| `ContextPack` | goals[], personas[], journeys[], assumptions[], risks[] | SA output |
+| `Story` | id (story-NNN), journey, persona, title, story (As a…), objective, flow[], ac[] (≤6), tags[] | INVEST story |
+| `StorySet` | stories[] | Sorted list of Story — by (journey, title, id) |
+| `InvestScores` | I/N/V/E/S/T (0.0–1.0 each), total (0–6) | 6-dim INVEST score |
+| `IsoScores` | complete/correct/feasible/necessary/unambiguous (0–1), total (0–5) | ISO-29148 score |
+| `StoryQuality` | story_id, invest, iso, avg_score, status (pass/warn/fail) | Per-story quality |
+| `AmbiguityFinding` | story_id, term, suggestion | Vague language detection result |
+| `QualityReport` | story_qualities[], ambiguities[], global_summary{} | Full L4 report |
+| `DuplicatePair` | keep_id, drop_id, similarity, strength (candidate/strong) | Duplicate pair |
+| `CoverageSummary` | journeys/personas/nfr_categories: covered[] + missing[] | Coverage audit |
+| `GapItem` | gap_type (journey/persona/nfr_category), severity (high/med/low), message | Single gap |
+| `GapReport` | coverage: CoverageSummary, gaps[], duplicates[] | Full gap analysis |
+| `GapPatchAction` | action (add_story/edit_story/add_nfr_tag/skip) | Gap remediation action |
+| `UIUXPack` | information_architecture, screens[], design_tokens, ui_acceptance_criteria{} | UIUX output |
+| `DevPlan` | architecture_notes[], api_endpoints[], data_models[], tasks[], non_functional_plan[] | Dev output |
+| `RagHitMaf` | id, score, title, domain, source | Slim RAG hit (checkpoint-size optimized) |
+| `RagHits` | query, k, hits[]: list[RagHitMaf] | Per-step RAG context stored in rag_by_step |
+| `TraceEvent` | idx (monotonic), agent, type, data{}, ts (excluded from hash) | Single trace event |
+| `RunConfig` | provider, model_id, temperature (≤0.2), seed, top_p, max_tokens | LLM determinism config |
+| `PinnedVersions` | rag_manifest_hash, workflow_version, prompts_version, rules_version (optional mid-run) | Version pins |
+| `PinnedVersionsFrozen` | Same fields but all required — used for exported bundles | Strict version pins |
+| `ArtifactChecksum` | kind, filename, sha256, size_bytes | File checksum |
+| `RunManifest` | run_id, session_id, domain, config, pins: PinnedVersionsFrozen, artifacts[] | Full bundle manifest |
+| `ArtifactRef` | kind, filename, storage_key, sha256, content_type, size_bytes | Artifact reference |
+
+---
+
+### ManifestRunConfig & Provenance — `maf/state/run_config.py`
+
+```python
+class ManifestRunConfig(BaseModel):
+    provider: str                    # e.g. "gemini"  (min_length=1 fail-fast gate G1.3)
+    model_id: str                    # e.g. "gemini-2.5-flash-lite"
+    seed: int                        # e.g. 42
+    temperature: float               # e.g. 0.0
+    agent_framework_version: str     # e.g. "1.0.0b260212" (from pip metadata)
+    middleware_version: str          # SHA-256[:16] of af/middleware/*.py sources
+```
+
+**`build_run_config()` resolution order:**
+
+1. `AF_MODEL_PROVIDER` / `AF_MODEL_ID` / `AF_SEED` / `AF_TEMPERATURE`
+2. `MODEL_PROVIDER` / `GEMINI_MODEL_ID` / `ORCHESTRATOR_SEED` / `LLM_TEMPERATURE`
+3. `config_json` from DB (`runs.config_json`)
+4. Hard fallbacks: `"local"` / `"local-stub"` / `0` / `0.0`
+
+**Fail-fast gate**: Pydantic `min_length=1` on `provider` and `model_id` — raises `ValidationError` if empty, preventing an unverifiable bundle from being written.
+
+**`middleware_version`** = SHA-256[:16] of all `af/middleware/*.py` files concatenated in sorted order. Any middleware code change produces a different fingerprint in every bundle.
+
+---
+
+## AF Architecture — Deep Dive
+
+### Directory Structure
+
+```
+apps/api/af/
+├── runtime.py          # get_agent() factory; run_agent(); _cap_message_history()
+├── gemini.py           # GeminiChatClient — wraps Gemini API in AF BaseChatClient
+├── session.py          # Deterministic af_session_id / af_thread_id generation
+├── runner.py           # run_node() dispatcher → routes to per-agent handlers
+├── config.py           # AF config: provider, model_id, temperature, seed
+├── agents/
+│   ├── base.py               # BaseAgentHandler: prompt build, output parse, state update
+│   ├── system_analyst.py     # → ContextPack
+│   ├── business_analyst.py   # → StorySet
+│   ├── uiux_agent.py         # → UIUXPack
+│   ├── leaddev_agent.py      # → DevPlan
+│   ├── validator_agent.py    # → QualityReport
+│   └── gap_agent.py          # → list[GapPatchAction]
+├── tools/
+│   ├── rag_tools.py          # @ai_function tool_rag_search — AF wrapper + policy check
+│   ├── policies.py           # assert_tool_allowed() + ROLE_ALLOWLISTS dict
+│   ├── _decorators.py        # @ai_function decorator → registers in AF tool registry
+│   └── _trace.py             # af_tool_trace() — AF-namespaced trace emission
+└── middleware/
+    └── quality_gate.py       # Post-call: vague language, token usage, latency trace
+```
+
+---
+
+### `get_agent()` — AF ChatAgent Factory (`af/runtime.py`)
+
+```python
+def get_agent(
+    name: str,
+    tools: list | None = None,
+    middleware: list | None = None,
+    model_config: dict | None = None,
+    instructions: str | None = None,
+    forced_response_text: str | None = None,   # Replay / test stub
+)
+```
+
+**Resolution chain:**
+1. `forced_response_text` set → `_FixedClient` stub (replay mode or unit tests)
+2. `provider == "gemini"` → `GeminiChatClient(model_id=...)`
+3. `provider == "openai"` → `OpenAIChatClient(model_id=...)`
+4. Neither → `_StubAgent` (no LLM call, safe for CI)
+
+Resolved client is passed to `ChatAgent(name, client, tools, middleware, system_prompt=instructions)`.
+
+---
+
+### `GeminiChatClient` — `af/gemini.py`
+
+Extends `agent_framework.BaseChatClient`:
+
+- **Auth**: `GEMINI_API_KEY` or `GOOGLE_API_KEY`
+- **Model**: `AF_MODEL_ID` → `GEMINI_MODEL_ID` → `"gemini-2.0-flash"`
+- **Determinism**: `temperature=0.0`, `top_p ≤ 0.3`
+- Implements both `_inner_get_response` (sync) and `_inner_get_streaming_response` (chunked)
+- Calls `google.generativeai.GenerativeModel.generate_content_async()`
+
+---
+
+### AF Agents — All 6
+
+Each agent follows the `base.py` pattern: build structured prompt from `RunState` → call AF ChatAgent → parse JSON output into Pydantic model → return updated `RunState`.
+
+**Prompt composition per agent:**
+1. Static system prompt (role description, guardrails, required JSON schema)
+2. Domain context from `state.domain_pack`
+3. Up to k=8 RAG hit titles + snippets from `state.rag_hits`
+4. Previous agent outputs serialized from `state`
+5. Brief + task instruction
+
+| Agent | Output Model | Allowed AF Tools |
+|-------|-------------|-----------------|
+| `system_analyst` | `ContextPack` | `tool_rag_search`, `tool_dda_prepare` |
+| `business_analyst` | `StorySet` | `tool_rag_search` |
+| `uiux_agent` | `UIUXPack` | `tool_rag_search` |
+| `leaddev_agent` | `DevPlan` | `tool_rag_search` |
+| `validator_agent` | `QualityReport` | `tool_rag_search`, `tool_validate` |
+| `gap_agent` | `list[GapPatchAction]` | `tool_rag_search`, `tool_gap_apply` |
+
+---
+
+### AF Tool Policy — `af/tools/policies.py`
+
+```python
+ROLE_ALLOWLISTS = {
+    "system_analyst":   ["tool_rag_search", "tool_dda_prepare"],
+    "business_analyst": ["tool_rag_search"],
+    "uiux":             ["tool_rag_search"],
+    "leaddev":          ["tool_rag_search"],
+    "validator":        ["tool_rag_search", "tool_validate"],
+    "gap":              ["tool_rag_search", "tool_gap_apply"],
+}
+```
+
+`assert_tool_allowed(tool_name)` is called at the top of every `@ai_function`. Raises `PermissionError` if the current agent's role is not listed — no tool IO happens without an explicit allowlist entry.
+
+---
+
+### AF Middleware — `quality_gate.py`
+
+Post-call hook attached to every ChatAgent. Fires after each LLM response:
+
+| Check | Action |
+|-------|--------|
+| Vague language terms (`"fast"`, `"secure"`, `"scalable"`, etc.) in output | Emits `af.quality_gate` trace warning with term list |
+| Token usage | Emits trace with prompt + completion + total token counts |
+| LLM call latency | Emits trace with `latency_ms` |
+
+`middleware_version` in `ManifestRunConfig` = SHA-256[:16] of this file — any code change produces a different bundle fingerprint.
+
+---
+
+### MAF Runner — `maf/runner.py`
+
+```
+POST /maf/hello
+ 1. Create session + run record in Postgres
+ 2. Build RunState(run_id, session_id, brief)
+ 3. For each node in WORKFLOW_NODES (canonical order):
+    a. Checkpoint exists? → RESUME: load state from checkpoint, skip to next
+    b. inject_rag(state, node_id)         [AI agent nodes only]
+    c. Execute node (service or AF agent)
+    d. save_checkpoint(node_id, idx, state, state_hash)
+    e. Emit trace: node_completed { node_id, latency_ms, state_hash }
+    f. Evaluate routing guards (Validate → Compose or Gap_Apply)
+ 4. Upload artifacts to Supabase Storage
+ 5. Return { run_id, status, artifact_urls }
+
+Crash recovery  (POST /maf/resume/{run_id}):
+  → Load MAX(idx) checkpoint → Resume from idx+1
+
+Replay mode     (POST /maf/replay/{run_id}, REPLAY_MODE=1):
+  → Load final checkpoint → Skip LLM calls → Re-run Compose only → Same artifacts
+```
+
+---
+
+### MAF Checkpoint System — `maf/state/checkpoints.py`
+
+Saved to `run_checkpoints` DB table after every node:
+
+```json
+{
+  "run_id":     "uuid",
+  "node_id":    "Business_Analyze",
+  "idx":        5,
+  "state":      { "...RunState JSONB..." },
+  "state_hash": "a3f9c12d...",
+  "created_at": "2026-01-27T22:33:09Z"
+}
+```
+
+---
+
+### Trace — Three-Write Strategy
+
+| Sink | Purpose |
+|------|---------|
+| `trace_events` Postgres | Persistent, queryable, indexed by `session_id` |
+| `trace.jsonl` file | Bundled into `bundle.zip` for offline inspection |
+| SSE stream | Real-time UI push via `GET /trace/{session_id}/stream` |
+
+**Trace event types:**
+
+| Type | Emitted by | Key Fields |
+|------|-----------|-----------|
+| `node_started` | MAF runner | node_id, idx |
+| `node_completed` | MAF runner | node_id, latency_ms, state_hash |
+| `rag_search` | `inject_rag()` | query_hash, hits_count, top_scores, manifest_hash |
+| `tool.rag_search` | `tool_trace()` | domain, k, query_len, hits_count |
+| `af.tool_call` | `af_tool_trace()` | tool_name, input_summary, output_summary, latency_ms |
+| `af.quality_gate` | AF middleware | vague_terms, token_usage, latency_ms |
+| `checkpoint_saved` | MAF runner | node_id, idx, state_hash |
+| `run_completed` | MAF runner | total_latency_ms, artifact_count |
+| `run_failed` | MAF runner | error, node_id |
+
+---
+
+### Determinism Guarantees
+
+| Guarantee | Mechanism |
+|-----------|-----------|
+| Same brief → same domain | Rules-based keyword scoring, deterministic sort |
+| Same RAG results | `pinned_manifest_hash` in `RunState.pins`, enforced by `inject_rag()` |
+| Same story ordering | `StorySet.normalize()` sorts by (journey, title, id) |
+| Same agent query | `build_query_for_step()` uses only stable fields — no timestamps |
+| Same LLM outputs | temperature=0.0, top_p ≤ 0.3, same seed |
+| Same checkpoint hash | SHA-256(RunState) excluding `ts`/`created_at` fields |
+| Same artifacts | Composer uses stable sort + fixed CSV headers |
+| Verifiable bundle | `build_run_config()` + `PinnedVersionsFrozen` capture all versions |
+| Tamper detection | `middleware_version` = SHA-256[:16] of `af/middleware/*.py` sources |
+
+---
+
+### Environment Variables — MAF/AF Reference
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `AF_MODEL_PROVIDER` | — | LLM provider override (`gemini` / `openai`) |
+| `AF_MODEL_ID` | — | Model ID override (e.g. `gemini-2.5-flash-lite`) |
+| `AF_SEED` | `42` | LLM random seed |
+| `AF_TEMPERATURE` | `0.0` | LLM temperature (must be ≤ 0.2 per `RunConfig` constraint) |
+| `GEMINI_API_KEY` | — | Google Gemini API key |
+| `GEMINI_MODEL_ID` | `gemini-2.0-flash` | Secondary model ID alias |
+| `MAF_RAG_K` | `8` | RAG hits per node injection |
+| `MAF_RAG_MODE` | `per_step` | `per_step` / `per_phase` / `disabled` |
+| `MAF_RAG_MIN_SCORE` | `0.0` | Min cosine score for RAG hit inclusion |
+| `MAF_RAG_QUERY_CAP` | `800` | Max chars in RAG query string |
+| `REPLAY_MODE` | `0` | Set `1` to skip LLM calls, replay from checkpoint |
+| `DATABASE_URL` | — | PostgreSQL connection string |
+| `SUPABASE_URL` | — | Supabase project URL |
+| `SUPABASE_KEY` | — | Supabase service role key |
+
+---
 
 ### L0 — Input & Presentation
 
