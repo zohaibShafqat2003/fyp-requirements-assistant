@@ -29,7 +29,7 @@ const REGULATORY_OPTIONS = [
     { value: "strict", label: "Strict compliance required" },
 ];
 
-const selectClass = "w-full rounded-lg px-3 py-2.5 text-sm transition-colors focus:outline-none";
+const selectClass = "w-full rounded-lg border px-3 py-2.5 text-sm transition-colors";
 
 interface Props {
     data: StepDataCompliance;
@@ -108,7 +108,7 @@ export function StepDataCompliance({ data, onChange }: Props) {
 
                 <FieldGroup label="Unknowns / Undecided Areas" hint="Unknowns will produce clarification questions — not assumptions.">
                     <textarea
-                        className="w-full rounded-lg px-3 py-2.5 text-sm min-h-[80px] resize-none transition-colors focus:outline-none"
+                        className="w-full rounded-lg border px-3 py-2.5 text-sm min-h-[80px] resize-none transition-colors"
                         value={data.unknowns ?? ""}
                         onChange={e => set("unknowns", e.target.value)}
                         placeholder="e.g. Hosting location not yet decided, compliance framework TBD"

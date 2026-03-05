@@ -1,17 +1,40 @@
 import type { GapReport } from "@/types/gaps";
 
+const EMPTY: string[] = [];
+
 export function GapPanel({ report }: { report: GapReport }) {
-  // Fixed: report.coverage IS the summary (no .summary nesting)
-  // Fixed: report.duplicates replaces old report.dedupe.merges
-  const coverage = report.coverage;
-  const gaps = report.gaps;
-  const duplicates = report.duplicates;
+  // Debug: log the raw report so coverage issues can be diagnosed in the browser console
+  if (typeof window !== "undefined") {
+    // eslint-disable-next-line no-console
+    console.debug("[GapPanel] raw report:", JSON.parse(JSON.stringify(report)));
+  }
+
+  // coverage.summary has flat arrays: journeys_covered, journeys_missing, etc.
+  const summary = report.coverage?.summary;
+  const journeysCovered  = summary?.journeys_covered  ?? EMPTY;
+  const journeysMissing  = summary?.journeys_missing  ?? EMPTY;
+  const rolesCovered     = summary?.roles_covered     ?? EMPTY;
+  const rolesMissing     = summary?.roles_missing     ?? EMPTY;
+  const nfrCovered       = summary?.nfr_categories_covered ?? EMPTY;
+  const nfrMissing       = summary?.nfr_categories_missing ?? EMPTY;
+  const gaps       = report.coverage?.gaps  ?? [];
+  const duplicates = report.dedupe?.merges  ?? [];
+
+  const hasCoverageData =
+    journeysCovered.length + journeysMissing.length +
+    rolesCovered.length + rolesMissing.length +
+    nfrCovered.length + nfrMissing.length > 0;
 
   return (
     <div className="space-y-4">
       {/* Coverage Summary Card */}
       <div className="rounded-xl border border-slate-300 dark:border-slate-600 p-5 bg-white dark:bg-slate-800/60 shadow-sm">
         <p className="text-sm uppercase text-slate-600 dark:text-slate-300 mb-4 font-bold">Coverage Summary</p>
+        {!hasCoverageData ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400 italic">
+            No coverage data available for this run — stories may not carry journey/role/NFR tags, or the pipeline ran without an ontology reference.
+          </p>
+        ) : (
         <div className="grid grid-cols-3 gap-4">
           {/* Journeys */}
           <div className="space-y-2">
@@ -20,20 +43,19 @@ export function GapPanel({ report }: { report: GapReport }) {
             </p>
             <div className="text-sm space-y-1">
               <p className="text-slate-800 dark:text-white">
-                {/* Fixed: coverage.journeys.covered (was coverage.journeys_covered) */}
-                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{coverage.journeys.covered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
+                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{journeysCovered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
               </p>
               <p className="text-slate-800 dark:text-white">
-                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{coverage.journeys.missing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
+                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{journeysMissing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
               </p>
             </div>
-            {coverage.journeys.covered.length > 0 && (
+            {journeysCovered.length > 0 && (
               <details className="mt-2">
                 <summary className="text-[10px] text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-300">
-                  View covered ({coverage.journeys.covered.length})
+                  View covered ({journeysCovered.length})
                 </summary>
                 <ul className="mt-1 ml-3 text-[10px] text-slate-600 dark:text-slate-300 list-disc list-inside">
-                  {coverage.journeys.covered.map((j, idx) => (
+                  {journeysCovered.map((j, idx) => (
                     <li key={idx}>{j}</li>
                   ))}
                 </ul>
@@ -48,20 +70,19 @@ export function GapPanel({ report }: { report: GapReport }) {
             </p>
             <div className="text-sm space-y-1">
               <p className="text-slate-800 dark:text-white">
-                {/* Fixed: coverage.personas.covered (was coverage.roles_covered) */}
-                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{coverage.personas.covered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
+                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{rolesCovered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
               </p>
               <p className="text-slate-800 dark:text-white">
-                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{coverage.personas.missing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
+                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{rolesMissing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
               </p>
             </div>
-            {coverage.personas.covered.length > 0 && (
+            {rolesCovered.length > 0 && (
               <details className="mt-2">
                 <summary className="text-[10px] text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-300">
-                  View covered ({coverage.personas.covered.length})
+                  View covered ({rolesCovered.length})
                 </summary>
                 <ul className="mt-1 ml-3 text-[10px] text-slate-600 dark:text-slate-300 list-disc list-inside">
-                  {coverage.personas.covered.map((p, idx) => (
+                  {rolesCovered.map((p, idx) => (
                     <li key={idx}>{p}</li>
                   ))}
                 </ul>
@@ -76,20 +97,19 @@ export function GapPanel({ report }: { report: GapReport }) {
             </p>
             <div className="text-sm space-y-1">
               <p className="text-slate-800 dark:text-white">
-                {/* Fixed: coverage.nfr_categories.covered (was coverage.nfr_categories_covered) */}
-                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{coverage.nfr_categories.covered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
+                <span className="text-green-600 dark:text-green-300 font-bold text-lg">{nfrCovered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
               </p>
               <p className="text-slate-800 dark:text-white">
-                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{coverage.nfr_categories.missing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
+                <span className="text-red-600 dark:text-red-300 font-bold text-lg">{nfrMissing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
               </p>
             </div>
-            {coverage.nfr_categories.covered.length > 0 && (
+            {nfrCovered.length > 0 && (
               <details className="mt-2">
                 <summary className="text-[10px] text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-300">
-                  View covered ({coverage.nfr_categories.covered.length})
+                  View covered ({nfrCovered.length})
                 </summary>
                 <ul className="mt-1 ml-3 text-[10px] text-slate-600 dark:text-slate-300 list-disc list-inside">
-                  {coverage.nfr_categories.covered.map((nfr, idx) => (
+                  {nfrCovered.map((nfr, idx) => (
                     <li key={idx}>{nfr}</li>
                   ))}
                 </ul>
@@ -97,6 +117,7 @@ export function GapPanel({ report }: { report: GapReport }) {
             )}
           </div>
         </div>
+        )}
       </div>
 
       {/* Gaps/Missing Items */}
@@ -130,8 +151,8 @@ export function GapPanel({ report }: { report: GapReport }) {
                           : "bg-slate-500/30 text-slate-700 dark:text-slate-200 border-2 border-slate-400"
                       }`}
                   >
-                    {/* Fixed: g.gap_type (was g.type) */}
-                    {g.gap_type.replace("_", " ")}
+                    {/* g.type (not g.gap_type) matches Python GapItem.type */}
+                    {(g.type ?? "").replace(/_/g, " ")}
                   </span>
                   <div className="flex-1">
                     <p className="text-slate-900 dark:text-white leading-relaxed">{g.message}</p>
@@ -171,7 +192,7 @@ export function GapPanel({ report }: { report: GapReport }) {
                     <span className="font-semibold text-red-600 dark:text-red-300 line-through">{m.drop_id}</span>
                   </p>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                    Similarity: <span className="font-mono text-yellow-600 dark:text-yellow-200">{(m.similarity * 100).toFixed(1)}%</span>
+                    Similarity: <span className="font-mono text-yellow-600 dark:text-yellow-200">{(m.score * 100).toFixed(1)}%</span>
                     {" · "}
                     Strength:{" "}
                     <span

@@ -1,7 +1,8 @@
 # Agents — Complete Implementation Documentation
 
-> **Last updated:** March 2026  
+> **Last updated:** 2026-03-04  
 > **Codebase:** `apps/api/maf/agents/` (native/deterministic) + `apps/api/af/agents/` (Agent Framework / LLM-backed)
+> **Intake contract:** `RichBrief v2` — V2 fields injected into `RunState` and consumed by BA and LeadDev AF agents
 
 ---
 
@@ -29,7 +30,8 @@
 14. [Checkpointing & Resumability](#14-checkpointing--resumability)
 15. [Configuration & Environment](#15-configuration--environment)
 16. [Data Flow Diagram](#16-data-flow-diagram)
-17. [Bug Fixes Applied (March 2026)](#17-bug-fixes-applied-march-2026)
+17. [RichBrief V2 — Intake-to-Agent Pipeline](#17-richbrief-v2--intake-to-agent-pipeline)
+18. [Bug Fixes Applied (March 2026)](#18-bug-fixes-applied-march-2026)
 
 ---
 
@@ -166,8 +168,18 @@ class RunState(BaseModel):
     run_id: str
     session_id: str
     
-    # Inputs
+    # Inputs (legacy)
     brief: dict | None
+
+    # ── RichBrief V2 fields (injected by runner when schema_version == "v2") ──
+    rich_brief_schema_version: str | None    # "v2" when V2 path used
+    primary_objective: str | None            # Raw objective text
+    rich_roles: list[str] | None             # Sorted, deduped roles
+    rich_capabilities: list[dict] | None     # [{module_id, flows, entity_hints}, ...]
+    rich_quality_flags: dict | None          # {security:{rbac,mfa,audit_logs,...}, ...}
+    output_pack: str | None                  # "stories" | "spec" | "build"
+    depth: str | None                        # "quick" | "standard" | "detailed"
+    max_stories: int | None                  # 10 | 20 | 30
     
     # DDA outputs
     domain_pack: dict | None       # Domain classification
@@ -197,6 +209,8 @@ class RunState(BaseModel):
     pins: PinnedVersions           # RAG manifest hash, workflow hash, etc.
     notes: list[str]
 ```
+
+> `RunState` has `extra="forbid"` — any field not declared above causes a `ValidationError` at construction. All V2 fields are declared as optional to ensure backward compat with runs initiated before V2.
 
 Each agent receives the relevant slices of `RunState` as keyword arguments and returns its output, which the runner merges back via `state.model_copy(update={...})`.
 
@@ -329,6 +343,14 @@ If round-robin under-fills the target (e.g., 6 journeys × 2 = 12 but target all
 #### How It Works (AF/LLM)
 
 `BusinessAnalystAFAgent` uses `StoriesBundle` schema (Pydantic wrapper around `list[StorySchema]`). LLM receives brief, context pack, domain pack, RAG hits, and must return valid JSON array of stories.
+
+**V2 Enhancements (when `state.rich_brief_schema_version == "v2"`):**
+
+`build_messages()` injects additional structured blocks into the LLM system prompt:
+- **Roles block:** `"Roles available (use ONLY these as personas): [Admin, Doctor, ...]"` — prevents hallucinated personas.
+- **Capabilities block:** `"Selected Capabilities: EHR (flows: create_patient, update_encounter), ..."` — grounds story generation in actual modules.
+- **Objective block:** `"Primary objective: {primary_objective}"` — aligns story themes.
+- **Story count:** `max_stories` from `state.max_stories` limits LLM output volume.
 
 ---
 
@@ -529,6 +551,16 @@ Task scope: `"all"` = feature tasks linked to all user story IDs; `"infra_all"` 
 **Step 8 — Architecture Notes (10+ items)**
 
 Domain bounded contexts, ontology reference, API surface summary, service boundaries, modular-monolith pattern (FastAPI, single deployable), schema-level DB isolation, URL-based API versioning, standardized audit event taxonomy, daily audit block signing + 90-day RSA key rotation, deployment guidance.
+
+#### How It Works (AF/LLM)
+
+`LeadDevAFAgent` uses `DevPlan` schema.
+
+**V2 Enhancements (when `state.rich_brief_schema_version == "v2"`):**
+
+`build_messages()` injects additional blocks:
+- **Required NFR Controls:** Built from `state.rich_quality_flags`. If `rbac=True` → "RBAC required: enforce on all endpoints", if `mfa=True` → "MFA required", if `audit_logs=True` → "Append-only audit log required with hash chain". Removes guesswork from the LLM.
+- **Capability Entity Hints:** Built from `state.rich_capabilities[*].entity_hints`. Example: `"Payments module → entities: Payment, Invoice, Refund"` — gives the LLM grounded DB/model names without hallucination.
 
 ---
 
@@ -1236,9 +1268,233 @@ USER BRIEF
 
 ---
 
-## 17. Bug Fixes Applied (March 2026)
+## 17. RichBrief V2 — Intake-to-Agent Pipeline
 
-The following bugs were identified in a 9-checkpoint pipeline audit and fixed:
+This section documents how the V2 intake contract flows end-to-end from the frontend wizard into the backend agents.
+
+### Entry Point (`routers/maf.py`)
+
+```python
+class MafHelloRequest(BaseModel):
+    brief:      dict[str, Any] | None = None
+    rich_brief: dict[str, Any] | None = None   # V2 path (preferred)
+
+@router.post("/hello")
+async def maf_hello(req: MafHelloRequest, db: Session = Depends(get_db)):
+    if req.rich_brief and req.rich_brief.get("schema_version") == "v2":
+        rb = req.rich_brief
+        # Derive backward-compat brief internally — UI no longer sends plain brief
+        brief = {
+            "title":       rb.get("title", "Untitled"),
+            "scope":       rb.get("primary_objective", ""),
+            "constraints": rb.get("constraints", []),
+            "domain_hint": rb.get("domain"),
+        }
+    else:
+        brief = req.brief
+```
+
+### Injection into `RunState` (`maf/runner.py`)
+
+After brief derivation, the runner injects V2 fields into the initial `RunState`:
+
+```python
+if rich_brief and rich_brief.get("schema_version") == "v2":
+    rb_patch = {
+        "rich_brief_schema_version": "v2",
+        "primary_objective":  rich_brief.get("primary_objective"),
+        "rich_roles":         rich_brief.get("roles", []),
+        "rich_capabilities":  rich_brief.get("capabilities", []),
+        "rich_quality_flags": rich_brief.get("quality_flags", {}),
+        "output_pack":        rich_brief.get("output_pack", "stories"),
+        "depth":              rich_brief.get("depth", "standard"),
+        "max_stories":        rich_brief.get("max_stories", 20),
+    }
+    state = state.model_copy(update=rb_patch)
+```
+
+> **Important:** `RunState` has `extra="forbid"`. No undeclared fields can be injected. All V2 fields are declared as `Optional` in `contracts.py`.
+
+### Consumption by AF Agents
+
+| Agent | Field Read | How Used |
+|-------|-----------|----------|
+| Business Analyst AF | `rich_roles` | Persona allowlist in system prompt |
+| Business Analyst AF | `rich_capabilities` | Capability block (module + flows) in prompt |
+| Business Analyst AF | `primary_objective` | Objective grounding in prompt |
+| Business Analyst AF | `max_stories` | Story count limit passed to LLM |
+| Lead Dev AF | `rich_quality_flags` | NFR Controls block (RBAC, MFA, audit specifics) |
+| Lead Dev AF | `rich_capabilities` | Entity Hints block (DB tables/models per module) |
+
+### Phase Roadmap
+
+| Phase | Status | Description |
+|-------|--------|-------------|
+| **Phase 1** | ✅ Complete | UI sends `rich_brief`, backend derives legacy `brief` internally |
+| **Phase 2** | Planned | Deprecate legacy `brief` field — `rich_brief` only |
+
+---
+
+## 18. Bug Fixes Applied (March 2026)
+
+The following bugs were identified across a 9-checkpoint pipeline audit and a focused Validator/Gap debug session:
+
+### Fix 1 — `global_summary` Wrong Story Counts (`maf/runner.py`)
+
+**Problem:** In `AF_AGENTS_MODE=active`, the LLM-backed validator sometimes returned hallucinated counts (e.g., `total_stories=18` when 30 stories existed).
+
+**Fix:** Post-process reconciliation block in `runner.py` after the Validate node:
+```python
+quality_report["global_summary"]["total_stories"] = len(state.stories)
+quality_report["global_summary"]["passed"]  = sum(1 for sc in story_scores if sc["status"]=="pass")
+quality_report["global_summary"]["warned"]  = sum(1 for sc in story_scores if sc["status"]=="warn")
+quality_report["global_summary"]["failed"]  = sum(1 for sc in story_scores if sc["status"]=="fail")
+```
+
+---
+
+### Fix 2 — `journeys_covered` Missing Bonus Journeys (`validate/coverage.py`)
+
+**Problem:** `journeys_covered` was an intersection of `seen_journeys ∩ expected_catalog`. Journeys not in the catalog (e.g., `scalability_and_resilience`) were invisible in coverage reports.
+
+**Fix:**
+```python
+# Before — intersection (missed bonus journeys):
+journeys_covered = sorted(list(seen_journeys & set(_expected_journeys)))
+
+# After — all seen (bonus journeys included):
+journeys_covered = sorted(list(seen_journeys))
+```
+
+---
+
+### Fix 3 — Staff Role Has No Stories (accepted, no code change)
+
+**Root Cause:** DDA over-generates agents; BA correctly ignores roles unmapped to any journey.
+
+**Decision:** Acceptable behavior — Staff-specific stories are generated by the Gap Agent when a `role` gap is detected. No code change required.
+
+---
+
+### Fix 4 — Validate Message Extraction Empty Arrays (`maf/runner.py`)
+
+**Problem:** When the AF validator returned coverage fields directly under `coverage` (flat layout) instead of `coverage.summary` (nested), the runner extracted empty arrays.
+
+**Fix:** Fallback extraction chain in `runner.py`:
+```python
+cov = quality_report.get("coverage") or {}
+summary = cov.get("summary") or {}
+if not summary:
+    summary = {k: cov.get(k) for k in (
+        "journeys_covered", "journeys_missing", "roles_covered",
+        "roles_missing", "nfr_categories_covered", "nfr_categories_missing",
+    ) if cov.get(k) is not None}
+```
+
+---
+
+### Fix 5 — No `RefillRequest` Data Model (`leaddev_domains.py` + `leaddev_agent.py`)
+
+**Problem:** Prescription refill endpoint piggybacked on `Prescription` model — no dedicated schema, missing FK relationships.
+
+**Fix (leaddev_domains.py):** Added `"refill-request"` to hospital domain resource registry:
+- Fields: `prescription_id (FK→Prescription)`, `patient_id (FK→Patient)`, `requested_at`, `approved_by (FK→Doctor)`, `refill_count`, `notes`
+- FK hints: `(refill-request, prescription, many-to-one)`, `(refill-request, patient, many-to-one)`
+- Keyword deps: `"refill" → ["prescription", "patient"]`
+
+**Fix (leaddev_agent.py):** Keyword detection in `build_dev_plan()`:
+```python
+if canon_domain == "hospital":
+    all_text = " ".join(f"{s.get('title','')} {s.get('story','')} ...".lower() for s in stories)
+    if "refill" in all_text:
+        resources.add("refill-request")
+```
+
+---
+
+### Fix 6 — 6 Stories Lack Screens Due to Caps Too Low (`story_selector.py`)
+
+**Problem:** `UIUX_MAX_STORIES=24` and `UIUX_MAX_SCREENS=20` truncated the 30-story BA output — 6 stories had no UIUX screens or dev contracts.
+
+**Fix:** All caps raised:
+
+| Constant | Before | After |
+|----------|--------|-------|
+| `UIUX_MAX_STORIES` | 24 | **30** |
+| `UIUX_MAX_SCREENS` | 20 | **30** |
+| `UIUX_SCREEN_HARD_LIMIT` | 25 | **35** |
+| `UIUX_UI_AC_HARD_LIMIT` | 200 | **300** |
+
+---
+
+### Fix 7 — CRITICAL: AF Gap Stories Bypass Canonicalization (`af/agents/gap_agent.py`)
+
+**Problem:** `_apply_af_gap_actions()` returned LLM-generated stories directly without calling `canonicalize_stories()`. Stories added by the AF gap agent could:
+- Lack stable IDs (if LLM omitted the `id` field) → `ValidationError` crash in the next `VALIDATE` step because `StoryForValidation.id: str` is required.
+- Have un-clamped ACs (> 6 per story) violating the schema contract.
+- Have unstable sort order breaking the SHA-256 comparison in shadow mode.
+
+**Fix:** Added `canonicalize_stories()` call before returning:
+```python
+# af/agents/gap_agent.py
+from maf.agents._schema_guard import canonicalize_stories
+
+def _apply_af_gap_actions(actions, current_stories, max_stories):
+    result = list(current_stories)
+    for action in actions:
+        ...
+    # ← was: return result
+    return canonicalize_stories(result, max_stories=max(len(result), 50))
+```
+
+**Severity:** CRITICAL — silently crashes or produces corrupt state on the second validate iteration in `AF_AGENTS_MODE=active`.
+
+---
+
+### Fix 8 — HIGH: `aggregate_scores` Warn Condition Ignores `avg_iso` (`validate/rules.py`)
+
+**Problem:** The `warn` status in `aggregate_scores()` was triggered solely by `avg_invest >= invest_threshold - 0.5`. A story with high `avg_invest` but very low `avg_iso` was incorrectly labeled `"warn"` instead of `"fail"` in the Quality Panel.
+
+**Fix:**
+```python
+# Before:
+elif avg_invest >= invest_threshold - 0.5:
+    status = "warn"
+
+# After:
+elif avg_invest >= invest_threshold - 0.5 and avg_iso >= iso_threshold - 0.5:
+    # Both dimensions close to threshold — borderline quality
+    status = "warn"
+```
+
+**Severity:** HIGH — misleading quality status labels in UI. A story with quality `fail` in the ISO dimension could appear as `warn`.
+
+---
+
+### Fix 9 — MEDIUM: `StoryQuality.avg_score` Wrong Range Description (`validate/models.py`)
+
+**Problem:** `avg_score` field description stated `"Combined INVEST + ISO score (0-11)"`. The actual computed value is a normalized `0–1` float: `(invest/6 + iso/5) / 2`.
+
+**Fix:**
+```python
+# Before:
+avg_score: Optional[float] = Field(None, description="Combined INVEST + ISO score (0-11)")
+
+# After:
+avg_score: Optional[float] = Field(None, description="Normalised combined score 0–1: (invest/6 + iso/5) / 2")
+```
+
+**Severity:** MEDIUM — documentation bug; could mislead future developers building UI thresholds or tests on `avg_score`.
+
+---
+
+### Fix 10 — RichBrief `domain_hint` Injection into `RunState` Would Crash (`maf/runner.py`)
+
+**Problem:** An early version of the V2 injection block in `runner.py` attempted to set `domain_hint` on `RunState`. Since `RunState` has `extra="forbid"`, this would raise a Pydantic `ValidationError` on every V2 run, preventing the pipeline from starting.
+
+**Fix:** Removed the erroneous injection line. `domain_hint` is stored in the derived `brief` dict (passed to DDA), not as a top-level `RunState` field.
+
+**Severity:** CRITICAL — would crash 100% of V2 runs before DDA_PREPARE completes.
 
 ### Fix 1 — `global_summary` Wrong Story Counts (`maf/runner.py`)
 
@@ -1339,3 +1595,5 @@ The agent system is a **deterministic, resumable, multi-agent pipeline** with:
 - **Full traceability** — every step emits trace events, checkpoints, and thread logs
 - **Schema enforcement** — Pydantic models with `extra="forbid"`, `BA_MAX_STORIES=24`, `UIUX_MAX_SCREENS=30`, 6 ACs per story cap, canonical JSON, and stable SHA-256 IDs
 - **Validate package** — 6 sub-modules (rules, coverage, ambiguity, dedupe, nfr_linker, cross_checks)
+- **RichBrief V2 pipeline** — structured intake fields (`rich_roles`, `rich_capabilities`, `rich_quality_flags`) injected into `RunState`, consumed by BA and LeadDev AF agents to eliminate hallucinated roles/entities
+- **10 tracked bug fixes** — including critical AF gap canonicalization crash, misleading warn status in quality scoring, and V2 `domain_hint` injection crash

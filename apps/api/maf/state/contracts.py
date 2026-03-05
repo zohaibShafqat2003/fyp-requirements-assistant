@@ -409,6 +409,7 @@ class UIUXPack(BaseModel):
     screens: list[ScreenSpec] = Field(default_factory=list)
     design_tokens: DesignTokens = Field(default_factory=DesignTokens)
     ui_acceptance_criteria: dict[str, list[str]] = Field(default_factory=dict)
+    ui_contracts: list["UIContract"] = Field(default_factory=list)
     risks: list[str] = Field(default_factory=list)
 
 
@@ -494,6 +495,10 @@ class UIContract(BaseModel):
     )
     permissions_required: list[str] = Field(default_factory=list)
     audit_events_emitted: list[str] = Field(default_factory=list)
+
+
+# UIUXPack references UIContract via a forward ref — rebuild now that UIContract is defined
+UIUXPack.model_rebuild()
 
 
 class NfrControl(BaseModel):
@@ -630,6 +635,19 @@ class RunState(BaseModel):
     
     pins: PinnedVersions = Field(default_factory=PinnedVersions)
     
+    # ── V2 RichBrief structured fields ───────────────────────────────────────
+    # Injected from RichBrief when schema_version == "v2".
+    # Agents should prefer these over parsing brief.scope for structured info.
+    rich_roles:            list[str]  | None = None    # sorted role list from intake
+    rich_capabilities:     list[dict] | None = None    # capabilities with module_id, flows, entities
+    rich_quality_flags:    dict       | None = None    # security/performance/reliability toggles
+    output_pack:           str        | None = None    # "stories" | "spec" | "build"
+    depth:                 str        | None = None    # "quick" | "standard" | "detailed"
+    max_stories:           int        | None = None    # 10 | 20 | 30
+    primary_objective:     str        | None = None    # raw primary objective text
+    rich_brief_schema_version: str    | None = None    # "v2" when V2 path used
+    baseline_story_count:  int        | None = None    # story count after BUSINESS_ANALYZE; used for AF floor
+
     # Bookkeeping
     notes: list[str] = Field(default_factory=list)
 

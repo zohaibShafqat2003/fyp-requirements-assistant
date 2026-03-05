@@ -119,17 +119,32 @@ def load_ontology(domain: str, version: int = 1) -> Dict[str, Any]:
         FileNotFoundError: If the ontology file doesn't exist.
         ValueError: If the ontology domain doesn't match the requested domain.
     """
+    # Map DDA-level canonical names to ontology file names.
+    # The DDA uses product names ("healthcare", "finance") while ontology files
+    # use shorter folder names ("hospital", "ecommerce").
+    _ONTOLOGY_ALIASES: dict[str, str] = {
+        "healthcare": "hospital",
+        "health":     "hospital",
+        "hospitalmgmt": "hospital",
+        "finance":    "hospital",   # fallback — no finance ontology built yet
+        "ecommerce":  "ecommerce",
+        "ecom":       "ecommerce",
+    }
+
     # Normalize domain name: "Hospital Management" -> "hospital", "E-commerce" -> "ecommerce"
     domain_normalized = domain.lower().split()[0].replace("-", "")
-    filename = f"{domain_normalized}-v{version}.yaml"
+    # Apply alias — if the normalized name has no matching file, try the alias
+    domain_resolved = _ONTOLOGY_ALIASES.get(domain_normalized, domain_normalized)
+
+    filename = f"{domain_resolved}-v{version}.yaml"
     path = ONTOLOGY_DIR / filename
     data = _load_yaml(path)
 
-    # Validate domain match using normalized comparison
+    # Validate domain match using normalized comparison against the resolved name.
     actual_domain = str(data.get("domain", "")).lower().split()[0].replace("-", "")
-    if actual_domain != domain_normalized:
+    if actual_domain != domain_resolved:
         raise ValueError(
-            f"Ontology domain mismatch in {path}: {actual_domain!r} != {domain_normalized!r}"
+            f"Ontology domain mismatch in {path}: {actual_domain!r} != {domain_resolved!r}"
         )
 
     return data

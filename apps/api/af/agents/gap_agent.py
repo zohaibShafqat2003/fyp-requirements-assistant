@@ -11,7 +11,8 @@ from orchestrator.trace import emit_trace
 
 import af.runtime as af_runtime
 
-from maf.agents.gap_agent import apply_gap_patches
+from maf.agents.gap_agent import apply_gap_patches, _sorted_gaps, _make_story_for_gap
+from maf.agents._schema_guard import canonicalize_stories
 
 from .base import AgentResult, BaseAFAgent, af_mock_mode, run_with_schema, stable_json
 
@@ -37,24 +38,65 @@ class GapAgentOut(BaseModel):
     patch: dict[str, Any] = Field(default_factory=dict)
 
 
+# Fields that the LLM is allowed to write via update_story.
+# Protected fields (id, created_at, domain, etc.) are blocked to preserve
+# determinism and prevent downstream ID/targeting corruption.
+_SAFE_UPDATE_FIELDS: frozenset[str] = frozenset({
+    "title", "story", "objective", "flow",
+    "ac", "acceptance_criteria", "tags", "journey", "persona",
+})
+
+
+def _validate_action(action: dict[str, Any]) -> str | None:
+    """Return an error string if the action is malformed, else None."""
+    op = action.get("op")
+    if op not in ("add_story", "update_story", "add_tag"):
+        return f"unknown op {op!r}"
+    if op == "add_story" and not isinstance(action.get("story"), dict):
+        return "add_story missing 'story' dict"
+    if op == "update_story" and not isinstance(action.get("fields"), dict):
+        return "update_story missing 'fields' dict"
+    if op == "add_tag" and not action.get("tag"):
+        return "add_tag missing 'tag'"
+    return None
+
+
 def _apply_af_gap_actions(
     stories: list[dict[str, Any]],
     actions: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
+    *,
+    max_stories: int = 50,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Apply LLM-generated patch actions to the existing story list.
 
     Supported ops:
       - ``add_story``:    append a brand-new story dict.
-      - ``update_story``: merge *fields* into the story matching *story_id*.
+      - ``update_story``: merge allowed *fields* into the story matching *story_id*.
       - ``add_tag``:      append *tag* to the story's ``tags`` list.
 
-    Unknown ops are silently skipped (logged at WARNING).
-    Returns a **new** list — originals are deep-copied to avoid mutation.
+    Returns (patched_stories, action_meta).
+    action_meta contains telemetry: unknown_story_ids, blocked_updates,
+    invalid_actions — useful for debugging "Gap ran but didn't help" scenarios.
+
+    canonicalize_stories enforces stable ordering, deduplication, and stable
+    IDs. max_stories is a true upper cap (never a floor).
     """
     result = copy.deepcopy(stories)
-    index = {str(s.get("id") or ""): s for s in result}
+    # Build index only from stories that have a non-empty ID
+    index = {str(s.get("id") or ""): s for s in result if str(s.get("id") or "")}
+
+    unknown_ids: list[str] = []
+    blocked_updates: list[str] = []
+    invalid_actions: list[dict[str, Any]] = []
 
     for action in actions:
+        # Pre-validate before dispatching — catches missing keys, wrong types
+        err = _validate_action(action)
+        if err:
+            invalid_actions.append({"action": action, "error": err})
+            logger.warning("AF gap invalid action skipped: %s", err)
+            continue
+
         op = str(action.get("op") or "")
 
         if op == "add_story":
@@ -67,26 +109,49 @@ def _apply_af_gap_actions(
 
         elif op == "update_story":
             sid = str(action.get("story_id") or "")
-            fields = action.get("fields")
-            if sid and isinstance(fields, dict) and sid in index:
-                target = index[sid]
-                for k, v in fields.items():
-                    target[k] = v
+            fields = action.get("fields") or {}
+            if not sid or sid not in index:
+                if sid:
+                    unknown_ids.append(sid)
+                    logger.warning("AF gap update_story: story_id %r not found — skipped", sid)
+                continue
+            target = index[sid]
+            safe = {k: v for k, v in fields.items() if k in _SAFE_UPDATE_FIELDS}
+            blocked = [k for k in fields if k not in _SAFE_UPDATE_FIELDS]
+            if blocked:
+                logger.warning(
+                    "AF gap update_story: blocked protected fields %r on story %r", blocked, sid
+                )
+                blocked_updates.extend(blocked)
+            target.update(safe)
 
         elif op == "add_tag":
             sid = str(action.get("story_id") or "")
             tag = action.get("tag")
-            if sid and tag and sid in index:
-                target = index[sid]
-                tags = list(target.get("tags") or [])
-                if tag not in tags:
-                    tags.append(tag)
-                target["tags"] = tags
+            if not sid or sid not in index:
+                if sid:
+                    unknown_ids.append(sid)
+                    logger.warning("AF gap add_tag: story_id %r not found — skipped", sid)
+                continue
+            target = index[sid]
+            tags = list(target.get("tags") or [])
+            if tag not in tags:
+                tags.append(tag)
+            target["tags"] = tags
 
-        else:
-            logger.warning("AF gap action: unknown op %r — skipped", op)
+    action_meta: dict[str, Any] = {
+        "unknown_story_ids": unknown_ids,
+        "unknown_story_id_count": len(unknown_ids),
+        "blocked_updates": blocked_updates,
+        "invalid_actions": invalid_actions,
+        "invalid_action_count": len(invalid_actions),
+    }
 
-    return result
+    # canonicalize_stories: stable IDs (hash-based), field normalization,
+    # AC clamping, stable sort (journey, persona, title, id), deduplication.
+    # max_stories is a hard cap — never allows unbounded growth.
+    patched = canonicalize_stories(result, max_stories=max_stories)
+    return patched, action_meta
 
 
 class GapAFAgent(BaseAFAgent):
@@ -110,7 +175,7 @@ class GapAFAgent(BaseAFAgent):
                     f"Title: {brief.get('title')}\n"
                     f"Domain: {(domain_pack or {}).get('domain')}\n"
                     f"Max patches: {int(max_patches)}\n"
-                    "Return a JSON object with keys: stories, patch."
+                    "Return a JSON object with keys: actions, patch."
                 ),
             },
         ]
@@ -122,22 +187,23 @@ class GapAFAgent(BaseAFAgent):
         context_items: list[dict[str, Any]],
         model_config: dict[str, Any],
     ) -> str | None:
-        """Mock-mode only: deterministic gap patches via apply_gap_patches."""
+        """Mock-mode: emit actions format so the same _apply_af_gap_actions
+        post-processor is exercised — identical path to real LLM mode."""
         _ = messages, model_config
         payload = context_items[0] if context_items else {}
         gap_report = payload.get("gap_report")
-        quality_report = payload.get("quality_report")
-        stories = list(payload.get("stories") or [])
         domain_pack = payload.get("domain_pack")
         max_patches = int(payload.get("max_patches") or 5)
-        new_stories, patch = apply_gap_patches(
-            gap_report=gap_report,
-            quality_report=quality_report,
-            stories=stories,
-            domain_pack=domain_pack,
-            max_patches=max_patches,
-        )
-        out = {"stories": new_stories, "patch": patch}
+        domain = str((domain_pack or {}).get("domain") or "generic")
+
+        gaps = _sorted_gaps(gap_report)[:max_patches]
+        actions = [
+            {"op": "add_story", "story": _make_story_for_gap(gap=g, domain=domain)}
+            for g in gaps
+        ]
+        # Return actions format — BaseAFAgent parses this as GapAgentOut,
+        # then run_gap_agent_af calls _apply_af_gap_actions (same path as real LLM).
+        out = {"actions": actions, "patch": {}}
         return json.dumps(out, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -153,10 +219,13 @@ async def run_gap_agent_af(
     stories: list[dict[str, Any]] | None,
     domain_pack: dict[str, Any] | None,
     max_patches: int,
+    max_stories: int = 50,
     rag_hits: list[dict[str, Any]] | None,
     rag_manifest_hash: str | None,
 ) -> AgentResult:
     brief_d = dict(brief or {})
+
+    _stories_d = list(stories or [])
 
     if af_mock_mode():
         # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
@@ -169,9 +238,10 @@ async def run_gap_agent_af(
                 "brief": brief_d,
                 "gap_report": gap_report,
                 "quality_report": quality_report,
-                "stories": list(stories or []),
+                "stories": _stories_d,
                 "domain_pack": domain_pack,
                 "max_patches": int(max_patches),
+                "max_stories": int(max_stories),
                 "rag_hits": list(rag_hits or []),
                 "rag_manifest_hash": rag_manifest_hash,
             }
@@ -179,7 +249,7 @@ async def run_gap_agent_af(
         model_config = dict(
             (brief_d.get("run_config") if isinstance(brief_d.get("run_config"), dict) else {}) or {}
         )
-        return await agent.run(
+        mock_result = await agent.run(
             db=db,
             session_id=session_id,
             run_id=run_id,
@@ -191,9 +261,26 @@ async def run_gap_agent_af(
             model_config=model_config,
         )
 
+        # Apply the same post-processing as the real LLM path so mock mode
+        # exercises _apply_af_gap_actions (allowlist, telemetry, canonicalize).
+        # _forced_response_text returns {"actions": [...], "patch": {}} — NOT
+        # the final {"stories": ..., "patch": ...} shape the runner expects.
+        mock_output = mock_result.output if isinstance(mock_result.output, dict) else {}
+        mock_actions = list(mock_output.get("actions") or [])
+        mock_patched, mock_meta = _apply_af_gap_actions(
+            _stories_d, mock_actions, max_stories=max_stories
+        )
+        mock_patch_meta = dict(mock_output.get("patch") or {})
+        mock_patch_meta.setdefault("af_actions_count", len(mock_actions))
+        mock_patch_meta.update(mock_meta)
+        return AgentResult(
+            output={"stories": mock_patched, "patch": mock_patch_meta},
+            usage=mock_result.usage,
+            raw=mock_result.raw,
+        )
+
     # ── Phase E path: run_with_schema ────────────────────────────────────────────
     _schema_json = json.dumps(GapAgentOut.model_json_schema(), ensure_ascii=False)
-    _stories_d = list(stories or [])
     instructions = (
         "You are the Gap Remediation Agent.\n"
         "Return ONLY valid JSON matching this exact JSON Schema. "
@@ -209,7 +296,9 @@ async def run_gap_agent_af(
         "    → Merges the given fields into the existing story.\n\n"
         "  {\"op\": \"add_tag\", \"story_id\": \"<existing id>\", \"tag\": \"security\"}\n"
         "    → Appends a tag to an existing story.\n\n"
-        f"Max {int(max_patches)} actions.  Only emit actions for gaps that need fixing.\n\n"
+        f"Max {int(max_patches)} actions.  Only emit actions for gaps that need fixing.\n"
+        f"TARGET: after applying all actions the total story count should reach approximately 20.\n"
+        f"Add new stories via 'add_story' actions to fill any remaining gap up to 20.\n\n"
         "## EXAMPLE OUTPUT\n"
         "{\n"
         '  "actions": [\n'
@@ -274,9 +363,12 @@ async def run_gap_agent_af(
     # and surface the familiar {"stories": [...], "patch": {...}} to the runner.
     if result.value is not None:
         actions = list(result.value.actions or [])
-        patched_stories = _apply_af_gap_actions(_stories_d, actions)
+        patched_stories, action_meta = _apply_af_gap_actions(
+            _stories_d, actions, max_stories=max_stories
+        )
         patch_meta = dict(result.value.patch or {})
         patch_meta.setdefault("af_actions_count", len(actions))
+        patch_meta.update(action_meta)
         output = {"stories": patched_stories, "patch": patch_meta}
     else:
         output = {}

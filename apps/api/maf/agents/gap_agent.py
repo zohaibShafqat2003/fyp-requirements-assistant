@@ -189,6 +189,7 @@ def apply_gap_patches(
     stories: list[dict[str, Any]] | None,
     domain_pack: dict[str, Any] | None,
     max_patches: int = 5,
+    max_stories: int = 50,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     stories = list(stories or [])
     domain = str((domain_pack or {}).get("domain") or "generic")
@@ -222,9 +223,9 @@ def apply_gap_patches(
         if p.action == "add_story" and p.story:
             new_stories.append(dict(p.story))
 
-    # Enforce stable ordering/IDs but preserve all stories (original + patches).
-    # Use len(new_stories) as the cap so we never drop existing stories.
-    new_stories = canonicalize_stories(new_stories, max_stories=max(len(new_stories), 50))
+    # Enforce stable ordering/IDs with a hard upper cap (max_stories).
+    # max_stories is a true cap — never allow unbounded growth.
+    new_stories = canonicalize_stories(new_stories, max_stories=max_stories)
 
     expected_impact = {
         "gaps_targeted": [
@@ -249,6 +250,7 @@ async def run_gap_agent(
     stories: list[dict[str, Any]] | None,
     domain_pack: dict[str, Any] | None,
     max_patches: int = 5,
+    max_stories: int = 50,
     rag_hits: list[dict[str, Any]] | None = None,
     rag_manifest_hash: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -263,6 +265,7 @@ async def run_gap_agent(
         data={
             "node_id": node_id,
             "max_patches": int(max_patches),
+            "max_stories": int(max_stories),
             "rag_hits_count": len(list(rag_hits or [])),
             "rag_manifest_hash": rag_manifest_hash,
         },
@@ -275,6 +278,7 @@ async def run_gap_agent(
         stories=stories,
         domain_pack=domain_pack,
         max_patches=max_patches,
+        max_stories=max_stories,
     )
 
     latency_ms = int((perf_counter() - t0) * 1000)

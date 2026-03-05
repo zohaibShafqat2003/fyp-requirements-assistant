@@ -12,7 +12,7 @@ const AVAILABILITY_OPTIONS = [
     { value: "24x7", label: "24×7 (Always On)" },
 ];
 
-const selectClass = "w-full rounded-lg px-3 py-2.5 text-sm transition-colors focus:outline-none";
+const selectClass = "w-full rounded-lg border px-3 py-2.5 text-sm transition-colors";
 
 interface Props {
     data: StepOperations;

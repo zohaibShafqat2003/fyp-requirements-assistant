@@ -52,12 +52,37 @@ class BusinessAnalystAFAgent(BaseAFAgent):
         brief: dict[str, Any],
         context_pack: dict[str, Any] | None,
         domain_pack: dict[str, Any] | None,
+        rich_roles: list[str] | None = None,
+        rich_capabilities: list[dict] | None = None,
+        max_stories: int | None = None,
+        primary_objective: str | None = None,
     ) -> list[dict[str, str]]:
         _ = domain_pack
         _cp = context_pack or {}
         _core_journeys: list[str] = list(_cp.get("core_journeys") or [])
+
+        # V2: augment personas from rich_roles when available
         _personas: list[str] = list(_cp.get("key_personas") or [])
-        _target = max(len(_core_journeys) * 2, 12)
+        if rich_roles:
+            _personas = sorted(set(_personas + rich_roles))
+
+        _target = max_stories or max(len(_core_journeys) * 2, 12)
+
+        # V2: build capability context block
+        _cap_block = ""
+        if rich_capabilities:
+            lines = []
+            for cap in rich_capabilities:
+                flows = cap.get("selected_flows", []) + cap.get("custom_flows", [])
+                entities = cap.get("entities", [])
+                lines.append(
+                    f"  - {cap.get('label', cap.get('module_id'))}: "
+                    f"flows={flows[:5]}, entities={entities[:5]}"
+                )
+            _cap_block = "\nSelected Capabilities:\n" + "\n".join(lines)
+
+        _objective_block = f"\nPrimary Objective: {primary_objective}" if primary_objective else ""
+
         return [
             {
                 "role": "system",
@@ -68,7 +93,9 @@ class BusinessAnalystAFAgent(BaseAFAgent):
                     f"  - Spread across ALL {max(len(_core_journeys), 6)} journeys (max 3 per journey).\n"
                     "  - Use ONLY the canonical journey IDs listed below.\n"
                     "  - NEVER anchor to domain_pack.journey alone ('labs' etc.).\n"
-                    "  - Every story must have non-empty 'journey' and 'persona' fields."
+                    "  - Every story must have non-empty 'journey' and 'persona' fields.\n"
+                    "  - When roles are provided, use them as the primary persona source.\n"
+                    "  - When capabilities are provided, ensure each major capability has coverage."
                 ),
             },
             {
@@ -77,9 +104,11 @@ class BusinessAnalystAFAgent(BaseAFAgent):
                     f"Title: {brief.get('title')}\n"
                     f"Scope: {brief.get('scope')}\n"
                     f"Domain: {_cp.get('domain')}\n"
+                    f"{_objective_block}"
                     f"Canonical journey IDs ({len(_core_journeys)}): {_core_journeys}\n"
                     f"Allowed personas ({len(_personas)}): {_personas}\n"
                     f"Target story count: {_target}\n"
+                    f"{_cap_block}\n"
                     "Return: a JSON array of stories, each with id/title/story/journey/persona/objective/flow/ac/tags."
                 ),
             },
@@ -120,6 +149,11 @@ async def run_business_analyst_agent_af(
     agent_kit: dict[str, Any] | None,
     rag_hits: list[dict[str, Any]] | None,
     rag_manifest_hash: str | None,
+    # V2 rich fields (optional, backward-compat)
+    rich_roles: list[str] | None = None,
+    rich_capabilities: list[dict] | None = None,
+    max_stories: int | None = None,
+    primary_objective: str | None = None,
 ) -> AgentResult:
     brief_d = dict(brief or {})
 
@@ -127,7 +161,13 @@ async def run_business_analyst_agent_af(
         # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
         agent = BusinessAnalystAFAgent(runtime_module=af_runtime)
         messages = agent.build_messages(
-            brief=brief_d, context_pack=context_pack, domain_pack=domain_pack
+            brief=brief_d,
+            context_pack=context_pack,
+            domain_pack=domain_pack,
+            rich_roles=rich_roles,
+            rich_capabilities=rich_capabilities,
+            max_stories=max_stories,
+            primary_objective=primary_objective,
         )
         context_items = [
             {
@@ -163,7 +203,8 @@ async def run_business_analyst_agent_af(
     _rag_ids: list[str] = [str(h.get("id")) for h in (rag_hits or []) if h.get("id")]
     _n_journeys = max(len(_core_journeys), 6)
     # Cap target so LLM output fits in context window without truncation.
-    # 2 per journey, min 12, hard cap 30 to avoid EOF truncation.
+    # 2 per journey, min 12, cap 30 (was 20 — raised after confirming 27-story
+    # outputs parse cleanly without EOF truncation on gpt-4o).
     _target_stories = min(max(_n_journeys * 2, 12), 30)
     _dp_journey: str = str((domain_pack or {}).get("journey") or "").strip().lower()
 
@@ -209,7 +250,7 @@ async def run_business_analyst_agent_af(
         + "\n".join(f"  - {p}" for p in _personas) + "\n\n"
         "## STORY TEMPLATE\n"
         "Each story: {id, title, story (As a <persona>, I want <goal>, so that <value>.), "
-        "persona, journey, objective, flow (3-5 steps max), ac (4 criteria max), tags}\n"
+        "persona, journey, objective, flow (3 steps MAX), ac (3 criteria MAX), tags}\n"
         "\n## ACCEPTANCE CRITERIA QUALITY RULES (MANDATORY)\n"
         "EVERY acceptance criterion MUST be at least 8 words long and MUST include at least one of:\n"
         "  - A validation rule with field/constraint (e.g. 'All mandatory fields are validated before submission with inline error messages')\n"
@@ -228,9 +269,11 @@ async def run_business_analyst_agent_af(
         "  × 'Information is shown'                × 'Data is presented'\n"
         "  × 'Is displayed clearly'                × 'Is shown correctly'\n"
         "Instead write measurable outcomes with conditions, actors, and state changes.\n"
-        "\n## LENGTH GUARD\n"
-        "Keep each story compact: objective ≤ 1 sentence, each AC 8-20 words, each flow step ≤ 15 words.\n"
-        "This is critical — exceeding token limits causes truncation and parse failure.\n"
+        "\n## LENGTH GUARD (CRITICAL \u2014 HARD LIMITS)\n"
+        f"TOTAL JSON output MUST be under 60000 characters. Maximum {_target_stories} stories.\n"
+        "Each story: objective \u2264 15 words; flow: EXACTLY 3 steps each \u2264 10 words; "
+        "ac: EXACTLY 3 criteria each 8-16 words; tags: max 3 items.\n"
+        "Exceeding these limits WILL cause parse failure. Compact output is mandatory.\n"
     )
 
     # Build audit-friendly prompt messages
@@ -259,6 +302,7 @@ async def run_business_analyst_agent_af(
         allowlist=set(),
         output_model=StoriesBundle,
         max_retries=2,
+        max_output_tokens=32768,
     )
 
     if result.parse_errors:

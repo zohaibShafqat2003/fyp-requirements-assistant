@@ -291,7 +291,7 @@ No new endpoint needed for the determinism badge.
 
 ---
 
-## 4. Phase 1 — Layered Output Dashboard (View 1)
+## 4. Phase 1 — Layered Output Dashboard (View 1) ✅ COMPLETE
 
 ### 4.1 Goal
 
@@ -343,6 +343,22 @@ Keep: `/run/[id]` → but render a **completely new component**.
 3. **Create `apps/ui/src/types/blueprint.ts`** — TypeScript contracts
 4. **Update `apps/ui/src/app/run/[id]/page.tsx`** — render `BlueprintClient` instead of `RunClient`
 5. Keep `RunClient.tsx` as a fallback (feature flag or route param `?view=trace`)
+
+> ⚠️ **Critical ID model (root bug, now fixed):**
+> `POST /maf/hello` returns both `run_id` and `session_id`. They are **different UUIDs**:
+> 
+> | Field | Table | Used for |
+> |-------|-------|----------|
+> | `run_id` | `RunDB.id` (PK) | All `/runs/{id}`, `/maf/debug/state/{id}/*`, `/maf/checkpoints/{id}` lookups |
+> | `session_id` | `SessionDB.id` (FK in RunDB) | SSE trace stream, `/download/{session_id}/info` |
+> 
+> The wizard must navigate to `/run/${run_id}`. The URL `[id]` param in `page.tsx` **is** `run_id` and must be passed as `runId` (not `sessionId`) to both `BlueprintClient` and `useBlueprintData`.
+> 
+> **Fixed files:**
+> - `RequirementsIntakeWizard.tsx:91` — `{ session_id }` → `{ run_id }`, navigate `/run/${run_id}`
+> - `useBlueprintData.ts` — param `sessionId` → `runId`; removed two-step resolution
+> - `BlueprintClient.tsx` — prop `sessionId` → `runId`
+> - `page.tsx` — `sessionId={id}` → `runId={id}`
 
 ### 4.5 Data Fetching Strategy
 
@@ -1307,16 +1323,16 @@ Complete mapping of every UI element to its backend source:
 
 ## Implementation Order Summary
 
-| Phase | Effort | What | Depends On |
-|-------|--------|------|------------|
-| **Phase 1** | 2–3 days | Header + Sidebar + Layout + Data hook | — |
-| **Phase 2** | 2–3 days | Requirements Layer (stories table) | Phase 1 |
-| **Phase 3** | 2–3 days | UI/UX Layer (screen cards, wireframes) | Phase 1 |
-| **Phase 4** | 2–3 days | Technical Layer (APIs, data models) | Phase 1 |
-| **Phase 5** | 1–2 days | Quality Layer (gauge, loop timeline) | Phase 1, existing panels |
-| **Phase 6** | 1–2 days | Artifact Summary (download grid, integrity) | Phase 1, existing cards |
-| **Phase 7** | 3–4 days | Traceability Graph (React Flow) | Phases 2–4 (data) |
-| **Phase 8** | 2–3 days | Toggle view modes (future) | All above |
+| Phase | Effort | What | Depends On | Status |
+|-------|--------|------|------------|--------|
+| **Phase 1** | 2–3 days | Header + Sidebar + Layout + Data hook | — | ✅ Complete (March 2, 2026) |
+| **Phase 2** | 2–3 days | Requirements Layer (stories table) | Phase 1 | 🔲 Not started |
+| **Phase 3** | 2–3 days | UI/UX Layer (screen cards, wireframes) | Phase 1 | 🔲 Not started |
+| **Phase 4** | 2–3 days | Technical Layer (APIs, data models) | Phase 1 | 🔲 Not started |
+| **Phase 5** | 1–2 days | Quality Layer (gauge, loop timeline) | Phase 1, existing panels | 🔲 Not started |
+| **Phase 6** | 1–2 days | Artifact Summary (download grid, integrity) | Phase 1, existing cards | 🔲 Not started |
+| **Phase 7** | 3–4 days | Traceability Graph (React Flow) | Phases 2–4 (data) | 🔲 Not started |
+| **Phase 8** | 2–3 days | Toggle view modes (future) | All above | 🔲 Not started |
 
 **Total estimated effort: 15–23 days (single developer)**
 
@@ -1325,4 +1341,5 @@ Complete mapping of every UI element to its backend source:
 
 ---
 
-*Generated: March 2, 2026 — aligned with MAF branch backend data contracts*
+*Generated: March 2, 2026 — aligned with MAF branch backend data contracts*  
+*Last updated: March 2, 2026 — Phase 1 complete*

@@ -111,7 +111,7 @@ export function RunClient({ sessionId, apiBase }: Props) {
   }, [events, sessionId, status, apiBase]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-950">
+    <div className="min-h-screen bg-linear-to-b from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-950">
       <div className="max-w-6xl mx-auto py-8 px-4 space-y-6">
         {/* Header Card */}
         <Card className="dark:bg-slate-800 dark:border-slate-700">

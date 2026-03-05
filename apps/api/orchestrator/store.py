@@ -266,3 +266,46 @@ def get_trace_records(run_id: str) -> Optional[List[Dict[str, Any]]]:
     Used by L5 Composer to generate trace.jsonl.
     """
     return RUN_TRACES.get(run_id)
+
+
+# ── Debug State SSE queues ────────────────────────────────────────────────────
+# Separate from the trace queue so the UI can subscribe to fine-grained
+# agent-level state without getting every pipeline-level trace event.
+#
+# Key format:
+#   f"{run_id}:{node_id}"  — per-agent stream
+#   f"{run_id}:"           — run-level catch-all (receives all agent events)
+DEBUG_STATE_QUEUES: Dict[str, asyncio.Queue] = {}
+
+
+def get_debug_state_queue(run_id: str, node_id: str | None = None) -> asyncio.Queue:
+    """Return (and lazily create) the asyncio.Queue for debug state events.
+
+    - When ``node_id`` is provided the queue only receives events for that agent.
+    - When ``node_id`` is None a run-level catch-all queue is returned that
+      receives every debug-state event regardless of agent.
+    """
+    key = f"{run_id}:{node_id or ''}"
+    if key not in DEBUG_STATE_QUEUES:
+        DEBUG_STATE_QUEUES[key] = asyncio.Queue()
+    return DEBUG_STATE_QUEUES[key]
+
+
+async def emit_debug_state_event(
+    run_id: str,
+    node_id: str,
+    event: Dict[str, Any],
+) -> None:
+    """Push a debug-state event to the per-agent **and** run-level queues.
+
+    Both consumers (specific agent SSE + run-level SSE) will receive the event.
+    No-op if no subscriber has called ``get_debug_state_queue`` yet (avoids
+    unbounded memory growth when nobody is listening).
+    """
+    agent_key = f"{run_id}:{node_id}"
+    if agent_key in DEBUG_STATE_QUEUES:
+        await DEBUG_STATE_QUEUES[agent_key].put(event)
+
+    run_key = f"{run_id}:"
+    if run_key in DEBUG_STATE_QUEUES:
+        await DEBUG_STATE_QUEUES[run_key].put(event)

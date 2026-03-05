@@ -99,7 +99,7 @@ export function StepCustomNeeds({ data, onChange }: Props) {
             <StepCard title="Special Requests" hint="Anything that doesn't fit the structured sections above. The more specific, the better.">
                 <FieldGroup label="Notes & Requirements">
                     <textarea
-                        className="w-full rounded-lg px-3 py-3 text-sm min-h-[120px] resize-none transition-colors focus:outline-none"
+                        className="w-full rounded-lg border px-3 py-3 text-sm min-h-[120px] resize-none transition-colors"
                         value={data.raw_notes ?? ""}
                         onChange={e => handleNotesChange(e.target.value)}
                         placeholder={`Integrate with EasyPaisa\nNeed vendor portal\nPrefer on-prem hosting\nNeed audit trail for regulators`}
@@ -136,20 +136,20 @@ export function StepCustomNeeds({ data, onChange }: Props) {
                             <div key={idx} className="grid grid-cols-12 gap-2 items-center rounded-lg p-2 border"
                                 style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)" }}>
                                 <select
-                                    className="col-span-3 rounded px-2 py-1.5 text-xs"
+                                    className="col-span-3 rounded border px-2 py-1.5 text-xs"
                                     value={intent.type}
                                     onChange={e => updateIntent(idx, "type", e.target.value)}
                                 >
                                     {INTENT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                                 </select>
                                 <input
-                                    className="col-span-5 rounded px-2 py-1.5 text-xs"
+                                    className="col-span-5 rounded border px-2 py-1.5 text-xs"
                                     value={intent.text}
                                     onChange={e => updateIntent(idx, "text", e.target.value)}
                                     placeholder="Describe the need"
                                 />
                                 <select
-                                    className="col-span-2 rounded px-2 py-1.5 text-xs"
+                                    className="col-span-2 rounded border px-2 py-1.5 text-xs"
                                     value={intent.priority}
                                     onChange={e => updateIntent(idx, "priority", e.target.value)}
                                 >
@@ -158,7 +158,7 @@ export function StepCustomNeeds({ data, onChange }: Props) {
                                     <option value="low">Low</option>
                                 </select>
                                 <select
-                                    className="col-span-1 rounded px-1.5 py-1.5 text-xs"
+                                    className="col-span-1 rounded border px-1.5 py-1.5 text-xs"
                                     value={intent.uncertainty}
                                     onChange={e => updateIntent(idx, "uncertainty", e.target.value)}
                                 >

@@ -102,7 +102,7 @@ class StoryQuality(BaseModel):
     iso: IsoScores
     notes: List[str] = Field(default_factory=list)
     # Optional fields used by internal orchestrator flows
-    avg_score: Optional[float] = Field(None, description="Combined INVEST + ISO score (0-11)")
+    avg_score: Optional[float] = Field(None, description="Normalised combined score 0–1: (invest/6 + iso/5) / 2")
     status: Optional[str] = Field(None, description="pass | warn | fail")
     thresholds_met: Optional[bool] = Field(None, description="Whether quality thresholds are met")
 

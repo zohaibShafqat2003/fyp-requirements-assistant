@@ -1,55 +1,66 @@
 // apps/ui/src/types/gaps.ts
-// Aligned with MAF GapReport Pydantic model (maf/state/contracts.py)
+// Exact match to MAF backend validate/models.py GapReport Pydantic model
 
 /**
- * CoverageSummary
- * ----------------
- * Nested { covered[], missing[] } per category.
- * Replaces old flat journeys_covered/journeys_missing fields.
+ * CoverageSummary — flat fields matching Python CoverageSummary
  */
-export interface CoverageCategory {
-  covered: string[];
-  missing: string[];
-}
-
 export interface CoverageSummary {
-  journeys: CoverageCategory;
-  personas: CoverageCategory;
-  nfr_categories: CoverageCategory;
+  journeys_covered: string[];
+  journeys_missing: string[];
+  roles_covered: string[];
+  roles_missing: string[];
+  nfr_categories_covered: string[];
+  nfr_categories_missing: string[];
 }
 
 /**
- * GapItem
- * -------
- * Field is gap_type (not type). No id field in MAF model.
+ * GapItem — matches Python GapItem (type, id, message, severity)
  */
 export interface GapItem {
-  gap_type: "journey" | "persona" | "nfr_category";
-  severity: "high" | "med" | "low";
+  type: string;     // "journey" | "role" | "nfr_category" | "duplicate"
+  id: string;
   message: string;
+  severity: string; // "high" | "medium" | "low"
 }
 
 /**
- * DuplicatePair
- * -------------
- * Field is similarity (not score). strength is candidate|strong.
+ * CoverageResult — matches Python CoverageResult (.summary + .gaps)
+ */
+export interface CoverageResult {
+  summary: CoverageSummary;
+  gaps: GapItem[];
+}
+
+/**
+ * DuplicatePair — matches Python DuplicatePair (.score not .similarity)
  */
 export interface DuplicatePair {
   keep_id: string;
   drop_id: string;
-  similarity: number;
+  score: number;    // Python field is "score", not "similarity"
   strength: "candidate" | "strong";
 }
 
+export interface DuplicateCluster {
+  representative_id: string;
+  member_ids: string[];
+  avg_score: number;
+}
+
 /**
- * GapReport
- * ---------
- * Matches the MAF GapReport Pydantic model.
- * coverage IS the summary object (no .summary nesting).
- * duplicates replaces old dedupe.merges/clusters.
+ * DedupeResult — matches Python DedupeResult (.merges + .clusters)
+ */
+export interface DedupeResult {
+  merges: DuplicatePair[];
+  clusters: DuplicateCluster[];
+}
+
+/**
+ * GapReport — matches Python GapReport exactly
+ * .dedupe contains merges/clusters
+ * .coverage contains CoverageResult with nested .summary and .gaps
  */
 export interface GapReport {
-  coverage: CoverageSummary;
-  gaps: GapItem[];
-  duplicates: DuplicatePair[];
+  dedupe: DedupeResult;
+  coverage: CoverageResult;
 }

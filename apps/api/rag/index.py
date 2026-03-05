@@ -396,8 +396,23 @@ class RagIndexLoader:
         """
         if not self._loaded:
             self.load()
-        
+
+        # Normalise DDA-level domain names to RAG index domain names.
+        # The DDA returns canonical product names (e.g. "healthcare", "finance")
+        # while the RAG index was built with shorter folder names ("hospital").
+        _DOMAIN_ALIASES: dict[str, str] = {
+            "healthcare": "hospital",
+            "health":     "hospital",
+            "hospital_management": "hospital",
+            "finance":    "hospital",   # fallback until a finance index is built
+            "ecommerce":  "hospital",   # fallback until an ecommerce index is built
+            "e-commerce": "hospital",
+            "generic":    "hospital",
+        }
+
         domain = filters.domain
+        if domain not in self._glossary.list_domains():
+            domain = _DOMAIN_ALIASES.get(domain.lower(), domain)
         if domain not in self._glossary.list_domains():
             raise ValueError(f"Unknown domain: {domain}")
         

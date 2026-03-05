@@ -6,6 +6,7 @@ persisted Postgres checkpoints and resumability.
 
 from __future__ import annotations
 
+import copy
 import logging
 import os
 from dataclasses import dataclass
@@ -15,7 +16,7 @@ import json
 
 logger = logging.getLogger(__name__)
 
-from orchestrator.store import emit_run_event
+from orchestrator.store import emit_run_event, emit_debug_state_event
 from orchestrator.trace import emit_trace
 
 from db.models import RunDB, SessionDB
@@ -70,6 +71,29 @@ from maf.workflow import (
     node_b,
     RunState,
 )
+
+# Ordered step sequence used for progress calculation in debug state events.
+_STEP_SEQUENCE = [
+    NODE_A, NODE_B, DDA_PREPARE, RAG_SEARCH,
+    SYSTEM_ANALYZE, BUSINESS_ANALYZE, UIUX_DESIGN,
+    LEADDEV_PLAN, VALIDATE, GAP_APPLY, COMPOSE,
+]
+_TOTAL_STEPS = len(_STEP_SEQUENCE)
+
+# Human-readable task hints per node — piggybacked into ui.node.progress trace events.
+_UI_NODE_MESSAGES: dict[str, str] = {
+    NODE_A:           "Parsing brief and extracting structured intent…",
+    NODE_B:           "Resolving domain context and setting scope…",
+    DDA_PREPARE:      "Running domain-driven analysis and story extraction…",
+    RAG_SEARCH:       "Grounding requirements with 14+ regulatory patterns…",
+    SYSTEM_ANALYZE:   "Deriving system constraints, NFRs, and data models…",
+    BUSINESS_ANALYZE: "Mapping business journeys, actors, and acceptance rules…",
+    UIUX_DESIGN:      "Building navigation map + screen acceptance contracts…",
+    LEADDEV_PLAN:     "Inferring API endpoints, auth roles, and validations…",
+    VALIDATE:         "Scoring stories against INVEST + ISO 25010 criteria…",
+    GAP_APPLY:        "Applying gap corrections from validation feedback…",
+    COMPOSE:          "Assembling final requirements bundle and artefacts…",
+}
 
 
 try:
@@ -489,6 +513,22 @@ def _quality_score_from_report(
 _QUALITY_SCORE_RAW_MAX = 11.0  # INVEST max 6 + ISO max 5
 
 
+def _norm_validate_status(raw: str) -> str:
+    """Normalise story-score status strings to canonical lowercase tokens.
+
+    Handles LLM format drift: 'Passed', 'PASS', 'warned', 'Failed', etc.
+    Returns '' for unrecognised values so downstream counts are never inflated.
+    """
+    v = str(raw).strip().lower()
+    if v in ("pass", "passed"):
+        return "pass"
+    if v in ("warn", "warning", "warned"):
+        return "warn"
+    if v in ("fail", "failed"):
+        return "fail"
+    return ""
+
+
 def _normalize_quality_score_0_1(score: float | None) -> float | None:
     """Normalize quality score to 0–1.
 
@@ -650,6 +690,7 @@ async def run_with_maf(
     brief: dict[str, Any],
     settings: Any,
     db: Any | None = None,
+    rich_brief: dict[str, Any] | None = None,
 ) -> MafRunResult:
     """
     Execute MAF workflow (Phase 5: core agents MVP, deterministic).
@@ -752,6 +793,34 @@ async def run_with_maf(
         # Determine starting state.
         if latest is None:
             state = new_state(run_id=run_id, session_id=session_id, brief=brief)
+            # ── Inject V2 rich_brief fields into initial state ────────────────
+            # NOTE: RunState has extra="forbid", so only inject fields declared on the model.
+            # domain_hint is conveyed through brief["domain_hint"] (set in the router), not here.
+            if rich_brief and rich_brief.get("schema_version") == "v2":
+                _rb_patch: dict[str, Any] = {}
+                if rich_brief.get("roles"):
+                    _rb_patch["rich_roles"] = list(rich_brief["roles"])
+                if rich_brief.get("capabilities"):
+                    _rb_patch["rich_capabilities"] = list(rich_brief["capabilities"])
+                if rich_brief.get("quality_flags"):
+                    _rb_patch["rich_quality_flags"] = dict(rich_brief["quality_flags"])
+                if rich_brief.get("output_pack"):
+                    _rb_patch["output_pack"] = rich_brief["output_pack"]
+                if rich_brief.get("depth"):
+                    _rb_patch["depth"] = rich_brief["depth"]
+                if rich_brief.get("max_stories"):
+                    _rb_patch["max_stories"] = int(rich_brief["max_stories"])
+                if rich_brief.get("primary_objective"):
+                    _rb_patch["primary_objective"] = rich_brief["primary_objective"]
+                _rb_patch["rich_brief_schema_version"] = rich_brief.get("schema_version", "v2")
+                if _rb_patch:
+                    state = state.model_copy(update=_rb_patch)
+                    logger.info(
+                        "Injected V2 rich_brief into run state: domain=%s roles=%d caps=%d",
+                        rich_brief.get("domain", ""),
+                        len(_rb_patch.get("rich_roles", [])),
+                        len(_rb_patch.get("rich_capabilities", [])),
+                    )
             latest_node_id: str | None = None
         else:
             loaded_state = load_state_from_checkpoint(latest)
@@ -848,6 +917,55 @@ async def run_with_maf(
                 content="step_started",
                 content_json={"step": step},
             )
+
+            try:
+                _dbg_idx = _STEP_SEQUENCE.index(step) if step in _STEP_SEQUENCE else 0
+                await emit_debug_state_event(run_id, str(step), {
+                    "run_id": run_id,
+                    "node_id": str(step),
+                    "status": "running",
+                    "progress": _dbg_idx / _TOTAL_STEPS,
+                    "inputs_summary": {
+                        "stories": len(state.stories or []),
+                        "rag_hits": len(state.rag_hits.hits) if state.rag_hits else 0,
+                        "domain": str(
+                            (state.context_pack or {}).get("domain")
+                            or (state.domain_pack or {}).get("domain")
+                            or ""
+                        ),
+                        "iter_no": int(state.iter_no or 0),
+                        "screens": len(state.uiux_pack.screens) if state.uiux_pack else 0,
+                        "endpoints": len(state.dev_plan.api_endpoints) if state.dev_plan else 0,
+                        "nfrs": len(state.dev_plan.nfr_controls) if state.dev_plan else 0,
+                    },
+                    "rag_evidence": len(state.rag_hits.hits) if state.rag_hits else 0,
+                    "working": {"current_task": f"Executing {step}"},
+                    "latest_partial": None,
+                    "ts": _now_iso(),
+                })
+            except Exception:
+                pass  # non-fatal
+
+            try:
+                _ui_idx = _STEP_SEQUENCE.index(step) if step in _STEP_SEQUENCE else 0
+                _ui_next = _STEP_SEQUENCE[_ui_idx + 1] if _ui_idx + 1 < _TOTAL_STEPS else None
+                await emit_trace(
+                    db=db,
+                    session_id=session_id,
+                    run_id=run_id,
+                    agent=str(step),
+                    type="ui.node.progress",
+                    data={
+                        "node_id": str(step),
+                        "agent": str(step),
+                        "message": _UI_NODE_MESSAGES.get(step, f"Executing {step}…"),
+                        "progress": {"done": _ui_idx, "total": _TOTAL_STEPS},
+                        "next": {"node_id": str(_ui_next), "agent": str(_ui_next)} if _ui_next else None,
+                    },
+                    node_id=str(step),
+                )
+            except Exception:
+                pass  # non-fatal — lightweight UI event
 
             try:
                 if step in {SYSTEM_ANALYZE, BUSINESS_ANALYZE, UIUX_DESIGN, LEADDEV_PLAN, VALIDATE, GAP_APPLY}:
@@ -1162,7 +1280,12 @@ async def run_with_maf(
                             _jk = str((_s.get("journey") or "unknown")).strip()
                             _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
 
-                    state = state.model_copy(update={"stories": stories})
+                    # Capture baseline before the validate/gap loop so _AF_STORY_FLOOR
+                    # never drifts downward as dedupe shrinks the list on later iterations.
+                    state = state.model_copy(update={
+                        "stories": stories,
+                        "baseline_story_count": len(stories),
+                    })
                     # ── Hard coverage guard ───────────────────────────────────────────────
                     # Raises RuntimeError if coverage is still insufficient after
                     # the collapse-fallback.  This prevents silent degradation into
@@ -1204,6 +1327,35 @@ async def run_with_maf(
                             "coverage_collapse_fallback": _ba_collapsed,
                         },
                     )
+                    # ── Push an immediate UI counter update so Run Intelligence shows
+                    # the real story count right after BA finishes (not waiting for UIUX start). ──
+                    try:
+                        _dbg_ba_idx = _STEP_SEQUENCE.index(BUSINESS_ANALYZE) if BUSINESS_ANALYZE in _STEP_SEQUENCE else 0
+                        await emit_debug_state_event(run_id, BUSINESS_ANALYZE, {
+                            "run_id": run_id,
+                            "node_id": BUSINESS_ANALYZE,
+                            "status": "completed",
+                            "progress": (_dbg_ba_idx + 1) / _TOTAL_STEPS,
+                            "inputs_summary": {
+                                "stories": len(state.stories or []),
+                                "rag_hits": len(state.rag_hits.hits) if state.rag_hits else 0,
+                                "domain": str(
+                                    (state.context_pack or {}).get("domain")
+                                    or (state.domain_pack or {}).get("domain")
+                                    or ""
+                                ),
+                                "iter_no": int(state.iter_no or 0),
+                                "screens": 0,
+                                "endpoints": 0,
+                                "nfrs": 0,
+                            },
+                            "rag_evidence": len(state.rag_hits.hits) if state.rag_hits else 0,
+                            "working": {"current_task": "Business Analyst completed"},
+                            "latest_partial": None,
+                            "ts": _now_iso(),
+                        })
+                    except Exception:
+                        pass  # non-fatal
                 elif step == UIUX_DESIGN:
                     _thread_log(agent_name="UIUX_Design", role="system", content="step_started")
 
@@ -1409,6 +1561,11 @@ async def run_with_maf(
                     dev_plan = native_dev_plan
                     if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
                         dev_plan = dict(af_res["output"])
+                        # Safety net: if the LLM didn't generate ui_contracts (e.g. schema
+                        # non-compliance on first run), fall back to the native plan's contracts
+                        # so the traceability graph always has Screen→API edges.
+                        if not dev_plan.get("ui_contracts"):
+                            dev_plan["ui_contracts"] = native_dev_plan.get("ui_contracts", [])
 
                     state = state.model_copy(update={"dev_plan": DevPlan.model_validate(dev_plan)})
 
@@ -1517,58 +1674,85 @@ async def run_with_maf(
                             af_res["output"],
                         )
 
-                    quality_report, gap_report = native_quality_report, native_gap_report
+                    # Deep-copy native outputs so downstream mutations (story_scores filter,
+                    # global_summary recount) never corrupt the original objects used
+                    # in shadow_compare or future loop iterations.
+                    quality_report = copy.deepcopy(native_quality_report)
+                    gap_report = native_gap_report
                     if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
                         qr = af_res["output"].get("quality_report")
-                        gr = af_res["output"].get("gap_report")
-                        # Structural validation: only accept AF output if it has the
-                        # expected schema keys.  LLMs frequently return empty dicts or
-                        # hallucinated structures (e.g. NFR-id keyed maps) that break
-                        # downstream consumers (coverage_report, quality_score, etc.).
+                        # Structural + type validation: reject AF output that is missing
+                        # required keys, or has wrong types for global_summary / story_scores.
+                        # LLMs frequently hallucinate structure (NFR-keyed maps, empty dicts)
+                        # that break downstream consumers.
                         _qr_valid = (
                             isinstance(qr, dict)
-                            and "global_summary" in qr
-                            and "story_scores" in qr
+                            and isinstance(qr.get("global_summary"), dict)
+                            and isinstance(qr.get("story_scores"), list)
+                            and all(
+                                isinstance(sq, dict) and "story_id" in sq and "status" in sq
+                                for sq in qr["story_scores"]
+                            )
                         )
-                        _gr_valid = (
-                            isinstance(gr, dict)
-                            and "coverage" in gr
-                            and "dedupe" in gr
-                        )
-                        if _qr_valid and _gr_valid:
-                            quality_report, gap_report = dict(qr), dict(gr)
+                        # gap_report is always native in active mode — the LLM cannot run
+                        # compute_coverage() deterministically. AF gap_report is intentionally ignored.
+                        gap_report = native_gap_report
+                        if _qr_valid:
+                            quality_report = copy.deepcopy(qr)
+                            # Normalize story_id → str and status values before any
+                            # membership tests (handles UUID objects or numeric IDs).
+                            for _sq in quality_report["story_scores"]:
+                                _sq["story_id"] = str(_sq.get("story_id") or "")
+                                _sq["status"] = _norm_validate_status(_sq.get("status") or "")
                         else:
                             logger.warning(
-                                "AF validator output rejected (missing required keys): "
-                                "qr_keys=%s gr_keys=%s — using native output",
+                                "AF validator quality_report rejected (bad structure/types): "
+                                "qr_keys=%s — using native output",
                                 list((qr or {}).keys())[:6],
-                                list((gr or {}).keys())[:6],
                             )
-                    # ── Patch global_summary counts to match actual data ─────
-                    # AF LLM may hallucinate total_stories / passed / warned /
-                    # failed counts.  Always reconcile from story_scores.
-                    _gs_patch = quality_report.get("global_summary")
-                    if isinstance(_gs_patch, dict):
-                        _ss_patch = quality_report.get("story_scores") or []
-                        _gs_patch["total_stories"] = len(list(state.stories or []))
-                        _gs_patch["passed"] = sum(
-                            1 for sq in _ss_patch if str(sq.get("status") or "").lower() == "pass"
-                        )
-                        _gs_patch["warned"] = sum(
-                            1 for sq in _ss_patch if str(sq.get("status") or "").lower() == "warn"
-                        )
-                        _gs_patch["failed"] = sum(
-                            1 for sq in _ss_patch if str(sq.get("status") or "").lower() == "fail"
-                        )
 
-                    prev_score = _normalize_quality_score_0_1(state.quality_score)
-                    score = _quality_score_from_report(quality_report, gap_report=gap_report)
-
-                    # ── Dedupe enforcement: remove drop_id stories ───────────
+                    # ── Dedupe first — stories are the ground truth ──────────
+                    # Patch counts AFTER dedupe so total_stories reflects the
+                    # actual post-dedupe list, not the pre-dedupe snapshot.
                     deduped_stories = _apply_dedupe_merges(
                         list(state.stories or []),
                         gap_report,
                     )
+                    # Non-empty IDs only — prevents "" from matching malformed scores
+                    _kept_ids = {
+                        sid for sid in
+                        (str(s.get("id") or "") for s in deduped_stories)
+                        if sid
+                    }
+
+                    # ── Filter story_scores to kept stories ──────────────────
+                    _ss_raw = quality_report.get("story_scores") or []
+                    _filtered_ss = [
+                        sq for sq in _ss_raw
+                        if isinstance(sq, dict) and str(sq.get("story_id") or "") in _kept_ids
+                    ]
+                    quality_report["story_scores"] = _filtered_ss
+
+                    # ── Recompute global_summary from filtered scores ─────────
+                    # Strict alias map handles LLM status drift (PASS/Pass/passed).
+                    _gs_patch = quality_report.get("global_summary")
+                    if isinstance(_gs_patch, dict):
+                        _gs_patch["total_stories"] = len(deduped_stories)
+                        _gs_patch["passed"] = sum(
+                            1 for sq in _filtered_ss
+                            if _norm_validate_status(sq.get("status", "")) == "pass"
+                        )
+                        _gs_patch["warned"] = sum(
+                            1 for sq in _filtered_ss
+                            if _norm_validate_status(sq.get("status", "")) == "warn"
+                        )
+                        _gs_patch["failed"] = sum(
+                            1 for sq in _filtered_ss
+                            if _norm_validate_status(sq.get("status", "")) == "fail"
+                        )
+
+                    prev_score = _normalize_quality_score_0_1(state.quality_score)
+                    score = _quality_score_from_report(quality_report, gap_report=gap_report)
 
                     state = state.model_copy(
                         update={
@@ -1675,8 +1859,17 @@ async def run_with_maf(
                     rag_hits_dicts: list[dict[str, Any]] = []
                     if state.rag_hits is not None:
                         rag_hits_dicts = [h.model_dump() for h in state.rag_hits.hits]
-                    # Apply deterministic patch suggestions based on gap report.
 
+                    # Respect max_stories from RichBrief intake; default 50 if not set.
+                    _gap_max_stories = int(state.max_stories or 50)
+
+                    # Dynamic AF acceptance floor derived from the baseline story count
+                    # captured once after BUSINESS_ANALYZE.  This never drifts downward
+                    # across dedupe iterations because it is fixed at baseline time.
+                    _baseline = int(state.baseline_story_count or len(list(state.stories or [])))
+                    _AF_STORY_FLOOR = max(5, int(0.8 * _baseline))
+
+                    # Apply deterministic patch suggestions based on gap report.
                     native_new_stories, _native_patch = await run_gap_agent(
                         db=db,
                         session_id=session_id,
@@ -1687,6 +1880,7 @@ async def run_with_maf(
                         stories=list(state.stories or []),
                         domain_pack=(state.domain_pack or None),
                         max_patches=5,
+                        max_stories=_gap_max_stories,
                         rag_hits=rag_hits_dicts,
                         rag_manifest_hash=state.pins.rag_manifest_hash,
                     )
@@ -1710,14 +1904,13 @@ async def run_with_maf(
                     new_stories = native_new_stories
                     if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
                         s = af_res["output"].get("stories")
-                        if isinstance(s, list) and len(s) >= len(native_new_stories):
-                            # Only use AF stories if it returned at least as many as native.
-                            # LLMs frequently return only the NEW stories, dropping the originals.
+                        if isinstance(s, list) and len(s) >= _AF_STORY_FLOOR:
+                            # Accept AF stories — count meets the dynamic baseline floor.
                             new_stories = list(s)
                         elif isinstance(s, list):
                             logger.warning(
-                                "Gap_Apply AF returned %d stories vs native %d — ignoring AF (likely partial)",
-                                len(s), len(native_new_stories),
+                                "Gap_Apply AF returned %d stories vs floor %d — ignoring AF (likely partial)",
+                                len(s), _AF_STORY_FLOOR,
                             )
 
                     state = state.model_copy(
@@ -1835,6 +2028,22 @@ async def run_with_maf(
                 content="step_completed",
                 content_json={"step": step, "state_sha256": state_sha},
             )
+
+            try:
+                _dbg_done_idx = (_STEP_SEQUENCE.index(step) + 1) if step in _STEP_SEQUENCE else _TOTAL_STEPS
+                await emit_debug_state_event(run_id, str(step), {
+                    "run_id": run_id,
+                    "node_id": str(step),
+                    "status": "completed",
+                    "progress": _dbg_done_idx / _TOTAL_STEPS,
+                    "inputs_summary": None,
+                    "rag_evidence": len(state.rag_hits.hits) if state.rag_hits else 0,
+                    "working": {"current_task": None},
+                    "latest_partial": {"state_sha256": state_sha},
+                    "ts": _now_iso(),
+                })
+            except Exception:
+                pass  # non-fatal
 
             ckpt = save_checkpoint(
                 db,

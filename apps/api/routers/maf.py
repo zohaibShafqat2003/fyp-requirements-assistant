@@ -10,13 +10,15 @@ path without running the full pipeline.
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import os
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Body, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 
 from config import settings
@@ -39,17 +41,23 @@ router = APIRouter()
 
 
 class MafHelloRequest(BaseModel):
-    """Accept brief either nested or at top-level for convenience.
+    """Accept brief in three formats (newest first):
 
-    Valid bodies:
-      {"brief": {"title": "...", "scope": "...", "constraints": [...]}}   # nested
-      {"title": "...", "scope": "...", "constraints": [...]}              # flat (auto-detected)
+    V2 (preferred):
+      {"rich_brief": {"schema_version": "v2", "title": "...", "domain": "...", ...}}
+
+    V1 nested:
+      {"brief": {"title": "...", "scope": "...", "constraints": [...]}}
+
+    V1 flat (legacy auto-detect):
+      {"title": "...", "scope": "...", "constraints": [...]}
     """
     model_config = {"extra": "allow"}        # so top-level title/scope don't get rejected
 
-    run_id: str | None = None
+    run_id:     str | None = None
     session_id: str | None = None
-    brief: dict[str, Any] | None = None
+    brief:      dict[str, Any] | None = None
+    rich_brief: dict[str, Any] | None = None
 
 
 @router.post("/hello")
@@ -70,72 +78,79 @@ async def maf_phase3_hello(req: MafHelloRequest | None = Body(default=None)):
     session_id = req.session_id or str(uuid.uuid4())
 
     # ── Determine the brief ─────────────────────────────────────────
+    # Priority: rich_brief (V2) > brief (V1 nested) > flat top-level > defaults
+
+    rich_brief: dict[str, Any] | None = req.rich_brief
     brief = req.brief
 
-    # Auto-detect flat format: {"title": "...", "scope": "..."} (no "brief" wrapper)
-    if (not brief or not brief.get("title")) and hasattr(req, "model_extra") and req.model_extra:
-        extra = req.model_extra
-        if extra.get("title"):
-            brief = {k: v for k, v in extra.items() if k not in ("run_id", "session_id")}
-            logger.info(
-                "Auto-detected flat brief format (no 'brief' wrapper). "
-                "Extracted title=%s", brief["title"],
+    if rich_brief and rich_brief.get("schema_version") == "v2":
+        # V2 path: derive backward-compat brief from rich_brief fields
+        brief = {
+            "title":       rich_brief.get("title", "Untitled"),
+            "scope":       rich_brief.get("scope") or rich_brief.get("primary_objective", ""),
+            "constraints": rich_brief.get("constraints", []),
+            "domain_hint": rich_brief.get("domain") or rich_brief.get("domain_hint"),
+        }
+        logger.info(
+            "V2 RichBrief received: title=%s domain=%s roles=%d caps=%d",
+            brief["title"],
+            rich_brief.get("domain", ""),
+            len(rich_brief.get("roles", [])),
+            len(rich_brief.get("capabilities", [])),
+        )
+    else:
+        # V1 auto-detect flat format: {"title": "...", "scope": "..."}
+        if (not brief or not brief.get("title")) and hasattr(req, "model_extra") and req.model_extra:
+            extra = req.model_extra
+            if extra.get("title"):
+                brief = {k: v for k, v in extra.items() if k not in ("run_id", "session_id", "rich_brief")}
+                logger.info(
+                    "Auto-detected flat brief format (no 'brief' wrapper). "
+                    "Extracted title=%s", brief["title"],
+                )
+
+        if brief and brief.get("title"):
+            logger.info("Using V1 caller-supplied brief: title=%s, constraints=%d",
+                         brief["title"], len(brief.get("constraints", [])))
+        else:
+            logger.warning(
+                "No brief (or no title) in request body — falling back to HELLO defaults."
+            )
+            brief = dict(_HELLO_BRIEF)
+            rich_brief = None
+
+    # ── Ensure DB row exists NOW so GET /runs/{run_id} works immediately ────
+    # run_with_maf calls _ensure_session_and_run_exist internally, but since
+    # we're detaching it to a background task we must do it here first.
+    _pre_db = _get_db()
+    try:
+        from maf.runner import _ensure_session_and_run_exist
+        _ensure_session_and_run_exist(
+            _pre_db, run_id=run_id, session_id=session_id, brief=brief
+        )
+    except Exception:
+        pass  # best-effort; runner will retry
+    finally:
+        _pre_db.close()
+
+    # ── Launch pipeline as background task — return in < 200 ms ─────────────
+    async def _run_bg() -> None:
+        try:
+            await run_with_maf(
+                run_id=run_id,
+                session_id=session_id,
+                brief=brief,
+                rich_brief=rich_brief,
+                settings=settings,
+            )
+        except Exception as exc:
+            logger.exception(
+                "Background run_with_maf failed: run_id=%s err=%s", run_id, exc
             )
 
-    if brief and brief.get("title"):
-        logger.info("Using caller-supplied brief: title=%s, constraints=%d",
-                     brief["title"], len(brief.get("constraints", [])))
-    else:
-        logger.warning(
-            "No brief (or no title) in request body — falling back to HELLO defaults. "
-            "Send either {\"brief\": {\"title\": ...}} or {\"title\": ...} at top level."
-        )
-        brief = dict(_HELLO_BRIEF)
+    asyncio.create_task(_run_bg())
 
-    try:
-        result = await run_with_maf(
-            run_id=run_id,
-            session_id=session_id,
-            brief=brief,
-            settings=settings,
-        )
-    except RuntimeError as exc:
-        # Simulated crash (CRASH_AFTER_NODE) or any runner error.
-        # Return run_id even in the error so the caller can resume.
-        return JSONResponse(
-            status_code=500,
-            content={
-                "ok": False,
-                "run_id": run_id,
-                "session_id": session_id,
-                "error": str(exc),
-            },
-        )
-
-    if not result.ok:
-        return JSONResponse(
-            status_code=500,
-            content={
-                "ok": False,
-                "run_id": run_id,
-                "session_id": session_id,
-                "error": result.note or "run_with_maf returned not-ok",
-                "latest_checkpoint_node_id": result.latest_checkpoint_node_id,
-            },
-        )
-
-    final_notes = None
-    if result.final_state and isinstance(result.final_state, dict):
-        final_notes = result.final_state.get("notes")
-
-    return OkEnvelope(
-        data={
-            "run_id": run_id,
-            "session_id": session_id,
-            "latest_checkpoint_node_id": result.latest_checkpoint_node_id,
-            "final_notes": final_notes,
-        }
-    )
+    return OkEnvelope(data={"run_id": run_id, "session_id": session_id})
 
 
 @router.post("/replay/{run_id}")
@@ -426,6 +441,82 @@ async def maf_download_bundle(run_id: str):
         return RedirectResponse(url=signed, status_code=302)
     finally:
         db.close()
+
+
+@router.get("/debug/stream/{run_id}")
+async def stream_debug_state(
+    run_id: str,
+    request: Request,
+    agent: str | None = Query(default=None, description="Node/agent id to subscribe to. Omit for all agents."),
+) -> StreamingResponse:
+    """
+    SSE endpoint for live agent debug state during an active pipeline run.
+
+    Emits ``debug_state`` events as each node starts / completes.  Throttled
+    to at most one event per 250 ms per agent to avoid SSE spam.
+
+    URL examples:
+      GET /maf/debug/stream/{run_id}              — all agents
+      GET /maf/debug/stream/{run_id}?agent=UIUX_Design
+      GET /maf/debug/stream/{run_id}?agent=Business_Analyze
+
+    Event shape::
+
+      event: debug_state
+      data: {
+        "run_id": str,
+        "node_id": str,
+        "status": "running" | "completed" | "failed",
+        "progress": float,          # 0–1
+        "inputs_summary": object | null,
+        "rag_evidence": int,
+        "working": {"current_task": str | null} | null,
+        "latest_partial": object | null,
+        "ts": str                   # ISO-8601
+      }
+    """
+    if not settings.USE_MAF:
+        raise HTTPException(status_code=404, detail="MAF disabled (USE_MAF=0)")
+
+    from orchestrator.store import get_debug_state_queue
+
+    queue = get_debug_state_queue(run_id, agent)
+
+    async def eventgen():
+        last_emit: float = 0.0
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=30.0)
+                except asyncio.TimeoutError:
+                    # Send a keep-alive comment so the connection stays open
+                    yield ": keepalive\n\n"
+                    continue
+
+                now = asyncio.get_event_loop().time()
+                if now - last_emit < 0.25:  # 250 ms throttle
+                    continue
+                last_emit = now
+
+                yield f"event: debug_state\ndata: {json.dumps(event)}\n\n"
+
+                if event.get("status") in {"completed", "failed"} and agent:
+                    # For a specific agent subscription, stop after terminal status
+                    break
+        except asyncio.CancelledError:
+            pass
+
+    return StreamingResponse(
+        eventgen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("/debug/state/{run_id}/{node_id}")

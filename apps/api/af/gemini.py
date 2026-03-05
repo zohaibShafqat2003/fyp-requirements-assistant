@@ -4,7 +4,7 @@ Wraps google-generativeai so AF agents can call Gemini the same way
 they call OpenAI, without changing any agent or runtime code.
 
 Usage (automatic via runtime.py when AF_MODEL_PROVIDER=gemini):
-    client = GeminiChatClient(model_id="gemini-2.5-flash-lite")
+    client = GeminiChatClient(model_id="gemini-2.5-flash")
     agent  = Agent(client=client, ...)
 """
 
@@ -108,7 +108,7 @@ class GeminiChatClient(BaseChatClient):
             model_id
             or os.getenv("AF_MODEL_ID")
             or os.getenv("GEMINI_MODEL_ID")
-            or "gemini-2.5-flash-lite"
+            or "gemini-2.5-flash"
         )
         self._api_key: str | None = (
             api_key

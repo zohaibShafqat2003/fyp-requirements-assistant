@@ -238,6 +238,12 @@ def _normalize_story_dict(s: dict[str, Any]) -> dict[str, Any]:
         d["journey"] = d.get("title") or "default"
     if not d.get("persona"):
         d["persona"] = "user"
+    # `story` is the "As a <persona>, I want to..." narrative — required by StoryModel.
+    # If the LLM omitted it, synthesise a minimal one from title so Pydantic doesn't crash.
+    if not d.get("story"):
+        title = d.get("title") or ""
+        persona = d.get("persona") or "user"
+        d["story"] = f"As a {persona}, I want to {title.lower().rstrip('.')}." if title else "As a user, I want to achieve this goal."
     if not d.get("objective"):
         d["objective"] = d.get("story") or d.get("title") or "achieve goal"
     if not d.get("ac"):

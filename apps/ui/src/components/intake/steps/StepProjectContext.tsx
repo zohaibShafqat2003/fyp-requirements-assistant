@@ -40,8 +40,8 @@ const ORG_TYPES = [
     { value: "ngo", label: "NGO / Non-profit" },
 ];
 
-const selectClass = "w-full rounded-lg px-3 py-2.5 text-sm transition-colors focus:outline-none";
-const inputClass = "w-full rounded-lg px-3 py-2.5 text-sm transition-colors focus:outline-none";
+const selectClass = "w-full rounded-lg border px-3 py-2.5 text-sm transition-colors";
+const inputClass  = "w-full rounded-lg border px-3 py-2.5 text-sm transition-colors";
 
 interface Props {
     data: StepContext;
@@ -54,7 +54,7 @@ export function StepProjectContext({ data, onChange }: Props) {
 
     return (
         <div className="space-y-5">
-            <StepCard title="Project Context" hint="Domain selection only affects suggestions shown — it never changes the form structure.">
+            <StepCard title="Project Context" accent hint="Domain selection only affects suggestions shown — it never changes the form structure.">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <FieldGroup label="Project Name">
                         <input

@@ -297,7 +297,8 @@ def aggregate_scores(
 
     if thresholds_met:
         status = "pass"
-    elif avg_invest >= invest_threshold - 0.5:
+    elif avg_invest >= invest_threshold - 0.5 and avg_iso >= iso_threshold - 0.5:
+        # Both dimensions are close to threshold — borderline quality
         status = "warn"
     else:
         status = "fail"

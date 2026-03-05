@@ -1,4 +1,17 @@
-import type { QualityReport } from "@/types/quality";
+import type { QualityReport, StoryQuality } from "@/types/quality";
+
+/** Derive invest total from either AF (flat) or native (nested) shape. */
+function getInvestScore(sq: StoryQuality): number {
+  return sq.invest_score ?? sq.invest?.total_invest ?? 0;
+}
+/** Derive ISO total from either AF (flat) or native (nested) shape. */
+function getIsoScore(sq: StoryQuality): number {
+  return sq.iso_score ?? sq.iso?.total_iso ?? 0;
+}
+/** Merge issues + notes into one display list. */
+function getIssues(sq: StoryQuality): string[] {
+  return [...(sq.issues ?? []), ...(sq.notes ?? [])];
+}
 
 export function QualityPanel({ report }: { report: QualityReport }) {
   const summary = report.global_summary;
@@ -41,14 +54,14 @@ export function QualityPanel({ report }: { report: QualityReport }) {
       </div>
 
       {/* Ambiguities Section */}
-      {report.ambiguities.length > 0 && (
+      {(report.ambiguity_findings?.length ?? 0) > 0 && (
         <div className="rounded-xl border-2 border-yellow-600/60 p-5 bg-yellow-500/10 dark:bg-yellow-500/5">
           <p className="text-sm uppercase text-yellow-700 dark:text-yellow-200 mb-3 flex items-center gap-2 font-bold">
             <span className="text-xl">⚠️</span>
-            Ambiguous Terms Detected ({report.ambiguities.length})
+            Ambiguous Terms Detected ({report.ambiguity_findings?.length ?? 0})
           </p>
           <div className="space-y-2 max-h-48 overflow-auto pr-2">
-            {report.ambiguities.map((amb, idx) => (
+            {report.ambiguity_findings?.map((amb, idx) => (
               <div key={idx} className="border border-yellow-700/30 rounded-lg p-2 bg-yellow-100/50 dark:bg-black/20">
                 <p className="text-xs text-slate-700 dark:text-slate-300">
                   <span className="font-semibold text-yellow-700 dark:text-yellow-200">{amb.story_id}</span>
@@ -68,7 +81,7 @@ export function QualityPanel({ report }: { report: QualityReport }) {
       <div className="rounded-xl border border-slate-300 dark:border-slate-600 p-5 bg-white dark:bg-slate-800/60 shadow-sm">
         <p className="text-sm uppercase text-slate-600 dark:text-slate-300 mb-3 font-bold">Per-Story Quality Scores</p>
         <div className="space-y-2 max-h-96 overflow-auto pr-2">
-          {report.story_qualities.map((sq) => (
+          {(report.story_scores ?? []).map((sq) => (
             <div
               key={sq.story_id}
               className={`border-2 rounded-lg p-4 ${sq.status === "pass"
@@ -95,38 +108,66 @@ export function QualityPanel({ report }: { report: QualityReport }) {
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div>
                   <p className="text-slate-600 dark:text-slate-300 uppercase text-xs mb-2 font-bold">INVEST Score</p>
-                  <div className="space-y-1 text-xs text-slate-700 dark:text-slate-200">
-                    <p>Independent: {sq.invest.independent}/1</p>
-                    <p>Negotiable: {sq.invest.negotiable}/1</p>
-                    <p>Valuable: {sq.invest.valuable}/1</p>
-                    <p>Estimable: {sq.invest.estimable}/1</p>
-                    <p>Small: {sq.invest.small}/1</p>
-                    <p>Testable: {sq.invest.testable}/1</p>
-                    <p className="font-semibold text-slate-900 dark:text-slate-100 mt-1">
-                      Total: {sq.invest.total_invest.toFixed(2)}/6.0
-                    </p>
-                  </div>
+                  <p className="font-semibold text-slate-900 dark:text-slate-100 text-lg">
+                    {getInvestScore(sq).toFixed(2)}
+                    <span className="text-slate-500 dark:text-slate-400 text-sm font-normal">/6.0</span>
+                  </p>
+                  {/* Per-criterion breakdown if native validator data present */}
+                  {sq.invest && (
+                    <div className="mt-1 space-y-0.5">
+                      {(["independent","negotiable","valuable","estimable","small","testable"] as const).map((k) => (
+                        sq.invest![k] !== undefined && (
+                          <p key={k} className="text-[10px] text-slate-500 dark:text-slate-400 flex justify-between">
+                            <span className="capitalize">{k}</span>
+                            <span className="font-mono">{(sq.invest![k] as number).toFixed(2)}</span>
+                          </p>
+                        )
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div>
                   <p className="text-slate-600 dark:text-slate-300 uppercase text-xs mb-2 font-bold">ISO-29148 Score</p>
-                  <div className="space-y-1 text-xs text-slate-700 dark:text-slate-200">
-                    <p>Necessary: {sq.iso.necessary}/1</p>
-                    <p>Unambiguous: {sq.iso.unambiguous}/1</p>
-                    <p>Verifiable: {sq.iso.verifiable}/1</p>
-                    <p>Achievable: {sq.iso.achievable}/1</p>
-                    <p>Traceable: {sq.iso.traceable}/1</p>
-                    <p className="font-bold text-slate-900 dark:text-white mt-2">
-                      Total: {sq.iso.total_iso.toFixed(2)}/5.0
-                    </p>
-                  </div>
+                  <p className="font-semibold text-slate-900 dark:text-slate-100 text-lg">
+                    {getIsoScore(sq).toFixed(2)}
+                    <span className="text-slate-500 dark:text-slate-400 text-sm font-normal">/5.0</span>
+                  </p>
+                  {/* Per-criterion breakdown if native validator data present */}
+                  {sq.iso && (
+                    <div className="mt-1 space-y-0.5">
+                      {(["necessary","unambiguous","verifiable","achievable","traceable"] as const).map((k) => (
+                        sq.iso![k] !== undefined && (
+                          <p key={k} className="text-[10px] text-slate-500 dark:text-slate-400 flex justify-between">
+                            <span className="capitalize">{k}</span>
+                            <span className="font-mono">{(sq.iso![k] as number).toFixed(2)}</span>
+                          </p>
+                        )
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
+              {/* Issues list (if any) */}
+              {getIssues(sq).length > 0 && (
+                <div className="mt-3 pt-3 border-t border-slate-300/50 dark:border-slate-600/50">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 uppercase font-bold mb-1">Issues</p>
+                  <ul className="space-y-0.5">
+                    {getIssues(sq).map((issue, i) => (
+                      <li key={i} className="text-xs text-yellow-700 dark:text-yellow-300 flex items-start gap-1">
+                        <span className="mt-0.5">⚠</span>
+                        {issue}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="mt-3 pt-3 border-t border-slate-300/50 dark:border-slate-600/50">
                 <p className="text-sm text-slate-800 dark:text-white">
-                  <span className="text-slate-600 dark:text-slate-300">Combined Average:</span>{" "}
-                  <span className="font-bold text-blue-600 dark:text-blue-300">{sq.avg_score.toFixed(2)}/11.0</span>
+                  <span className="text-slate-600 dark:text-slate-300">Combined avg_score:</span>{" "}
+                  <span className="font-bold text-blue-600 dark:text-blue-300">{((sq.avg_score ?? 0) * 100).toFixed(1)}%</span>
                   {" · "}
                   <span className="text-slate-600 dark:text-slate-300">Thresholds Met:</span>{" "}
                   <span className={sq.thresholds_met ? "text-green-600 dark:text-green-300 font-bold" : "text-red-600 dark:text-red-300 font-bold"}>

@@ -23,11 +23,45 @@ class LeadDevAFAgent(BaseAFAgent):
         stories: list[dict[str, Any]],
         uiux_pack: dict[str, Any] | None,
         context_pack: dict[str, Any] | None,
+        rich_quality_flags: dict[str, Any] | None = None,
+        rich_capabilities: list[dict] | None = None,
     ) -> list[dict[str, str]]:
+        # Build NFR block from quality flags (anti-hallucination win)
+        _nfr_block = ""
+        if rich_quality_flags:
+            nfrs = []
+            if rich_quality_flags.get("rbac"):        nfrs.append("RBAC with least-privilege enforcement")
+            if rich_quality_flags.get("mfa"):         nfrs.append("MFA required for privileged accounts")
+            if rich_quality_flags.get("audit_logs"):  nfrs.append("Tamper-evident audit logging on all write operations")
+            if rich_quality_flags.get("rate_limits"): nfrs.append("API rate limiting and brute-force protection")
+            avail = rich_quality_flags.get("availability", "business_hours")
+            if avail == "24x7":    nfrs.append("99.9%+ availability with automated failover")
+            elif avail == "extended": nfrs.append("Extended hours availability with defined maintenance window")
+            if rich_quality_flags.get("dr"):          nfrs.append("Disaster Recovery plan with defined RPO and RTO")
+            if rich_quality_flags.get("monitoring"):  nfrs.append("Real-time monitoring and alerting")
+            if rich_quality_flags.get("payment_provider"): nfrs.append("PCI DSS compliant payment processing via tokenised gateway")
+            if nfrs:
+                _nfr_block = "\nRequired NFR Controls:\n" + "\n".join(f"  - {n}" for n in nfrs)
+
+        # Build entity hints from capabilities
+        _entity_block = ""
+        if rich_capabilities:
+            entity_lines = []
+            for cap in rich_capabilities:
+                ents = cap.get("entities", [])
+                if ents:
+                    entity_lines.append(f"  - {cap.get('label', cap.get('module_id'))}: {', '.join(ents[:6])}")
+            if entity_lines:
+                _entity_block = "\nCapability Entity Hints (for DB/API design):\n" + "\n".join(entity_lines)
+
         return [
             {
                 "role": "system",
-                "content": "You are a Lead Developer Agent. Produce DevPlan as strict JSON.",
+                "content": (
+                    "You are a Lead Developer Agent. Produce DevPlan as strict JSON.\n"
+                    "When NFR controls are listed, include them in your nfr_controls array.\n"
+                    "When entity hints are provided, use them as the basis for data_models and api_endpoints."
+                ),
             },
             {
                 "role": "user",
@@ -37,6 +71,8 @@ class LeadDevAFAgent(BaseAFAgent):
                     f"Domain: {(context_pack or {}).get('domain')}\n"
                     f"Story count: {len(list(stories or []))}\n"
                     f"UIUX present: {bool(uiux_pack)}\n"
+                    f"{_nfr_block}"
+                    f"{_entity_block}\n"
                     "Return: a JSON object matching DevPlan schema."
                 ),
             },
@@ -78,6 +114,9 @@ async def run_leaddev_agent_af(
     domain_pack: dict[str, Any] | None,
     rag_hits: list[dict[str, Any]] | None,
     rag_manifest_hash: str | None,
+    # V2 rich fields
+    rich_quality_flags: dict[str, Any] | None = None,
+    rich_capabilities: list[dict] | None = None,
 ) -> AgentResult:
     brief_d = dict(brief or {})
     stories_d = list(stories or [])
@@ -90,6 +129,8 @@ async def run_leaddev_agent_af(
             stories=stories_d,
             uiux_pack=uiux_pack,
             context_pack=context_pack,
+            rich_quality_flags=rich_quality_flags,
+            rich_capabilities=rich_capabilities,
         )
         context_items = [
             {
@@ -183,6 +224,19 @@ async def run_leaddev_agent_af(
         "auth.login, auth.logout, rbac.permission_denied, audit.integrity_check\n"
         "  - MUST define audit log block signing strategy: daily segmentation, RSA-2048 signing via vault, "
         "public key published for verification, SHA-256 hash algorithm\n\n"
+        "ui_contracts[]:\n"
+        "  - MUST contain exactly one entry for every screen in uiux_pack.screens\n"
+        "  - Each entry MUST set screen_name to the screen's exact name field\n"
+        "  - Each entry MUST set derived_from_story_ids to the screen's derived_from_story_ids list\n"
+        "  - Each entry MUST set api_calls[] to the api_endpoints this screen calls: "
+        "match by the screen's journey keyword against the endpoint's resource field "
+        "(e.g. journey 'patient_onboarding' → resource 'patients', 'audit_and_compliance' → 'audit-logs'). "
+        "Include 2-6 relevant endpoints as {method, path, purpose} objects.\n"
+        "  - Each entry MUST set permissions_required to the roles required to view/use this screen "
+        "(derive from the authz fields of the matched api_endpoints)\n"
+        "  - Each entry MUST set audit_events_emitted to 3 audit log event strings: "
+        "page_view event, create/update mutation event, permission-denied event\n"
+        "  - If uiux_pack is empty/missing, produce an empty ui_contracts[]\n\n"
         "error_envelope:\n"
         "  - MUST define both success_response and error_response templates\n"
         "  - error_response MUST include code, message, details[], correlation_id\n\n"

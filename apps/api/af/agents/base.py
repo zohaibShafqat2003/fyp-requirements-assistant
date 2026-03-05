@@ -134,13 +134,16 @@ def _extract_json_text(raw: str) -> str:
         from json_repair import repair_json  # type: ignore[import-untyped]
         repaired = repair_json(candidate, return_objects=False)
         if isinstance(repaired, str) and repaired.strip():
-            # Validate that repaired text is actually valid JSON
-            json.loads(repaired)
+            # Re-parse and re-serialise via json.dumps to produce clean canonical
+            # JSON — Pydantic's Rust-based model_validate_json is stricter than
+            # Python's json.loads and rejects some repaired-but-non-canonical forms.
+            repaired_obj = json.loads(repaired)
+            clean = json.dumps(repaired_obj, ensure_ascii=False, separators=(",", ":"))
             logger.info(
-                "json-repair rescued malformed JSON (input %d chars → repaired %d chars)",
-                len(candidate), len(repaired),
+                "json-repair rescued malformed JSON (input %d chars \u2192 repaired %d chars)",
+                len(candidate), len(clean),
             )
-            return repaired
+            return clean
     except Exception as repair_exc:
         logger.debug("json-repair fallback also failed: %s", repair_exc)
 
@@ -178,6 +181,7 @@ async def run_with_schema(
     max_retries: int = 2,
     strict_allowlist: bool = True,
     fail_on_schema_error: bool = True,
+    max_output_tokens: int | None = None,
 ) -> AgentRunResult:
     """Run an AF agent with schema validation and automatic retry.
 
@@ -204,7 +208,10 @@ async def run_with_schema(
         name=agent_name,
         tools=list(tools),
         middleware=[],
-        model_config={"instructions": system_instructions},
+        model_config={
+            "instructions": system_instructions,
+            **(({"max_output_tokens": max_output_tokens}) if max_output_tokens is not None else {}),
+        },
     )
 
     last_text: str | None = None

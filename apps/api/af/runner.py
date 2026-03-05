@@ -122,6 +122,11 @@ async def _run_business_analyze(*, db: Any, state: Any, brief: dict, run_id: str
         agent_kit=(state.agent_kit or None),
         rag_hits=rag_hits_dicts,
         rag_manifest_hash=state.pins.rag_manifest_hash,
+        # V2 rich fields
+        rich_roles=getattr(state, "rich_roles", None),
+        rich_capabilities=getattr(state, "rich_capabilities", None),
+        max_stories=getattr(state, "max_stories", None),
+        primary_objective=getattr(state, "primary_objective", None),
     )
 
 
@@ -165,6 +170,9 @@ async def _run_leaddev_plan(*, db: Any, state: Any, brief: dict, run_id: str, se
         domain_pack=(state.domain_pack or None),
         rag_hits=rag_hits_dicts,
         rag_manifest_hash=state.pins.rag_manifest_hash,
+        # V2 rich fields
+        rich_quality_flags=getattr(state, "rich_quality_flags", None),
+        rich_capabilities=getattr(state, "rich_capabilities", None),
     )
 
 
@@ -213,6 +221,7 @@ async def _run_gap_apply(*, db: Any, state: Any, brief: dict, run_id: str, sessi
         stories=list(state.stories or []),
         domain_pack=(state.domain_pack or None),
         max_patches=5,
+        max_stories=int(state.max_stories or 50),
         rag_hits=rag_hits_dicts,
         rag_manifest_hash=state.pins.rag_manifest_hash,
     )

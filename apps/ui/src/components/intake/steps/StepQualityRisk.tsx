@@ -32,7 +32,7 @@ const CRITICALITY_OPTIONS = [
     { value: "mission_critical", label: "Mission critical" },
 ];
 
-const selectClass = "w-full rounded-lg px-3 py-2.5 text-sm transition-colors focus:outline-none";
+const selectClass = "w-full rounded-lg border px-3 py-2.5 text-sm transition-colors";
 
 interface Props {
     data: StepQualityRisk;

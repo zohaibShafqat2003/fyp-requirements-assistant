@@ -128,7 +128,7 @@ class TestRunConfigModel:
     def _valid_kwargs(self):
         return dict(
             provider="gemini",
-            model_id="gemini-2.5-flash-lite",
+            model_id="gemini-2.5-flash",
             seed=42,
             temperature=0.0,
             top_p=1.0,

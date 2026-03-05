@@ -5,7 +5,7 @@ from typing import Any
 
 from orchestrator.trace import emit_trace
 
-from maf.state.contracts import UIUXPack, InformationArchitecture, IASection, ScreenSpec, DesignTokens
+from maf.state.contracts import UIUXPack, InformationArchitecture, IASection, ScreenSpec, DesignTokens, UIContract
 from maf.agents.story_selector import select_screens_round_robin, UIUX_MAX_SCREENS
 
 
@@ -83,6 +83,67 @@ def _screens_from_stories(stories: list[dict[str, Any]]) -> list[ScreenSpec]:
     return select_screens_round_robin(raw, max_screens=UIUX_MAX_SCREENS)
 
 
+def _build_components(screen: ScreenSpec) -> list[str]:
+    """Derive a sensible component list from the screen name when the LLM leaves it empty."""
+    name_lower = screen.name.lower()
+    comps: list[str] = ["Page Header"]
+
+    # Form-oriented / write screens
+    if any(kw in name_lower for kw in (
+        "register", "create", "add", "new", "configure",
+        "update", "edit", "dispense", "send", "record",
+        "archive", "schedule", "order",
+    )):
+        comps += ["Form", "Input Fields", "Validation Messages", "Submit Button"]
+
+    # List / search / table screens
+    if any(kw in name_lower for kw in (
+        "search", "list", "viewer", "log", "manage",
+        "accounts", "records", "inventory", "history",
+    )):
+        comps += ["Search Bar", "Data Table", "Pagination Controls", "Filter Panel"]
+
+    # Report / analytics screens
+    if any(kw in name_lower for kw in ("report", "analytics", "dashboard")):
+        comps += ["Report Parameters", "Chart / Data Visualization", "Export Button"]
+
+    # Notification / alert screens
+    if any(kw in name_lower for kw in ("notification", "alert")):
+        comps += ["Recipient Selector", "Message Composer", "Send Button"]
+
+    # Fallback — always have at least something beyond the header
+    if len(comps) == 1:
+        comps += ["Content Area", "Primary Action"]
+
+    return comps
+
+
+def _build_ui_contracts(screens: list[ScreenSpec]) -> list[UIContract]:
+    """Generate UIContract objects deterministically from each screen spec."""
+    contracts: list[UIContract] = []
+    for sc in screens:
+        # Derive a snake-case resource name from the screen name
+        resource = sc.name.lower().replace(" ", "_").replace("-", "_")
+        api_calls = [
+            {"method": "GET",  "path": f"/{resource}",       "purpose": f"List {sc.name} records"},
+            {"method": "POST", "path": f"/{resource}",       "purpose": f"Create a new {sc.name} entry"},
+            {"method": "PUT",  "path": f"/{resource}/{{id}}", "purpose": f"Update an existing {sc.name} entry"},
+        ]
+        audit_events = [
+            f"{resource}.viewed",
+            f"{resource}.created",
+            f"{resource}.updated",
+        ]
+        contracts.append(UIContract(
+            screen_name=sc.name,
+            derived_from_story_ids=list(sc.derived_from_story_ids or []),
+            api_calls=api_calls,
+            permissions_required=list(sc.permissions_required or []),
+            audit_events_emitted=audit_events,
+        ))
+    return contracts
+
+
 def build_uiux_pack(
     *,
     stories: list[dict[str, Any]] | None,
@@ -128,11 +189,14 @@ def build_uiux_pack(
         "Accessibility requirements may be under-specified; add measurable ACs.",
     ]
 
+    ui_contracts = _build_ui_contracts(screens)
+
     pack = UIUXPack(
         information_architecture=InformationArchitecture(sections=sections, navigation=nav),
         screens=screens,
         design_tokens=tokens,
         ui_acceptance_criteria={k: ui_ac[k] for k in sorted(ui_ac.keys())},
+        ui_contracts=ui_contracts,
         risks=sorted(_stable_unique(risks), key=lambda x: x.lower()),
     )
 

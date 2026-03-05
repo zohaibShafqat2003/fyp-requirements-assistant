@@ -1,0 +1,903 @@
+// apps/ui/src/components/pipeline/AgentOutputFeed.tsx
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Loader2, AlertCircle } from "lucide-react";
+import type { NodeState, UiProgressEvent } from "@/types/pipeline";
+import type { DebugStateEvent } from "@/hooks/useDebugStateSSE";
+import { NODE_META, NODE_TASK_HINT } from "@/types/pipeline";
+
+// ── Safe state accessors ──────────────────────────────────────────────────────
+type RS = Record<string, unknown>;
+function gs(o: RS, k: string): string { return typeof o[k] === "string" ? (o[k] as string) : ""; }
+function gn(o: RS, k: string): number { return typeof o[k] === "number" ? (o[k] as number) : 0; }
+function ga<T = unknown>(o: RS, k: string): T[] { return Array.isArray(o[k]) ? (o[k] as T[]) : []; }
+function go(o: RS, k: string): RS { const v = o[k]; return v && typeof v === "object" && !Array.isArray(v) ? (v as RS) : {}; }
+
+// ── Colour / icon config per node ─────────────────────────────────────────────
+const NODE_THEME: Record<string, { icon: string; card: string; badge: string; dot: string }> = {
+  NodeA:            { icon: "🔍", card: "border-sky-800/50 bg-sky-950/30",       badge: "text-sky-300 border-sky-700/40 bg-sky-900/20",         dot: "bg-sky-400"      },
+  NodeB:            { icon: "🗺️", card: "border-cyan-800/50 bg-cyan-950/30",      badge: "text-cyan-300 border-cyan-700/40 bg-cyan-900/20",       dot: "bg-cyan-400"     },
+  DDA_Prepare:      { icon: "🧠", card: "border-indigo-800/50 bg-indigo-950/30",  badge: "text-indigo-300 border-indigo-700/40 bg-indigo-900/20", dot: "bg-indigo-400"   },
+  RAG_Search:       { icon: "📚", card: "border-violet-800/50 bg-violet-950/30",  badge: "text-violet-300 border-violet-700/40 bg-violet-900/20", dot: "bg-violet-400"   },
+  System_Analyze:   { icon: "🏗️", card: "border-purple-800/50 bg-purple-950/30",  badge: "text-purple-300 border-purple-700/40 bg-purple-900/20", dot: "bg-purple-400"   },
+  Business_Analyze: { icon: "📝", card: "border-fuchsia-800/50 bg-fuchsia-950/30",badge: "text-fuchsia-300 border-fuchsia-700/40 bg-fuchsia-900/20",dot:"bg-fuchsia-400" },
+  UIUX_Design:      { icon: "🎨", card: "border-pink-800/50 bg-pink-950/30",      badge: "text-pink-300 border-pink-700/40 bg-pink-900/20",       dot: "bg-pink-400"     },
+  LeadDev_Plan:     { icon: "💻", card: "border-rose-800/50 bg-rose-950/30",      badge: "text-rose-300 border-rose-700/40 bg-rose-900/20",       dot: "bg-rose-400"     },
+  Validate:         { icon: "✅", card: "border-amber-800/50 bg-amber-950/30",    badge: "text-amber-300 border-amber-700/40 bg-amber-900/20",    dot: "bg-amber-400"    },
+  Gap_Apply:        { icon: "🔄", card: "border-orange-800/50 bg-orange-950/30",  badge: "text-orange-300 border-orange-700/40 bg-orange-900/20", dot: "bg-orange-400"   },
+  Compose:          { icon: "📦", card: "border-emerald-800/50 bg-emerald-950/30",badge: "text-emerald-300 border-emerald-700/40 bg-emerald-900/20",dot:"bg-emerald-400" },
+};
+const DEFAULT_THEME = { icon: "⚙️", card: "border-slate-700/50 bg-slate-900/30", badge: "text-slate-300 border-slate-700/40 bg-slate-800/40", dot: "bg-slate-400" };
+
+// ── Micro primitives ──────────────────────────────────────────────────────────
+function Chip({ children, color = "default" }: { children: React.ReactNode; color?: "blue"|"green"|"purple"|"amber"|"pink"|"default" }) {
+  const cls = {
+    default: "bg-slate-800/80 text-slate-300 border-slate-700/60",
+    blue:    "bg-blue-900/50 text-blue-300 border-blue-700/60",
+    green:   "bg-emerald-900/50 text-emerald-300 border-emerald-700/60",
+    purple:  "bg-purple-900/50 text-purple-300 border-purple-700/60",
+    amber:   "bg-amber-900/50 text-amber-300 border-amber-700/60",
+    pink:    "bg-pink-900/50 text-pink-300 border-pink-700/60",
+  }[color];
+  return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${cls}`}>{children}</span>;
+}
+
+function MiniBar({ value, max, color = "bg-indigo-500" }: { value: number; max: number; color?: string }) {
+  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
+  return (
+    <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+      <div className={`h-1.5 rounded-full transition-all duration-700 ${color}`} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function Lbl({ children }: { children: React.ReactNode }) {
+  return <p className="text-[9px] font-bold uppercase tracking-widest text-slate-600 mb-1.5">{children}</p>;
+}
+
+// ── Per-agent content components ──────────────────────────────────────────────
+
+function BriefCard({ state }: { state: RS }) {
+  const brief = go(state, "brief");
+  const title = gs(brief, "title") || "Untitled Project";
+  const scope = gs(brief, "scope");
+  const constraints = ga<string>(brief, "constraints");
+  const domain = gs(brief, "domain_hint");
+  return (
+    <div className="space-y-3">
+      <div className="flex items-start gap-3">
+        <div>
+          <p className="text-sm font-bold text-slate-100">{title}</p>
+          {domain && <span className="mt-1 inline-block"><Chip color="blue">{domain}</Chip></span>}
+        </div>
+      </div>
+      {scope && (
+        <div>
+          <Lbl>Scope extracted</Lbl>
+          <p className="text-xs text-slate-300 leading-relaxed line-clamp-3">{scope}</p>
+        </div>
+      )}
+      {constraints.length > 0 && (
+        <div>
+          <Lbl>{constraints.length} constraints identified</Lbl>
+          <div className="flex flex-wrap gap-1">
+            {constraints.slice(0, 5).map((c, i) => (
+              <Chip key={i}>{c.length > 40 ? c.slice(0, 40) + "…" : c}</Chip>
+            ))}
+            {constraints.length > 5 && <Chip>+{constraints.length - 5} more</Chip>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DomainCard({ state }: { state: RS }) {
+  const dp = go(state, "domain_pack");
+  const domain = gs(dp, "domain");
+  const confidence = gn(dp, "confidence");
+  const pct = Math.round(confidence * 100);
+  if (!domain) return <p className="text-xs text-slate-500 italic">Domain data not available yet.</p>;
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <span className="text-2xl font-bold text-indigo-300 capitalize">{domain}</span>
+        {pct > 0 && <span className="text-xs text-slate-400 font-mono">{pct}% confidence</span>}
+      </div>
+      {pct > 0 && (
+        <div>
+          <div className="flex justify-between text-[10px] text-slate-600 mb-1.5">
+            <span>Detection confidence</span><span>{pct}%</span>
+          </div>
+          <MiniBar value={pct} max={100} color="bg-indigo-500" />
+        </div>
+      )}
+      <p className="text-xs text-slate-500 italic">Domain context will guide all downstream agents.</p>
+    </div>
+  );
+}
+
+function RagCard({ state }: { state: RS }) {
+  const cp = go(state, "context_pack");
+  const ragFromCp = go(cp, "rag_hits");
+  const ragDirect = go(state, "rag_hits");
+  const count = gn(ragFromCp, "count") || gn(ragDirect, "count") || 0;
+  const hash = gs(ragFromCp, "manifest_hash") || gs(ragDirect, "manifest_hash");
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <span className="text-3xl font-bold text-violet-300 tabular-nums">{count}</span>
+        <div>
+          <p className="text-sm text-slate-200 font-medium">knowledge patterns loaded</p>
+          <p className="text-xs text-slate-500">Domain-specific regulatory &amp; structural context</p>
+        </div>
+      </div>
+      {hash && (
+        <p className="text-[10px] font-mono text-slate-600">
+          Manifest: <span className="text-slate-500">{hash.slice(0, 24)}…</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ContextCard({ state }: { state: RS }) {
+  const cp = go(state, "context_pack");
+  const personas = ga<string>(cp, "key_personas");
+  const journeys = ga<string>(cp, "core_journeys");
+  const goals = ga<string>(cp, "main_goals");
+  const constraints = ga<string>(cp, "constraints");
+  return (
+    <div className="space-y-3">
+      {personas.length > 0 && (
+        <div>
+          <Lbl>Personas ({personas.length})</Lbl>
+          <div className="flex flex-wrap gap-1">{personas.map((p, i) => <Chip key={i} color="purple">{p}</Chip>)}</div>
+        </div>
+      )}
+      {journeys.length > 0 && (
+        <div>
+          <Lbl>User Journeys ({journeys.length})</Lbl>
+          <div className="flex flex-wrap gap-1">
+            {journeys.map((j, i) => <Chip key={i} color="blue">{j.replace(/_/g, " ")}</Chip>)}
+          </div>
+        </div>
+      )}
+      {goals.length > 0 && (
+        <div>
+          <Lbl>Main Goals</Lbl>
+          <ul className="space-y-1">
+            {goals.slice(0, 3).map((g, i) => (
+              <li key={i} className="flex items-start gap-1.5 text-xs text-slate-300">
+                <span className="text-slate-600 mt-0.5 shrink-0">›</span>
+                <span className="line-clamp-1">{g}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {constraints.length > 0 && (
+        <div>
+          <Lbl>System Constraints ({constraints.length})</Lbl>
+          <div className="flex flex-wrap gap-1">
+            {constraints.slice(0, 4).map((c, i) => (
+              <Chip key={i} color="amber">{c.length > 32 ? c.slice(0, 32) + "…" : c}</Chip>
+            ))}
+            {constraints.length > 4 && <Chip>+{constraints.length - 4}</Chip>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StoriesCard({ state }: { state: RS }) {
+  type Story = { id: string; journey: string; persona: string; title?: string; story: string };
+  const stories = ga<Story>(state, "stories");
+  if (stories.length === 0) return <p className="text-xs text-slate-500 italic">Stories not available.</p>;
+
+  const byJourney = stories.reduce<Record<string, Story[]>>((acc, s) => {
+    const j = s.journey || "General";
+    (acc[j] ??= []).push(s);
+    return acc;
+  }, {});
+
+  const shownJourneys = Object.keys(byJourney).slice(0, 3);
+  const shownCount = shownJourneys.reduce((sum, j) => sum + Math.min(byJourney[j].length, 2), 0);
+  const moreCount = stories.length - shownCount;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <span className="text-2xl font-bold text-fuchsia-300 tabular-nums">{stories.length}</span>
+        <span className="text-sm text-slate-300 font-medium">user stories generated</span>
+      </div>
+      {shownJourneys.map(journey => (
+        <div key={journey}>
+          <Lbl>Journey: {journey.replace(/_/g, " ")}</Lbl>
+          <div className="space-y-1.5">
+            {byJourney[journey].slice(0, 2).map((s, i) => (
+              <div key={i} className="flex items-start gap-2.5 rounded-lg bg-fuchsia-950/30 border border-fuchsia-800/30 px-3 py-2">
+                <span className="text-[10px] font-mono font-bold text-fuchsia-400 shrink-0 mt-0.5">{s.id}</span>
+                <div className="min-w-0">
+                  <p className="text-[10px] text-slate-500">{s.persona}</p>
+                  <p className="text-xs text-slate-100 line-clamp-1 font-medium">
+                    {s.title || s.story.slice(0, 65) + "…"}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      {moreCount > 0 && (
+        <p className="text-[10px] text-slate-500 italic">+{moreCount} more stories across all journeys</p>
+      )}
+    </div>
+  );
+}
+
+function UIUXCard({ state }: { state: RS }) {
+  const uiux = go(state, "uiux_pack");
+  const ia = go(uiux, "information_architecture");
+  const nav = ga<string>(ia, "navigation");
+  const screens = ga<{ name: string; purpose: string; journey?: string; components: string[] }>(uiux, "screens");
+  const dt = go(uiux, "design_tokens");
+  const colors = ga<string>(dt, "colors");
+  const risks = ga<string>(uiux, "risks");
+
+  return (
+    <div className="space-y-3">
+      {screens.length > 0 && (
+        <div className="flex items-center gap-2">
+          <span className="text-2xl font-bold text-pink-300 tabular-nums">{screens.length}</span>
+          <span className="text-sm text-slate-300 font-medium">screens designed</span>
+        </div>
+      )}
+      {nav.length > 0 && (
+        <div>
+          <Lbl>Navigation Architecture</Lbl>
+          <div className="flex items-center gap-1 flex-wrap">
+            {nav.map((n, i) => (
+              <span key={i} className="flex items-center gap-1">
+                {i > 0 && <span className="text-slate-600 text-[10px] font-mono">→</span>}
+                <Chip color="pink">{n}</Chip>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {screens.length > 0 && (
+        <div>
+          <Lbl>Screen Inventory</Lbl>
+          <div className="grid grid-cols-2 gap-1.5">
+            {screens.slice(0, 4).map((sc, i) => (
+              <div key={i} className="rounded-lg bg-pink-950/30 border border-pink-800/30 p-2.5">
+                <p className="text-[10px] font-bold text-pink-300 truncate">{sc.name.replace(/_/g, " ")}</p>
+                <p className="text-[10px] text-slate-500 truncate mt-0.5">{sc.journey || sc.purpose.slice(0, 30)}</p>
+                {sc.components.length > 0 && (
+                  <p className="text-[9px] text-slate-600 truncate mt-1">
+                    {sc.components.slice(0, 3).join(" · ")}
+                    {sc.components.length > 3 ? ` +${sc.components.length - 3}` : ""}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+          {screens.length > 4 && <p className="text-[10px] text-slate-500 mt-1">+{screens.length - 4} more screens</p>}
+        </div>
+      )}
+      {colors.length > 0 && (
+        <div>
+          <Lbl>Design Tokens</Lbl>
+          <div className="flex items-center gap-2 flex-wrap">
+            {colors.slice(0, 6).map((c, i) => (
+              <div key={i} className="flex items-center gap-1.5">
+                {c.startsWith("#") && (
+                  <div className="h-3.5 w-3.5 rounded border border-slate-700/60" style={{ backgroundColor: c }} />
+                )}
+                <span className="text-[10px] font-mono text-slate-400">{c}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {risks.length > 0 && (
+        <div className="flex items-start gap-2 rounded-lg bg-amber-950/20 border border-amber-800/30 px-3 py-2">
+          <span className="text-amber-400 shrink-0 text-sm">⚠</span>
+          <p className="text-[11px] text-amber-300/80 italic leading-snug">{risks[0]}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DevPlanCard({ state }: { state: RS }) {
+  const dp = go(state, "dev_plan");
+  const apis = ga<{ method: string; path: string; purpose: string; resource: string }>(dp, "api_endpoints");
+  const models = ga<{ name: string; fields: unknown[] }>(dp, "data_models");
+  const nfrs = ga<{ category: string; requirement: string }>(dp, "nfr_controls");
+  const notes = ga<string>(dp, "architecture_notes");
+  const nfrByCategory = nfrs.reduce<Record<string, number>>((acc, n) => {
+    acc[n.category] = (acc[n.category] ?? 0) + 1;
+    return acc;
+  }, {});
+
+  return (
+    <div className="space-y-3">
+      {/* Summary row */}
+      <div className="grid grid-cols-3 gap-2">
+        {apis.length > 0 && (
+          <div className="rounded-lg bg-rose-950/30 border border-rose-800/30 p-2.5 text-center">
+            <p className="text-xl font-bold text-rose-300">{apis.length}</p>
+            <p className="text-[9px] text-slate-500 uppercase tracking-wide">API Endpoints</p>
+          </div>
+        )}
+        {models.length > 0 && (
+          <div className="rounded-lg bg-purple-950/30 border border-purple-800/30 p-2.5 text-center">
+            <p className="text-xl font-bold text-purple-300">{models.length}</p>
+            <p className="text-[9px] text-slate-500 uppercase tracking-wide">Data Models</p>
+          </div>
+        )}
+        {nfrs.length > 0 && (
+          <div className="rounded-lg bg-amber-950/30 border border-amber-800/30 p-2.5 text-center">
+            <p className="text-xl font-bold text-amber-300">{nfrs.length}</p>
+            <p className="text-[9px] text-slate-500 uppercase tracking-wide">NFR Controls</p>
+          </div>
+        )}
+      </div>
+
+      {apis.length > 0 && (
+        <div>
+          <Lbl>API Endpoints</Lbl>
+          <div className="space-y-1">
+            {apis.slice(0, 5).map((api, i) => (
+              <div key={i} className="flex items-center gap-2 text-xs">
+                <span className={[
+                  "shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold font-mono border",
+                  api.method === "GET"    ? "text-emerald-300 border-emerald-700/50 bg-emerald-900/30" :
+                  api.method === "POST"   ? "text-blue-300 border-blue-700/50 bg-blue-900/30" :
+                  api.method === "PUT" || api.method === "PATCH"
+                                         ? "text-amber-300 border-amber-700/50 bg-amber-900/30" :
+                  api.method === "DELETE" ? "text-red-300 border-red-700/50 bg-red-900/30" :
+                                           "text-slate-300 border-slate-700/50 bg-slate-800/30",
+                ].join(" ")}>{api.method}</span>
+                <span className="font-mono text-slate-300 truncate">{api.path}</span>
+                <span className="text-slate-600 truncate hidden 2xl:block text-[10px]">{api.purpose}</span>
+              </div>
+            ))}
+            {apis.length > 5 && <p className="text-[10px] text-slate-500">+{apis.length - 5} more endpoints</p>}
+          </div>
+        </div>
+      )}
+
+      {models.length > 0 && (
+        <div>
+          <Lbl>Data Models</Lbl>
+          <div className="flex flex-wrap gap-1">
+            {models.map((m, i) => (
+              <Chip key={i} color="purple">
+                {m.name}{m.fields?.length ? ` (${m.fields.length})` : ""}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {Object.keys(nfrByCategory).length > 0 && (
+        <div>
+          <Lbl>NFR Control Categories</Lbl>
+          <div className="flex flex-wrap gap-1">
+            {Object.entries(nfrByCategory).map(([cat, count]) => (
+              <Chip key={cat} color="amber">{cat} ({count})</Chip>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {notes.length > 0 && (
+        <div className="rounded-lg bg-slate-900/50 border border-slate-700/40 px-3 py-2">
+          <Lbl>Architecture Note</Lbl>
+          <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-2">{notes[0]}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ValidateCard({ state }: { state: RS }) {
+  const qr = go(state, "quality_report");
+  const globalSummary = go(qr, "global_summary");
+  const rawQs = gn(state, "quality_score");
+  const invest = gn(globalSummary, "avg_invest");
+  const iso = gn(globalSummary, "avg_iso");
+  const status = gs(globalSummary, "status") as "pass" | "warn" | "fail" | "";
+  const qs = rawQs > 0 ? rawQs : invest + iso > 0 ? (invest + iso) / 11 : 0;
+  const pct = Math.round(qs * 100);
+
+  const gapReport = go(state, "gap_report");
+  const gaps = ga<{ gap_type: string; severity: string; message: string }>(gapReport, "gaps");
+  const coverage = go(gapReport, "coverage");
+  const covJourneys = go(coverage, "journeys");
+  const covPersonas = go(coverage, "personas");
+  const journeysCovered = ga<string>(covJourneys, "covered");
+  const journeysMissing = ga<string>(covJourneys, "missing");
+  const personasCovered = ga<string>(covPersonas, "covered");
+  const storyScores = ga<unknown>(qr, "story_scores");
+  const ambiguities = ga<unknown>(qr, "ambiguity_findings");
+
+  const statusCls =
+    status === "pass" ? "text-emerald-400 border-emerald-700/40 bg-emerald-900/20"
+    : status === "warn" ? "text-yellow-400 border-yellow-700/40 bg-yellow-900/20"
+    : status === "fail" ? "text-red-400 border-red-700/40 bg-red-900/20"
+    : "text-slate-400 border-slate-700/40 bg-slate-800/20";
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-4">
+        <div>
+          <p className="text-4xl font-bold text-slate-100 tabular-nums leading-none">{pct}%</p>
+          <p className="text-[10px] text-slate-500 mt-1">Overall Quality Score</p>
+        </div>
+        <div className="space-y-1">
+          {status && (
+            <span className={`text-xs px-2.5 py-0.5 rounded-full border font-bold ${statusCls}`}>
+              {status.toUpperCase()}
+            </span>
+          )}
+          {storyScores.length > 0 && (
+            <p className="text-[10px] text-slate-500">{storyScores.length} stories evaluated</p>
+          )}
+        </div>
+      </div>
+
+      {invest > 0 && (
+        <div className="space-y-2.5">
+          <div>
+            <div className="flex justify-between text-xs text-slate-500 mb-1.5">
+              <span>INVEST Criteria</span>
+              <span className="font-mono font-semibold text-slate-300">{invest.toFixed(2)} / 6.0</span>
+            </div>
+            <MiniBar value={invest} max={6} color="bg-blue-500" />
+          </div>
+          <div>
+            <div className="flex justify-between text-xs text-slate-500 mb-1.5">
+              <span>ISO 25010 Quality</span>
+              <span className="font-mono font-semibold text-slate-300">{iso.toFixed(2)} / 5.0</span>
+            </div>
+            <MiniBar value={iso} max={5} color="bg-purple-500" />
+          </div>
+        </div>
+      )}
+
+      {(journeysCovered.length > 0 || journeysMissing.length > 0 || personasCovered.length > 0) && (
+        <div>
+          <Lbl>Coverage Analysis</Lbl>
+          <div className="flex flex-wrap gap-1">
+            {journeysCovered.map((j, i) => <Chip key={`jc-${i}`} color="green">✓ {j.replace(/_/g, " ")}</Chip>)}
+            {journeysMissing.map((j, i) => <Chip key={`jm-${i}`} color="amber">✗ {j.replace(/_/g, " ")}</Chip>)}
+          </div>
+          {personasCovered.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {personasCovered.slice(0, 4).map((p, i) => <Chip key={i} color="purple">{p}</Chip>)}
+            </div>
+          )}
+        </div>
+      )}
+
+      {gaps.length > 0 && (
+        <div>
+          <Lbl>{gaps.length} coverage gap{gaps.length !== 1 ? "s" : ""} identified</Lbl>
+          <div className="space-y-1">
+            {gaps.slice(0, 3).map((g, i) => (
+              <div key={i} className="flex items-start gap-2 text-[11px]">
+                <span className={g.severity === "high" ? "text-red-400 shrink-0" : g.severity === "med" ? "text-yellow-400 shrink-0" : "text-slate-500 shrink-0"}>
+                  {g.severity === "high" ? "●" : "○"}
+                </span>
+                <p className="text-slate-400 line-clamp-1">{g.message}</p>
+              </div>
+            ))}
+            {gaps.length > 3 && <p className="text-[10px] text-slate-600">+{gaps.length - 3} more gaps</p>}
+          </div>
+        </div>
+      )}
+
+      {ambiguities.length > 0 && (
+        <p className="text-xs text-amber-400">
+          ⚠️ {ambiguities.length} ambiguit{ambiguities.length !== 1 ? "ies" : "y"} flagged for review
+        </p>
+      )}
+    </div>
+  );
+}
+
+function GapApplyCard({ state }: { state: RS }) {
+  const loops = ga<{ iter_no: number; decision: string; reason?: string | null; quality_score?: number | null; quality_score_prev?: number | null }>(state, "loop_history");
+  const gapReport = go(state, "gap_report");
+  const gaps = ga<unknown>(gapReport, "gaps");
+  const dups = ga<unknown>(gapReport, "duplicates");
+  const lastLoop = loops.at(-1);
+  const prevScore = loops.length > 1 ? loops[loops.length - 2].quality_score : null;
+  const prevPct = prevScore != null ? Math.round(prevScore * 100) : null;
+  const curPct = lastLoop?.quality_score != null ? Math.round(lastLoop.quality_score * 100) : null;
+  const delta = prevPct != null && curPct != null ? curPct - prevPct : null;
+
+  return (
+    <div className="space-y-3">
+      {loops.length > 0 && (
+        <div>
+          <Lbl>Validation Loop History</Lbl>
+          <div className="space-y-1.5">
+            {loops.map((loop, i) => (
+              <div key={i} className="flex items-center gap-3 text-xs rounded-lg bg-orange-950/20 border border-orange-800/20 px-3 py-2">
+                <span className="text-slate-500 font-mono text-[10px] shrink-0">Iter #{loop.iter_no}</span>
+                <span className={`font-semibold shrink-0 ${loop.decision === "pass" ? "text-emerald-400" : "text-amber-400"}`}>
+                  {loop.decision.toUpperCase()}
+                </span>
+                {loop.quality_score != null && (
+                  <span className="ml-auto font-mono text-slate-400">{Math.round(loop.quality_score * 100)}%</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {prevPct != null && curPct != null && (
+        <div className="flex items-center gap-2 rounded-lg bg-emerald-950/20 border border-emerald-800/30 px-3 py-2">
+          <span className="text-xs text-slate-500">Quality improvement:</span>
+          <span className="text-sm font-mono text-slate-400">{prevPct}%</span>
+          <span className="text-slate-600">→</span>
+          <span className="text-sm font-mono font-bold text-emerald-400">{curPct}%</span>
+          {delta !== null && delta > 0 && (
+            <span className="text-xs text-emerald-400 font-semibold ml-1">↑ +{delta}%</span>
+          )}
+        </div>
+      )}
+
+      {lastLoop?.reason && (
+        <div className="rounded-lg bg-orange-950/20 border border-orange-700/30 px-3 py-2">
+          <p className="text-[10px] text-slate-500 mb-0.5">Loop rationale</p>
+          <p className="text-xs text-orange-300 italic leading-snug">"{lastLoop.reason}"</p>
+        </div>
+      )}
+
+      <div className="flex gap-4 text-xs text-slate-500">
+        {gaps.length > 0 && <span className="text-slate-400">{gaps.length} gaps reviewed</span>}
+        {dups.length > 0 && <span className="text-slate-400">{dups.length} duplicates resolved</span>}
+      </div>
+    </div>
+  );
+}
+
+function ComposeCard({ state }: { state: RS }) {
+  const artifacts = ga<{ kind: string; filename: string; sha256?: string; size_bytes?: number }>(state, "artifacts");
+  const KIND_ICONS: Record<string, string> = {
+    stories_md: "📝", stories_json: "📄", srs_md: "📋", api_spec_md: "🔌",
+    uiux_spec_md: "🎨", uiux_pack_json: "🎨", devplan_spec_md: "💻", dev_plan_json: "💻",
+    gap_report_md: "🔍", gap_report_json: "🔍", quality_report_json: "✅",
+    traceability_csv: "🌐", bundle_zip: "📦", manifest_json: "📑", checksums_txt: "🔐",
+    context_pack_json: "🧠", domain_pack_json: "🧠", brief_json: "📋",
+    agent_kit_json: "🤖", rag_hits_json: "📚", trace_jsonl: "🔍",
+  };
+  const KIND_LABELS: Record<string, string> = {
+    stories_md: "User Stories", stories_json: "Stories JSON", srs_md: "SRS Document",
+    api_spec_md: "API Specification", uiux_spec_md: "UI/UX Spec", devplan_spec_md: "Dev Plan",
+    gap_report_md: "Gap Report", quality_report_json: "Quality Report",
+    traceability_csv: "Traceability Matrix", bundle_zip: "Bundle ZIP", manifest_json: "Manifest",
+  };
+
+  if (artifacts.length === 0) return <p className="text-xs text-slate-500 italic">Generating artefacts…</p>;
+
+  const highlighted = ["stories_md", "srs_md", "api_spec_md", "uiux_spec_md", "bundle_zip", "traceability_csv"];
+  const primary = artifacts.filter(a => highlighted.includes(a.kind));
+  const rest = artifacts.filter(a => !highlighted.includes(a.kind));
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <span className="text-2xl font-bold text-emerald-300 tabular-nums">{artifacts.length}</span>
+        <span className="text-sm text-slate-200 font-medium">artefacts generated</span>
+      </div>
+      {primary.length > 0 && (
+        <div className="grid grid-cols-2 gap-1.5">
+          {primary.map((a, i) => {
+            const kb = a.size_bytes ? `${(a.size_bytes / 1024).toFixed(0)} KB` : null;
+            return (
+              <div key={i} className="flex items-center gap-2 rounded-lg bg-emerald-950/30 border border-emerald-800/40 px-2.5 py-2">
+                <span className="text-base shrink-0">{KIND_ICONS[a.kind] ?? "📄"}</span>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold text-emerald-300 truncate">
+                    {KIND_LABELS[a.kind] ?? a.filename}
+                  </p>
+                  {kb && <p className="text-[9px] text-slate-600 font-mono">{kb}</p>}
+                </div>
+                <span className="ml-auto text-emerald-400 text-sm shrink-0">✓</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {rest.length > 0 && (
+        <div>
+          <Lbl>Additional files ({rest.length})</Lbl>
+          <div className="flex flex-wrap gap-1">
+            {rest.map((a, i) => (
+              <Chip key={i} color="green">{KIND_ICONS[a.kind] ?? "📄"} {a.filename}</Chip>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Live "working" card shown while a node is running ─────────────────────────
+function RunningContent({
+  nodeId,
+  taskHint,
+  uiProgress,
+  liveStats,
+  elapsed,
+}: {
+  nodeId: string;
+  taskHint: string;
+  uiProgress: UiProgressEvent | null;
+  liveStats: DebugStateEvent | null;
+  elapsed: number;
+}) {
+  const message = uiProgress?.node_id === nodeId
+    ? (uiProgress.message || taskHint)
+    : taskHint;
+  const live = liveStats?.inputs_summary ?? null;
+  const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
+  const ss = String(elapsed % 60).padStart(2, "0");
+
+  const counters = live ? [
+    live.stories   != null && { label: "Stories",   value: live.stories,   color: "text-fuchsia-300" },
+    live.screens   != null && { label: "Screens",   value: live.screens,   color: "text-pink-300"    },
+    live.endpoints != null && { label: "Endpoints", value: live.endpoints, color: "text-rose-300"    },
+    live.rag_hits  != null && { label: "RAG Hits",  value: live.rag_hits,  color: "text-violet-300"  },
+    live.nfrs      != null && { label: "NFRs",      value: live.nfrs,      color: "text-amber-300"   },
+    live.iter_no   != null && live.iter_no > 0 && { label: "Iteration", value: `#${live.iter_no}`, color: "text-orange-300" },
+  ].filter(Boolean) as { label: string; value: number | string; color: string }[] : [];
+
+  return (
+    <div className="space-y-3">
+      {/* Pulsing task line */}
+      <div className="flex items-start gap-3">
+        <div className="relative flex h-3 w-3 items-center justify-center mt-1 shrink-0">
+          <span className="absolute inline-flex h-3 w-3 animate-ping rounded-full bg-blue-400 opacity-50" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-400" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm text-slate-200 font-medium leading-snug">{message}</p>
+          <p className="text-[11px] text-slate-500 font-mono mt-0.5">Elapsed: {mm}:{ss}</p>
+        </div>
+      </div>
+
+      {/* Live output counters */}
+      {counters.length > 0 && (
+        <div className="grid grid-cols-3 gap-1.5">
+          {counters.map(({ label, value, color }) => (
+            <div key={label} className="rounded-lg bg-slate-900/70 border border-slate-700/40 px-2 py-2 text-center">
+              <p className={`text-lg font-bold tabular-nums ${color}`}>{value}</p>
+              <p className="text-[9px] text-slate-600 uppercase tracking-wide mt-0.5">{label}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Shimmer progress bar */}
+      <div className="h-1 rounded-full bg-slate-800 overflow-hidden">
+        <div className="h-1 w-full rounded-full bg-gradient-to-r from-transparent via-blue-500/60 to-transparent animate-[shimmer_1.5s_ease-in-out_infinite]" />
+      </div>
+    </div>
+  );
+}
+
+// ── Content router ────────────────────────────────────────────────────────────
+function renderCheckpointContent(nodeId: string, state: RS): React.ReactNode {
+  switch (nodeId) {
+    case "NodeA":
+    case "NodeB":
+      return <BriefCard state={state} />;
+    case "DDA_Prepare":
+      return <DomainCard state={state} />;
+    case "RAG_Search":
+      return <RagCard state={state} />;
+    case "System_Analyze":
+      return <ContextCard state={state} />;
+    case "Business_Analyze":
+      return <StoriesCard state={state} />;
+    case "UIUX_Design":
+      return <UIUXCard state={state} />;
+    case "LeadDev_Plan":
+      return <DevPlanCard state={state} />;
+    case "Validate":
+      return <ValidateCard state={state} />;
+    case "Gap_Apply":
+      return <GapApplyCard state={state} />;
+    case "Compose":
+      return <ComposeCard state={state} />;
+    default:
+      return null;
+  }
+}
+
+// ── Main component ────────────────────────────────────────────────────────────
+export interface AgentOutputFeedProps {
+  nodes: NodeState[];
+  checkpointStates: Record<string, RS>;
+  uiProgress: UiProgressEvent | null;
+  liveStats: DebugStateEvent | null;
+}
+
+export function AgentOutputFeed({
+  nodes,
+  checkpointStates,
+  uiProgress,
+  liveStats,
+}: AgentOutputFeedProps) {
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const [elapsedMap, setElapsedMap] = useState<Record<string, number>>({});
+
+  // Only auto-scroll when a new agent starts running — not when checkpoint data fills in
+  const activeNodeId = nodes.find(n => n.status === "running")?.id ?? null;
+  useEffect(() => {
+    if (activeNodeId) {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [activeNodeId]);
+
+  // Elapsed timer for the currently running node
+  useEffect(() => {
+    const running = nodes.find(n => n.status === "running");
+    if (!running) return;
+    const origin = running.startedAt ? new Date(running.startedAt).getTime() : Date.now();
+    const tick = () =>
+      setElapsedMap(prev => ({ ...prev, [running.id]: Math.floor((Date.now() - origin) / 1000) }));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [nodes]);
+
+  const visibleNodes = nodes.filter(n => n.status !== "pending");
+
+  if (visibleNodes.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full gap-4 text-slate-600">
+        <div className="flex gap-1.5">
+          {[0, 1, 2].map(i => (
+            <div key={i} className="h-1.5 w-10 rounded-full bg-slate-800 animate-pulse"
+              style={{ animationDelay: `${i * 200}ms` }} />
+          ))}
+        </div>
+        <p className="text-xs font-mono">Waiting for pipeline to start…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2.5">
+      <AnimatePresence initial={false}>
+      {visibleNodes.map((node, idx) => {
+        const meta = NODE_META.find(m => m.id === node.id)!;
+        const theme = NODE_THEME[node.id] ?? DEFAULT_THEME;
+        const cpState = checkpointStates[node.id];
+        const isRunning = node.status === "running";
+        const isCompleted = node.status === "completed";
+        const isFailed = node.status === "failed";
+        const elapsed = elapsedMap[node.id] ?? 0;
+        const latencyStr = node.latencyMs != null
+          ? node.latencyMs < 1000 ? `${node.latencyMs}ms` : `${(node.latencyMs / 1000).toFixed(1)}s`
+          : null;
+
+        return (
+          <motion.div
+            key={node.id}
+            layout
+            initial={{ opacity: 0, y: 16, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.97 }}
+            transition={{ duration: 0.3, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+            className={[
+              "relative rounded-xl border overflow-hidden",
+              theme.card,
+              isRunning ? "shadow-lg shadow-blue-900/20 ring-1 ring-blue-600/30" : "",
+            ].join(" ")}
+          >
+            {/* Completion reveal highlight */}
+            {isCompleted && cpState && (
+              <motion.div
+                className="absolute inset-0 pointer-events-none rounded-xl"
+                initial={{ opacity: 0.35 }}
+                animate={{ opacity: 0 }}
+                transition={{ duration: 0.9, ease: "easeOut" }}
+                style={{ background: "linear-gradient(135deg, rgba(16,185,129,0.12), transparent)" }}
+              />
+            )}
+
+            {/* ── Card header ── */}
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-white/5">
+              <span className="text-lg shrink-0 leading-none">{theme.icon}</span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-slate-100">{meta.label}</span>
+                  <span className="text-[9px] font-mono text-slate-600 uppercase tracking-wider">{meta.layer}</span>
+                </div>
+              </div>
+
+              {/* Status badge */}
+              <div className="flex items-center gap-2 shrink-0">
+                {isRunning && (
+                  <>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      {String(Math.floor(elapsed / 60)).padStart(2, "0")}:{String(elapsed % 60).padStart(2, "0")}
+                    </span>
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${theme.badge}`}>
+                      ● LIVE
+                    </span>
+                  </>
+                )}
+                {isCompleted && (
+                  <>
+                    {latencyStr && <span className="text-[10px] font-mono text-slate-600">{latencyStr}</span>}
+                    <span className="text-[10px] px-2 py-0.5 rounded-full border font-bold text-emerald-300 border-emerald-700/40 bg-emerald-900/20">
+                      ✓ DONE
+                    </span>
+                  </>
+                )}
+                {isFailed && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full border font-bold text-red-300 border-red-700/40 bg-red-900/20">
+                    ✗ FAILED
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* ── Card body ── */}
+            <div className="px-4 py-3.5">
+              {isRunning ? (
+                <RunningContent
+                  nodeId={node.id}
+                  taskHint={meta.taskHint ?? NODE_TASK_HINT[node.id] ?? "Processing…"}
+                  uiProgress={uiProgress}
+                  liveStats={liveStats}
+                  elapsed={elapsed}
+                />
+              ) : isFailed ? (
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
+                  <p className="text-sm text-red-300">{node.errorMessage ?? "This node encountered an error."}</p>
+                </div>
+              ) : cpState ? (
+                renderCheckpointContent(node.id, cpState) ?? (
+                  <p className="text-xs text-slate-500 italic">Output stored in checkpoint.</p>
+                )
+              ) : (
+                <div className="flex items-center gap-2 text-xs text-slate-600">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Loading output data…</span>
+                </div>
+              )}
+            </div>
+
+            {/* ── Checkpoint hash footer ── */}
+            {isCompleted && node.stateSha256 && (
+              <div className="px-4 pb-2.5 border-t border-white/5 pt-2">
+                <p className="text-[9px] font-mono text-slate-700 select-all">
+                  checkpoint sha256: {node.stateSha256.slice(0, 20)}…
+                </p>
+              </div>
+            )}
+          </motion.div>
+        );
+      })}
+      </AnimatePresence>
+      <div ref={bottomRef} />
+    </div>
+  );
+}

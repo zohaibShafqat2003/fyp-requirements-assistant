@@ -2,7 +2,7 @@
 
 > **Status:** ✅ Implemented — All phases complete  
 > **Location:** `docs/ui/UI_Implementation_Guide.md`  
-> **Last Updated:** 2026-02-28
+> **Last Updated:** 2026-03-04
 
 ---
 
@@ -108,17 +108,20 @@ const session = await createSession(brief);
 await startRun(session.session_id, brief);
 
 // ✅ NEW:
-const { session_id } = await startMafRun(brief);  // POST /maf/hello
-router.push(`/run/${session_id}`);
+const { run_id } = await startMafRun(brief);  // POST /maf/hello
+router.push(`/run/${run_id}`);
 ```
+
+> ⚠️ **Root bug (fixed):** `POST /maf/hello` returns **both** `run_id` and `session_id`. Original code navigated to `/run/${session_id}`, but `GET /runs/{id}` does `db.get(RunDB, id)` — a **primary-key lookup on `RunDB.id = run_id`**. `session_id` is a _different_ UUID stored in a separate sessions table, so every backend call returned `RUN_NOT_FOUND`. Always route to `/run/${run_id}`.
 
 This is the **only** backend-touching change.
 
 ### Rule 9 — Don't break the existing run page 🔒
 
-`/run/{session_id}` must continue to work unchanged:
-- SSE trace still uses `session_id` ✅
-- `GET /download/{session_id}/info` stays the same ✅
+`/run/{run_id}` must work end-to-end:
+- `GET /runs/{run_id}` → primary-key lookup ✅ (use `run_id`, **not** `session_id`)
+- SSE trace (`GET /trace/{session_id}/stream`) still uses `session_id` — retrieved from the run record after navigation ✅
+- `GET /download/{session_id}/info` still uses `session_id` — same as above ✅
 - Quality/Gaps UI fixes are **separate** from the form upgrade
 
 ### Rule 10 — Safe defaults always 🔒
@@ -151,7 +154,7 @@ export async function startMafRun(brief: BriefInput) {
 ```
 
 ### Fix 2 — `apps/ui/src/app/page.tsx`
-Replace the two-step submission with a single `startMafRun` call. Route using the returned `session_id`:
+Replace the two-step submission with a single `startMafRun` call. Route using the returned **`run_id`** (not `session_id` — see Rule 8 warning above):
 ```ts
 // OLD:
 const session = await createSession(brief);
@@ -159,8 +162,8 @@ await startRun(session.session_id, brief);
 router.push(`/run/${session.session_id}`);
 
 // NEW:
-const { session_id } = await startMafRun(brief);
-router.push(`/run/${session_id}`);
+const { run_id } = await startMafRun(brief);  // ← run_id, not session_id
+router.push(`/run/${run_id}`);
 ```
 
 ### Fix 3 — `apps/ui/src/types/quality.ts`
@@ -174,26 +177,29 @@ export interface GlobalQualitySummary {
 }
 ```
 
-### Fix 4 — `apps/ui/src/components/GapPanel.tsx`
-Fix all wrong object paths (see [Gap 5 in the alignment section](#gap-5----gapreport-type--gappanel-component-high-)):
+### Fix 4 — `apps/ui/src/types/gaps.ts` + `apps/ui/src/components/GapPanel.tsx` ✅
 
-| Current (❌) | Correct (✅) |
-|---|---|
-| `report.coverage.summary` | `report.coverage` |
-| `report.dedupe.merges` | `report.duplicates` |
-| `g.type` | `g.gap_type` |
-| `m.score` | `m.similarity` |
-| `coverage.journeys_covered` | `coverage.journeys.covered` |
-| `coverage.roles_covered` | `coverage.personas.covered` |
+> **Note:** The original spec assumed a flat `GapReport` shape, but the actual MAF backend returns a nested structure. The implementation was aligned to the **real backend model** — not the spec's proposed shape.
 
-### Gate check ✅
-- [ ] `POST /maf/hello` called on submit (verified in DevTools Network)
-- [ ] Browser navigates to `/run/{session_id}`
-- [ ] Live trace events appear on the run page
-- [ ] Quality tab shows data without JS errors
-- [ ] Gaps tab shows data without JS errors
+**Actual `gaps.ts` shape (matches real backend `GapReport`):**
 
-**Only proceed to Phase UI-1 after all 5 are green.**
+| Field | Type | Note |
+|---|---|---|
+| `report.coverage` | `CoverageResult` | Has `.summary` (flat arrays) + `.gaps` |
+| `report.coverage.summary` | `CoverageSummary` | `journeys_covered[]`, `journeys_missing[]`, `roles_covered[]`, etc. |
+| `report.coverage.gaps` | `GapItem[]` | `g.type`, `g.severity`, `g.message` |
+| `report.dedupe` | `DedupeResult` | Has `.merges[]` + `.clusters[]` |
+| `report.dedupe.merges` | `DuplicatePair[]` | `m.score` (not `m.similarity`) |
+
+`GapPanel.tsx` uses `report.coverage?.summary`, `report.dedupe?.merges`, `g.type`, `m.score` — all correct for real backend.
+
+### Gate check ✅ — All complete
+- [x] `POST /maf/hello` called on submit via `startMafRun()` in `packages/client/src/api.ts`
+- [x] Browser navigates to `/run/{run_id}` (the PK — **not** session_id)
+- [x] `GET /runs/{run_id}` returns 200 (confirms correct ID in URL)
+- [x] Live trace events appear on the run page
+- [x] Quality tab: `GlobalQualitySummary` updated to MAF fields (`avg_invest`, `avg_iso`, `status`, `thresholds_met`)
+- [x] Gaps tab: `GapPanel.tsx` + `gaps.ts` aligned to real backend `GapReport` shape
 
 ---
 
@@ -246,20 +252,22 @@ Following `RequirementsIntakeV1`, here is what each step collects:
 | 7 Custom Needs | free text + chips → structured intents | keyword match stays UI-side |
 | 8 Review & Submit | shows compiled `BriefInput` JSON + copy button | no backend call yet |
 
-### Acceptance criteria
+### Acceptance criteria ✅ — All complete
 
-- [ ] All 8 steps render with correct fields (see `UI_Design_Guide.md`)
-- [ ] Impact Preview panel updates live as user fills fields
-- [ ] Coverage score = `filled_points / 100` (deterministic formula)
-- [ ] Review step shows the compiled `BriefInput` JSON — user can copy it
-- [ ] Step validation runs per-step, not only on submit
-- [ ] No backend calls made in this phase
+- [x] All 8 steps render with correct fields (`StepProjectContext`, `StepActors`, `StepCapabilities`, `StepOperations`, `StepDataCompliance`, `StepQualityRisk`, `StepCustomNeeds`, `StepReviewSubmit`)
+- [x] Impact Preview panel (`ImpactPreviewPanel.tsx`) updates live as user fills fields
+- [x] Coverage score — **deductive model** (`coverageScore.ts`): starts at 100, deducts per missing field; includes cross-field inconsistency deductions. (Spec said additive — actual is smarter.)
+- [x] Review step shows compiled `BriefInput` JSON with copy button
+- [x] Per-step status via `computeStepStatuses()` in `stepValidator.ts` (done/warn/empty badges)
+- [x] No backend calls during wizard editing — only on final submit
 
 ---
 
 ## Phase UI-2 — Wire Submit to Backend
 
-> **Goal:** Connect the wizard's Generate button to `POST /maf/hello` and navigate to `/run/{session_id}`. This reuses the same Prerequisite Gate fixes — just now wired up through the new wizard instead of the old form.
+> **Goal:** Connect the wizard's Generate button to `POST /maf/hello` and navigate to `/run/{run_id}`. This reuses the same Prerequisite Gate fixes — just now wired up through the new wizard instead of the old form.
+> 
+> ⚠️ Use `run_id` from the response — **not** `session_id`. See Rule 8.
 
 ### Files to modify
 
@@ -279,55 +287,66 @@ export async function startMafRun(brief: BriefInput) {
 
 #### `apps/ui/src/app/page.tsx`
 - Replace the existing brief form with `<RequirementsIntakeWizard />`
-- Wizard's `onSubmit` calls `startMafRun(compiledBrief)` and navigates to `/run/{session_id}`
+- Wizard's `onSubmit` calls `startMafRun(compiledBrief)` and navigates to `/run/{run_id}`
 
 #### `apps/ui/src/components/intake/StepReviewSubmit.tsx`
 - Wire `Generate` button to `startMafRun`
 - Show spinner while pending
-- On success: `router.push(/run/${session_id})`
+- On success: `router.push(/run/${run_id})`  ← `run_id` is the RunDB PK
 - On error: show error message with `run_id` if available (crash recovery hint)
 
-### Compiler functions (`lib/intake/compiler.ts`)
+### Compiler functions (`lib/intake/compiler.ts`) ✅ Implemented
+
+> **Note:** All compiler functions take the full `RequirementsIntake` object — not split arguments. Constraints are **conditionally gated** (nothing fires unless explicitly triggered), sorted alphabetically, and deduped via `Set`.
 
 ```ts
-// Deterministic scope sentence from selected capability blocks
-export function compileScope(capabilities: Capabilities): string
+// Scope sentence from actual actor + capability selections (not a template)
+export function compileScope(intake: RequirementsIntake): string
 
-// Deterministic sorted + deduped constraints array
-export function compileConstraints(
-  context: Context,
-  operations: Operations,
-  dataCompliance: DataCompliance,
-  qualityRisk: QualityRisk,
-  customNeeds: CustomNeeds
-): string[]
+// Conditionally-gated, sorted + deduped constraints array
+export function compileConstraints(intake: RequirementsIntake): string[]
 
 // Final BriefInput ready for /maf/hello
-export function compileBriefInput(intake: RequirementsIntakeV1): BriefInput
-```
-
-### Constraint template map (stable, pre-defined)
-
-```ts
-const CONSTRAINT_TEMPLATES = {
-  "region:uk_eu":           "Comply with GDPR-style data protection requirements.",
-  "region:usa":             "Comply with relevant US data privacy regulations.",
-  "availability:24x7":      "System must support 24×7 availability with incident handling.",
-  "data:pii":               "PII must be encrypted at rest and in transit.",
-  "data:transaction_data":  "Transaction data must be integrity-protected and auditable.",
-  "risk_tolerance:low":     "Acceptance criteria must be strict with minimal assumptions.",
-  "offline_mode:true":      "System must support offline operation with sync on reconnect.",
-  "multi_region:true":      "System must support multi-region deployment.",
+export function compileBriefInput(intake: RequirementsIntake): {
+  title: string; scope: string; constraints: string[]; domain_hint?: string;
 }
 ```
 
-### Acceptance criteria
+### Constraint gates (actual implementation — conditional, not a template map)
 
-- [ ] Submitting the wizard calls `POST /maf/hello` (verify in DevTools Network)
-- [ ] Browser navigates to `/run/{session_id}` on success
-- [ ] SSE trace events stream in on the run page
-- [ ] Existing run page (`RunClient.tsx`) is **not broken**
-- [ ] Same intake input → same compiled `BriefInput` every time (determinism check)
+The spec showed a simple `CONSTRAINT_TEMPLATES` lookup. The actual implementation is more powerful: each constraint fires **only** when its gate condition is true.
+
+| Gate condition | Constraint generated |
+|---|---|
+| `region = uk_eu` | UK/EU data protection compliance |
+| `region = usa` | US federal/state privacy regulations |
+| `data_classes` includes `pii` | PII encryption + access controls |
+| `data_classes` includes `transaction_data` | Integrity-protected, auditable, tamper-evident records |
+| `data_classes` includes `health_data` | Strict confidentiality + RBAC + access logging |
+| `audit_logging = true` | Tamper-evident audit logs |
+| `regulatory_awareness = strict` | Documented regulatory conformance |
+| `retention_years > 0` | Dynamic: `"Data must be retained for N year(s)..."` |
+| `offline_mode = true` | Offline + secure sync-on-reconnect |
+| `multi_region = true` | Multi-region + data residency controls |
+| `languages.length > 1` | Multi-language + locale formatting |
+| `availability = 24x7` | 24×7 availability + automated failover |
+| `quality = performance` + `peak_users > 0` | Dynamic: `"support at least N concurrent users"` |
+| `risk_tolerance = low` | Strict, no-assumption acceptance criteria |
+| `assumption_policy = ask_when_unclear` | Clarification over assumptions |
+| `business_criticality = mission_critical` | Downtime/data-loss unacceptable |
+| `delivery_preference = lean_mvp` | Essential workflows only, defer non-critical |
+| `capabilities.integrations` or chip | Versioned, secure third-party API support |
+| selected chips (`audit_logs`, `data_export`, etc.) | Per-chip constraint |
+| `known_constraints[]` entries | Pass-through directly |
+
+### Acceptance criteria ✅ — All complete
+
+- [x] Submitting the wizard calls `POST /maf/hello` via `startMafRun()` (verified in DevTools Network)
+- [x] Browser navigates to `/run/{run_id}` on success (**not** session_id)
+- [x] `GET /runs/{run_id}` responds 200 on the run page
+- [x] SSE trace events stream in on the run page
+- [x] Existing run page (`RunClient.tsx`) is **not broken**
+- [x] Same intake input → same compiled `BriefInput` every time (deterministic: `Set` + `.sort()` in compiler)
 
 ---
 
@@ -337,63 +356,77 @@ const CONSTRAINT_TEMPLATES = {
 
 This is the most "intelligent" part of the new UI. As the user fills the left panel, the right panel reacts.
 
-### Coverage Score
+### Coverage Score — Deductive Model (actual implementation)
 
-Deterministic formula — same inputs always give same score:
+> **Note:** The spec described an additive formula (`filled_points / 100`). The actual implementation is **deductive** — starts at 100, deducts for missing required/optional fields, plus extra deductions for cross-field inconsistencies. This makes the score drop noticeably when the user has contradictory selections.
 
-| Section | Points |
-|---------|--------|
-| Context | 20 |
-| Actors | 15 |
-| Capabilities | 20 |
-| Operations | 15 |
-| Data & Compliance | 15 |
-| Quality & Risk | 10 |
-| Custom Needs | 5 |
-| **Total** | **100** |
+| Section | Max deduction | Triggers |
+|---------|-------------|----------|
+| Context | 20 | Project name (-8), region (-4), org type (-4), scale (-4) |
+| Actors | 15 | Primary users (-7), operator roles (-4), external stakeholders (-4) |
+| Capabilities | 20 | No modules (-20), single module (-10) |
+| Operations | 15 | No availability (-8), no peak users (-7) |
+| Data & Compliance | 15 | No data classes (-8), no regulatory awareness (-7) |
+| Quality & Risk | 10 | No quality attributes (-6), no risk/assumption fields (-4) |
+| Custom Needs | 5 | Free text with no chips/intents (-5) |
+| **Total** | **100** | |
 
-### Dynamic Warnings (cross-field)
+### Dynamic Warnings (cross-field) — `computeWarnings()` in `impactRules.ts`
 
 | Condition | Warning shown |
 |-----------|---------------|
-| `transaction_data` selected but no Transactions module | ⚠️ "Transaction capability not selected — stories won't be generated for it" |
-| `availability = 24x7` | 💡 "HA + failover + monitoring will be required" |
-| No external stakeholders + regulatory data selected | ⚠️ "No regulator role added — compliance stories may be incomplete" |
-| Custom needs text but no chips selected | ⚠️ "Free text without chips may produce generic constraints" |
+| `transaction_data` selected but no Transactions module | ⚠️ "Transaction data selected but no Transactions capability..." |
+| `health_data` selected but no Records Management module | ⚠️ "Health data selected but no Records Management..." |
+| `availability = 24x7` but Reliability not in top attributes | ⚠️ "24×7 availability selected but Reliability is not a top quality attribute" |
+| Financial/transaction data but no regulator/payment stakeholder | ⚠️ "Financial data selected but no regulator or payment provider stakeholder" |
+| Custom notes text > 20 chars but no chips/intents selected | ⚠️ "Free text alone may produce generic constraints" |
 
-### Impact Preview rules
+### Impact Preview rules — `computeImpacts()` in `impactRules.ts`
 
 | Condition | Impact flag |
 |-----------|------------|
-| `region = UK/EU` | Data protection / consent / retention emphasis |
+| `region = uk_eu` | Data protection / consent / retention emphasis |
+| `region = pakistan` | National compliance emphasis |
 | `data_classes` includes `transaction_data` | Audit + integrity + fraud risk |
+| `data_classes` includes `health_data` | Health data confidentiality |
 | `availability = 24x7` | HA / failover / monitoring |
 | `risk_tolerance = low` | Stricter acceptance criteria |
 | `assumption_policy = ask_when_unclear` | Clarification questions enabled |
+| `business_criticality = mission_critical` | Mission-critical system warning |
+| `offline_mode = true` | Offline + sync required |
+| `multi_region = true` | Multi-region deployment |
+| `languages.length > 1` | Localization required |
+| `audit_logging = true` | Audit logging stories |
+| `quality = security` | Security NFRs prioritized |
+| Compliance data but no external stakeholders | Suggested stakeholders tip |
+| Unknowns textarea filled | Clarification questions enabled tip |
 
-### Acceptance criteria
+### Acceptance criteria ✅ — All complete
 
-- [ ] Coverage ring updates live as each field is filled
-- [ ] Cross-field warnings fire correctly
-- [ ] Impact flags appear and disappear reactively
-- [ ] All computed purely in frontend — no API calls
+- [x] Coverage ring updates live — deductive model, reacts to each field change
+- [x] Cross-field warnings fire correctly via `computeWarnings()`
+- [x] Impact flags appear/disappear reactively via `computeImpacts()`
+- [x] All computed purely in frontend — zero API calls
+- [x] Inconsistency penalty deductions shown as a separate list in coverage panel
 
 ---
 
 ## Phase UI-4 — Polish & Type Fixes
 
-> **Goal:** Quality-of-life improvements + data model alignment. None require backend changes.
+> **Goal:** Quality-of-life improvements + data model alignment. None require backend changes. ✅ **All complete.**
 
-| Feature | Details |
-|---------|---------|
-| **Save draft** | `localStorage.setItem("intake_draft", JSON.stringify(intake))` |
-| **Reopen draft** | Load on wizard mount if draft exists; show "Resume draft?" banner |
-| **Quality/Gaps type fixes** | `GlobalQualitySummary` + `GapPanel` field mismatches (already in Prerequisite Gate) |
-| **Button relabel** | "Run L3 Orchestrator" → "Generate Requirements" |
+| Feature | Status | Details |
+|---------|--------|---------|
+| **Save draft** | ✅ | `localStorage.setItem("aimares_intake_draft_v2", ...)` (versioned key) |
+| **Reopen draft** | ✅ | `DraftResumeBanner.tsx` — loads on wizard mount if draft exists, shows "Resume draft?" with age |
+| **Clear form** | ✅ | Reset button with confirm dialog |
+| **Quality/Gaps type fixes** | ✅ | `GlobalQualitySummary` aligned to MAF fields; `GapPanel.tsx` aligned to real backend shape |
+| **Button label** | ✅ | "Generate Structured Requirements" (not "Run L3 Orchestrator") |
+| **Keyboard shortcut** | ✅ | Ctrl/Cmd + Enter advances to next step |
 
 ### Type fixes (part of Phase UI-3)
 
-#### `apps/ui/src/types/quality.ts` — update `GlobalQualitySummary`:
+#### `apps/ui/src/types/quality.ts` — `GlobalQualitySummary` ✅ Done:
 ```ts
 export interface GlobalQualitySummary {
   avg_invest: number;
@@ -403,39 +436,53 @@ export interface GlobalQualitySummary {
 }
 ```
 
-#### `apps/ui/src/types/gaps.ts` — align with MAF `GapReport`:
+#### `apps/ui/src/types/gaps.ts` — actual implemented shape ✅ (matches real backend):
+
+> **Note:** The spec proposed a simplified flat shape. The actual `gaps.ts` implements the real backend `GapReport` structure.
+
 ```ts
 export interface CoverageSummary {
-  journeys: { covered: string[]; missing: string[] };
-  personas: { covered: string[]; missing: string[] };
-  nfr_categories: { covered: string[]; missing: string[] };
+  journeys_covered: string[];
+  journeys_missing: string[];
+  roles_covered: string[];
+  roles_missing: string[];
+  nfr_categories_covered: string[];
+  nfr_categories_missing: string[];
 }
 export interface GapItem {
-  gap_type: "journey" | "persona" | "nfr_category";
-  severity: "high" | "med" | "low";
+  type: string;      // "journey" | "role" | "nfr_category" | "duplicate"
+  id: string;
   message: string;
+  severity: string;  // "high" | "medium" | "low"
+}
+export interface CoverageResult {
+  summary: CoverageSummary;
+  gaps: GapItem[];
 }
 export interface DuplicatePair {
-  keep_id: string; drop_id: string; similarity: number; strength: "candidate" | "strong";
+  keep_id: string; drop_id: string;
+  score: number;   // backend field is "score" not "similarity"
+  strength: "candidate" | "strong";
+}
+export interface DedupeResult {
+  merges: DuplicatePair[];
+  clusters: DuplicateCluster[];
 }
 export interface GapReport {
-  coverage: CoverageSummary;
-  gaps: GapItem[];
-  duplicates: DuplicatePair[];
+  dedupe: DedupeResult;
+  coverage: CoverageResult;
 }
 ```
 
-#### `apps/ui/src/components/GapPanel.tsx` — field mapping fixes:
+#### `apps/ui/src/components/GapPanel.tsx` — field access (matches actual `gaps.ts`) ✅:
 
-| Current (❌) | Correct (✅) |
+| Access path | Note |
 |---|---|
-| `report.coverage.summary` | `report.coverage` |
-| `report.dedupe.merges` | `report.duplicates` |
-| `report.dedupe.clusters` | *(remove)* |
-| `g.type` | `g.gap_type` |
-| `m.score` | `m.similarity` |
-| `coverage.journeys_covered` | `coverage.journeys.covered` |
-| `coverage.roles_covered` | `coverage.personas.covered` |
+| `report.coverage?.summary` | CoverageResult has `.summary` |
+| `report.coverage?.gaps` | Gap items list |
+| `report.dedupe?.merges` | Duplicate pairs |
+| `g.type` | GapItem field |
+| `m.score` | DuplicatePair field |
 
 ---
 
@@ -494,26 +541,32 @@ If you do add it later, the backend must:
 
 ## Deliverables Checklist
 
-### Phase UI-1
-- [ ] `RequirementsIntakeWizard.tsx` + stepper shell
-- [ ] All 8 step components
-- [ ] `ImpactPreviewPanel.tsx` + `CoverageMeter.tsx`
-- [ ] `requirementsIntake.schema.ts` (Zod)
-- [ ] `compiler.ts` — `compileScope()` + `compileConstraints()` + `compileBriefInput()`
-- [ ] `impactRules.ts` — deterministic impact preview
-- [ ] `coverageScore.ts` — section point formula
-- [ ] Domain suggestion packs (healthcare / finance / ecommerce)
-- [ ] Review step shows compiled `BriefInput` JSON with copy button
+### Phase UI-1 ✅ Complete
+- [x] `RequirementsIntakeWizard.tsx` + stepper shell
+- [x] All 8 step components (`StepProjectContext`, `StepActors`, `StepCapabilities`, `StepOperations`, `StepDataCompliance`, `StepQualityRisk`, `StepCustomNeeds`, `StepReviewSubmit`)
+- [x] `ImpactPreviewPanel.tsx` + `CoverageMeter.tsx` + `DraftResumeBanner.tsx`
+- [x] `requirementsIntake.schema.ts` (Zod schema + TS types)
+- [x] `compiler.ts` — `compileScope()` + `compileConstraints()` + `compileBriefInput()`
+- [x] `impactRules.ts` — `computeImpacts()` + `computeWarnings()`
+- [x] `coverageScore.ts` — deductive coverage formula
+- [x] `stepValidator.ts` — `computeStepStatuses()` per-step badge logic
+- [x] Review step shows compiled `BriefInput` JSON with copy button
 
-### Phase UI-2
-- [ ] `startMafRun()` in `packages/client/src/api.ts`
-- [ ] Submit wires to `POST /maf/hello`
-- [ ] Navigate to `/run/{session_id}` on success
-- [ ] Existing run page verified unbroken
+### Phase UI-2 ✅ Complete
+- [x] `startMafRun()` in `packages/client/src/api.ts`
+- [x] Submit wires to `POST /maf/hello`
+- [x] Navigate to `/run/{run_id}` on success (PK — **not** session_id)
+- [x] Existing run page verified unbroken
 
-### Phase UI-3 (optional)
-- [ ] Save / restore draft via `localStorage`
-- [ ] Per-step cross-field warnings
-- [ ] `GlobalQualitySummary` type fix
-- [ ] `GapReport` type + `GapPanel` field fixes
-- [ ] Button label update
+### Phase UI-3 ✅ Complete
+- [x] Save / restore draft via `localStorage` (key: `aimares_intake_draft_v2`)
+- [x] `DraftResumeBanner.tsx` — resume prompt with draft age
+- [x] Keyboard shortcut: Ctrl/Cmd+Enter advances step
+- [x] Per-step cross-field warnings via `computeWarnings()`
+- [x] Impact flags via `computeImpacts()`
+
+### Phase UI-4 ✅ Complete
+- [x] `GlobalQualitySummary` type updated to MAF fields
+- [x] `gaps.ts` aligned to real backend `GapReport` shape (nested `CoverageResult`, `DedupeResult`)
+- [x] `GapPanel.tsx` uses correct field paths
+- [x] Button label: "Generate Structured Requirements"

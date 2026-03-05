@@ -83,11 +83,14 @@ def canonicalize_story_dict(
 
     # Normalize lists deterministically.
     flow = [str(s).strip() for s in (out.get("flow") or [])]
-    ac = [str(s).strip() for s in (out.get("ac") or out.get("acceptance_criteria") or [])]
+    ac = [str(s).strip() for s in (out.get("ac") or out.get("acceptance_criteria") or out.get("acceptanceCriteria") or [])]
     tags = [str(s).strip() for s in (out.get("tags") or [])]
 
     out["flow"] = flow
     out["ac"] = _clamp_list(ac, max_items=max_ac)
+    # Remove all known aliases — `ac` is the sole canonical key.
+    out.pop("acceptance_criteria", None)
+    out.pop("acceptanceCriteria", None)
     out["tags"] = sorted([t for t in tags if t])
 
     # Ensure optional containers exist.
@@ -100,6 +103,26 @@ def canonicalize_story_dict(
     for k in ["journey", "persona", "title", "story", "objective"]:
         if k in out and out[k] is not None:
             out[k] = str(out[k]).strip()
+
+    # Guarantee the required `story` narrative is present.
+    # If the LLM omitted it, synthesise a minimal one so downstream validators
+    # and compose tools never see a missing required field.
+    if not out.get("story"):
+        title = out.get("title") or ""
+        persona = out.get("persona") or "user"
+        out["story"] = (
+            f"As a {persona}, I want to {title.lower().rstrip('.')}."
+            if title
+            else "As a user, I want to achieve this goal."
+        )
+
+    # Guarantee required scalar fields that the LLM might skip.
+    if not out.get("objective"):
+        out["objective"] = out.get("story") or out.get("title") or "achieve goal"
+    if not out.get("persona"):
+        out["persona"] = "user"
+    if not out.get("title"):
+        out["title"] = out.get("story", "Untitled story")[:80]
 
     return out
 

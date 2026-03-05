@@ -391,6 +391,39 @@ def build_dev_plan(
         matched_calls = _resource_endpoints.get(_resource_key, [])
         if not matched_calls:
             matched_calls = _resource_endpoints.get(_slug(sc_journey), [])
+        if not matched_calls:
+            # Partial match: resource contains the stem of the first journey word (handles plural, hyphenation)
+            _stem = _resource_key.rstrip("s")
+            for _res_key, _calls in _resource_endpoints.items():
+                if _res_key.startswith(_stem) or _stem in _res_key:
+                    matched_calls = _calls
+                    break
+        if not matched_calls:
+            # Try each word in the journey (e.g. "doctor_consultation_and_record_update" → "record" matches "clinical-records")
+            for _part in sc_journey.split("_"):
+                _part_stem = _slug(_part).rstrip("s")
+                if len(_part_stem) < 3:
+                    continue  # skip single/double-char tokens like "or", "of"
+                for _res_key, _calls in _resource_endpoints.items():
+                    if _res_key.startswith(_part_stem) or _part_stem in _res_key:
+                        matched_calls = _calls
+                        break
+                if matched_calls:
+                    break
+        if not matched_calls:
+            # Final fallback: parse screen name tokens (CamelCase split) for resource keywords
+            # e.g. "FilterLabResultsScreen" → "Lab" → matches "lab-tests"
+            _sc_tokens = re.sub(r"([A-Z][a-z]+)", r" \1", sc_name).split()
+            for _tok in _sc_tokens:
+                _tok_stem = _slug(_tok).rstrip("s")
+                if len(_tok_stem) < 3:
+                    continue
+                for _res_key, _calls in _resource_endpoints.items():
+                    if _res_key.startswith(_tok_stem) or _tok_stem in _res_key:
+                        matched_calls = _calls
+                        break
+                if matched_calls:
+                    break
         audit_events = [
             f"{sc_name}: page_view logged with user_id, role, IP, UTC timestamp",
             f"{sc_name}: create/update mutations emit audit event (actor_id, object_id, action, diff, timestamp)",
