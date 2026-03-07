@@ -1001,6 +1001,53 @@ async def run_with_maf(
                             "agent_kit": out.get("agent_kit"),
                         }
                     )
+
+                    # ── Inject V2 rich_roles into agent_kit ──────────────────────────────
+                    # If user explicitly selected actors/roles via the intake UI, they are
+                    # stored in state.rich_roles but the DDA factory never sees them.
+                    # Add any missing user roles as agent entries so SA, BA, and the
+                    # normalize_guard all use the user's intended personas.
+                    _rich_roles = list(state.rich_roles or [])
+                    if _rich_roles and state.agent_kit:
+                        _ak = dict(state.agent_kit)
+                        _dom_id = (
+                            (state.domain_pack or {}).get("ontology_ref", "generic-v1")
+                            .split("-v")[0]
+                        )
+                        _existing_lower = {
+                            str(a.get("role", "")).lower()
+                            for a in (_ak.get("agents") or [])
+                        }
+                        _injected: list[dict[str, Any]] = []
+                        for _r in _rich_roles:
+                            _rn = _r.strip()
+                            if _rn.lower() not in _existing_lower:
+                                _injected.append({
+                                    "id": f"dda:{_dom_id}:{_rn.lower().replace(' ', '_')}:v1",
+                                    "role": _rn,
+                                    "persona": (
+                                        f"Represents a {_rn} interacting with the "
+                                        f"{_dom_id} system."
+                                    ),
+                                    "goals": [
+                                        f"Perform {_rn} responsibilities in the "
+                                        f"{_dom_id} domain."
+                                    ],
+                                    "guardrails": [],
+                                    "kp_ids": [],
+                                    "tools": ["rag.search"],
+                                    "triggers": ["after_domain_detection"],
+                                    "version": 1,
+                                })
+                        if _injected:
+                            _ak["agents"] = list(_ak.get("agents") or []) + _injected
+                            state = state.model_copy(update={"agent_kit": _ak})
+                            logger.info(
+                                "Injected %d user role(s) into agent_kit from rich_roles: %s",
+                                len(_injected),
+                                [a["role"] for a in _injected],
+                            )
+
                     _thread_log(
                         agent_name="DDA_Prepare",
                         role="tool",
@@ -1205,9 +1252,17 @@ async def run_with_maf(
                     # Centralised persona + journey canonicalization with audit trail.
                     from maf.agents.normalize_guard import normalize_ba_output
                     _norm_personas = list((_ba_cp.get("key_personas")) or [])
+                    # Merge user-selected roles so the guard never remaps them to catalog roles.
+                    _norm_user_roles = list(state.rich_roles or [])
+                    _norm_allowed = list(
+                        dict.fromkeys(
+                            [p for p in _norm_personas if p]
+                            + [r for r in _norm_user_roles if r]
+                        )
+                    )
                     _norm_result = normalize_ba_output(
                         stories,
-                        allowed_personas=_norm_personas or None,
+                        allowed_personas=_norm_allowed or None,
                     )
                     stories = _norm_result.stories   # modified in-place, but be explicit
 
