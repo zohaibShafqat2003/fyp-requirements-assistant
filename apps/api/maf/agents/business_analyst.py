@@ -96,6 +96,18 @@ def _story_for_journey_role(
             f"Read-only views enforce no-mutation: all write endpoints return 403 for viewer role.",
             f"Paginated results load within 2 s per page at P95 for up to 10 000 records.",
         ]
+    # Deterministic traceability hints derived from journey + role
+    entity = journey.replace("_", " ").title().replace(" ", "")
+    entities = sorted({entity, "AuditLog", "User"})
+    screen_hint = f"{journey_label} Screen"
+    api_hint = f"/{journey.replace('_', '-')}"
+    if slot == 0:
+        preconditions = [f"{role} is authenticated and has {role} role.", f"{jn.title()} module is accessible."]
+        postconditions = [f"{jn.title()} record is persisted with timestamp and actor ID.", "Audit log entry created."]
+    else:
+        preconditions = [f"{role} is authenticated.", f"At least one {jn} record exists."]
+        postconditions = [f"Requested {jn} data is returned to {role}.", "No state mutation has occurred."]
+
     return {
         "journey": journey,
         "persona": role,
@@ -107,6 +119,17 @@ def _story_for_journey_role(
         "tags": sorted({"usability", "security", journey.split("_")[0]}),
         "links": {"rag_hit_ids": rag_ids[:8]},
         "linked_nfr_ids": [],
+        "primary_action": verb,
+        "business_value": f"Enables {role} to {verb} {jn} efficiently.",
+        "preconditions": preconditions,
+        "postconditions": postconditions,
+        "entities": entities,
+        "trace_hints": {
+            "screen_hints": [screen_hint],
+            "api_hints": [api_hint],
+            "entity_hints": entities,
+            "nfr_hint_ids": [],
+        },
     }
 
 
@@ -163,16 +186,19 @@ def generate_stories(
             _used_pairs.add((journey, role))
             _verb = _FILL_VERBS[_fill_slot % len(_FILL_VERBS)]
             journey_label = journey.replace("_", " ").title()
+            _jn = journey.replace("_", " ")
+            _entity = journey.replace("_", " ").title().replace(" ", "")
+            _entities = sorted({_entity, "AuditLog", "User"})
             stories.append({
                 "journey": journey,
                 "persona": role,
                 "title": f"{journey_label}: {role} – {_verb}",
                 "story": (
-                    f"As a {role}, I want to {_verb} {journey.replace('_', ' ')} "
+                    f"As a {role}, I want to {_verb} {_jn} "
                     f"so that I can fulfil my responsibilities in the {domain} system."
                 ),
                 "objective": (
-                    f"Enable {role} to {_verb} {journey.replace('_', ' ')} "
+                    f"Enable {role} to {_verb} {_jn} "
                     f"end-to-end within the {domain} domain."
                 ),
                 "flow": [
@@ -182,7 +208,7 @@ def generate_stories(
                     "Confirm and receive feedback.",
                 ],
                 "ac": [
-                    f"{role} can {_verb} {journey.replace('_', ' ')} records; changes are persisted with status and timestamp.",
+                    f"{role} can {_verb} {_jn} records; changes are persisted with status and timestamp.",
                     f"Audit log entry is created with {role} ID, action '{_verb}', and UTC timestamp.",
                     f"Validation errors are shown inline before submission; invalid records cannot be saved.",
                     f"Only users with {role} role can perform the {_verb} action (RBAC enforced at API layer).",
@@ -190,6 +216,17 @@ def generate_stories(
                 "tags": sorted({"usability", "security", journey.split("_")[0]}),
                 "links": {"rag_hit_ids": rag_ids[:8]},
                 "linked_nfr_ids": [],
+                "primary_action": _verb,
+                "business_value": f"Enables {role} to {_verb} {_jn} efficiently.",
+                "preconditions": [f"{role} is authenticated and has {role} role."],
+                "postconditions": [f"{_jn.title()} record updated and audit log entry created."],
+                "entities": _entities,
+                "trace_hints": {
+                    "screen_hints": [f"{journey_label} Screen"],
+                    "api_hints": [f"/{journey.replace('_', '-')}"],
+                    "entity_hints": _entities,
+                    "nfr_hint_ids": [],
+                },
             })
             _fill_slot += 1
 

@@ -170,3 +170,141 @@ def check_role_catalogue_consistency(
             )
 
     return warnings
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Phase 4 – Cross-artifact traceability: orphan checks + summary report
+# ─────────────────────────────────────────────────────────────────────────────
+
+from pydantic import BaseModel  # noqa: E402  (late import to avoid disturbing existing top-level)
+
+
+class TraceabilityIssue(BaseModel):
+    """A single traceability warning produced by the cross-artifact analysis."""
+    type: str          # "orphan_story" | "orphan_screen" | "orphan_contract" | "orphan_endpoint"
+    severity: str      # "high" | "medium" | "low"
+    id: str            # the ID of the orphaned artifact
+    message: str       # human-readable description
+
+
+class CrossArtifactReport(BaseModel):
+    """Aggregated report of cross-artifact traceability issues."""
+    orphan_count: int = 0
+    high_severity_count: int = 0
+    issues: list[TraceabilityIssue] = []
+
+
+def check_orphan_stories(
+    stories: list[dict[str, Any]],
+    screens: list[dict[str, Any]],
+    endpoints: list[dict[str, Any]],
+) -> list[TraceabilityIssue]:
+    """Stories not referenced by any screen or endpoint are orphaned."""
+    referenced: set[str] = set()
+    for sc in screens:
+        for sid in (sc.get("derived_from_story_ids") or []):
+            referenced.add(str(sid))
+    for ep in endpoints:
+        for sid in (ep.get("derived_from_story_ids") or []):
+            referenced.add(str(sid))
+
+    issues: list[TraceabilityIssue] = []
+    for story in stories:
+        sid = str(story.get("id") or story.get("story_id") or "")
+        if not sid:
+            continue
+        if sid not in referenced:
+            issues.append(TraceabilityIssue(
+                type="orphan_story",
+                severity="medium",
+                id=sid,
+                message=(
+                    f"Story '{sid}' ({story.get('title', '')}) is not referenced by "
+                    f"any screen or API endpoint — consider linking or removing it."
+                ),
+            ))
+    return issues
+
+
+def check_orphan_screens(screens: list[dict[str, Any]]) -> list[TraceabilityIssue]:
+    """Screens with no story derivation (empty derived_from_story_ids) are orphaned."""
+    issues: list[TraceabilityIssue] = []
+    for sc in screens:
+        sc_id = str(sc.get("screen_id") or sc.get("name") or "unknown")
+        if not (sc.get("derived_from_story_ids") or []):
+            issues.append(TraceabilityIssue(
+                type="orphan_screen",
+                severity="medium",
+                id=sc_id,
+                message=(
+                    f"Screen '{sc_id}' ({sc.get('name', '')}) has no derived_from_story_ids — "
+                    f"link it to at least one user story for full traceability."
+                ),
+            ))
+    return issues
+
+
+def check_orphan_contracts(ui_contracts: list[dict[str, Any]]) -> list[TraceabilityIssue]:
+    """UI contracts with no story derivation and no screen_id are orphaned."""
+    issues: list[TraceabilityIssue] = []
+    for ctr in ui_contracts:
+        ctr_id = str(ctr.get("contract_id") or ctr.get("screen_name") or "unknown")
+        if not ctr.get("derived_from_story_ids") and not ctr.get("screen_id"):
+            issues.append(TraceabilityIssue(
+                type="orphan_contract",
+                severity="low",
+                id=ctr_id,
+                message=(
+                    f"UI contract '{ctr_id}' has neither derived_from_story_ids nor a screen_id — "
+                    f"it cannot be traced back to requirements."
+                ),
+            ))
+    return issues
+
+
+def check_orphan_endpoints(endpoints: list[dict[str, Any]]) -> list[TraceabilityIssue]:
+    """Endpoints with no story, screen, or contract back-links are orphaned."""
+    issues: list[TraceabilityIssue] = []
+    for ep in endpoints:
+        ep_id = str(ep.get("endpoint_id") or f"{ep.get('method', '?')} {ep.get('path', '?')}")
+        has_any = (
+            bool(ep.get("derived_from_story_ids"))
+            or bool(ep.get("derived_from_screen_ids"))
+            or bool(ep.get("derived_from_contract_ids"))
+        )
+        if not has_any:
+            issues.append(TraceabilityIssue(
+                type="orphan_endpoint",
+                severity="high",
+                id=ep_id,
+                message=(
+                    f"API endpoint '{ep_id}' has no traceability links to any story, screen, "
+                    f"or UI contract — this indicates an undocumented requirement."
+                ),
+            ))
+    return issues
+
+
+def run_cross_artifact_checks(
+    *,
+    stories: list[dict[str, Any]],
+    uiux_pack: dict[str, Any] | None,
+    dev_plan: dict[str, Any] | None,
+) -> CrossArtifactReport:
+    """Run all cross-artifact orphan checks and return a structured report."""
+    screens: list[dict[str, Any]] = (uiux_pack or {}).get("screens") or []
+    ui_contracts: list[dict[str, Any]] = (uiux_pack or {}).get("ui_contracts") or []
+    endpoints: list[dict[str, Any]] = (dev_plan or {}).get("endpoints") or []
+
+    issues: list[TraceabilityIssue] = []
+    issues.extend(check_orphan_stories(stories, screens, endpoints))
+    issues.extend(check_orphan_screens(screens))
+    issues.extend(check_orphan_contracts(ui_contracts))
+    issues.extend(check_orphan_endpoints(endpoints))
+
+    high_sev = sum(1 for i in issues if i.severity == "high")
+    return CrossArtifactReport(
+        orphan_count=len(issues),
+        high_severity_count=high_sev,
+        issues=issues,
+    )

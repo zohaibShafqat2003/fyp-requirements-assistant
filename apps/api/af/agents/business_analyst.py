@@ -35,6 +35,11 @@ class StorySchema(BaseModel):
     )
     ac: list[str] = Field(default_factory=list, min_length=1, description="Acceptance criteria lines (min 1)")
     tags: list[str] = Field(default_factory=list)
+    # Phase 1 — traceability fields
+    entities: list[str] = Field(default_factory=list,
+        description="Domain entities this story reads or writes (e.g. Patient, Appointment, AuditLog)")
+    trace_hints: dict = Field(default_factory=dict,
+        description="Hints for downstream agents: {screen_hints, api_hints, entity_hints, nfr_hint_ids}")
 
 
 class StoriesBundle(BaseModel):
@@ -110,6 +115,8 @@ class BusinessAnalystAFAgent(BaseAFAgent):
                     f"Target story count: {_target}\n"
                     f"{_cap_block}\n"
                     "Return: a JSON array of stories, each with id/title/story/journey/persona/objective/flow/ac/tags."
+                    " Also include 'entities' (list of domain entity names) and 'trace_hints' "
+                    "({\"screen_hints\": [...], \"api_hints\": [...], \"entity_hints\": [...], \"nfr_hint_ids\": []})."
                 ),
             },
         ]

@@ -6,7 +6,7 @@ from typing import Any
 
 from orchestrator.trace import emit_trace
 
-from maf.agents._schema_guard import sha256_of_obj
+from maf.agents._schema_guard import sha256_of_obj, stable_endpoint_id, stable_contract_id, normalize_resource_name
 from maf.agents.leaddev_domains import (
     resolve_domain,
     get_resource_fields,
@@ -323,6 +323,11 @@ def build_dev_plan(
                 authz=authz,
                 request_schema=req_schema,
                 response_schema=resp_schema,
+                # Phase 3 — stable ID + story back-links (screen/contract links added in second pass below)
+                endpoint_id=stable_endpoint_id(method, path),
+                derived_from_story_ids=sorted({
+                    str(s.get("id", "")) for s in resource_stories.get(r, []) if s.get("id")
+                }),
             ))
 
     # ── Audit log verification endpoint ──────────────────────────────────────
@@ -343,6 +348,7 @@ def build_dev_plan(
             "first_broken_id": "string | null",
             "verified_at": "datetime",
         },
+        endpoint_id=stable_endpoint_id("GET", "/audit-logs/verify"),
     ))
 
     # ── Architecture notes ────────────────────────────────────────────────────
@@ -429,15 +435,61 @@ def build_dev_plan(
             f"{sc_name}: create/update mutations emit audit event (actor_id, object_id, action, diff, timestamp)",
             f"{sc_name}: permission denied events emit 403 audit event with attempted action",
         ]
+        # Phase 3 — get screen_id from UIUX screen and compute contract_id
+        _sc_screen_id = (sc.get("screen_id") or "") if isinstance(sc, dict) else (getattr(sc, "screen_id", "") or "")
+        _ctr_id = stable_contract_id(_sc_screen_id, sorted(str(s) for s in sc_story_ids))
         ui_contracts.append(UIContract(
             screen_name=sc_name,
+            contract_id=_ctr_id,
+            screen_id=_sc_screen_id,
             derived_from_story_ids=list(sc_story_ids),
             api_calls=matched_calls[:6],
             permissions_required=list(sc_perms),
             audit_events_emitted=audit_events,
         ))
 
+    # ── Phase 3: Endpoint back-links second pass (screen + contract IDs) ──────
+    _ep_id_by_norm_path: dict[tuple[str, str], str] = {
+        (ep.method.upper(), normalize_resource_name(ep.path)): ep.endpoint_id
+        for ep in endpoints
+        if ep.endpoint_id
+    }
+    _ep_screen_links: dict[str, list[str]] = {}
+    _ep_contract_links: dict[str, list[str]] = {}
+    for _ctr in ui_contracts:
+        for _call in (_ctr.api_calls or []):
+            _key = (_call.get("method", "").upper(), normalize_resource_name(_call.get("path", "")))
+            _eid = _ep_id_by_norm_path.get(_key)
+            if _eid:
+                if _ctr.screen_id:
+                    _ep_screen_links.setdefault(_eid, [])
+                    if _ctr.screen_id not in _ep_screen_links[_eid]:
+                        _ep_screen_links[_eid].append(_ctr.screen_id)
+                if _ctr.contract_id:
+                    _ep_contract_links.setdefault(_eid, [])
+                    if _ctr.contract_id not in _ep_contract_links[_eid]:
+                        _ep_contract_links[_eid].append(_ctr.contract_id)
+    # Rebuild endpoints that now have back-links
+    endpoints = [
+        ApiEndpoint(**{
+            **ep.model_dump(),
+            "derived_from_screen_ids": sorted(_ep_screen_links.get(ep.endpoint_id, [])),
+            "derived_from_contract_ids": sorted(_ep_contract_links.get(ep.endpoint_id, [])),
+        })
+        if (_ep_screen_links.get(ep.endpoint_id) or _ep_contract_links.get(ep.endpoint_id))
+        else ep
+        for ep in endpoints
+    ]
+
     # ── Deterministic ordered tasks with dependencies + story traceability ────
+    # Pre-gather IDs for task linking
+    _all_screen_ids = sorted({
+        (sc.get("screen_id") or "") if isinstance(sc, dict) else (getattr(sc, "screen_id", "") or "")
+        for sc in _uiux_screens
+    } - {""})
+    _all_endpoint_ids = sorted({ep.endpoint_id for ep in endpoints if ep.endpoint_id})
+    _all_contract_ids = sorted({ctr.contract_id for ctr in ui_contracts if ctr.contract_id})
+
     tasks: list[DevTask] = []
     task_id_by_cat: dict[str, str] = {}
     task_specs: list[tuple[str, str, list[str], str]] = [
@@ -471,12 +523,25 @@ def build_dev_plan(
         # "all" = feature task traced to user stories.
         # "infra_all" = NFR-driven cross-cutting infrastructure — intentionally empty story_ids.
         story_ids = sorted(set(all_story_ids)) if story_scope == "all" else []
+        # Phase 3 — link tasks to screens/endpoints/contracts for UI and API categories
+        _linked_screen_ids: list[str] = []
+        _linked_endpoint_ids: list[str] = []
+        _linked_contract_ids: list[str] = []
+        if category == "UI":
+            _linked_screen_ids = _all_screen_ids
+            _linked_contract_ids = _all_contract_ids
+        elif category == "API":
+            _linked_endpoint_ids = _all_endpoint_ids
+            _linked_screen_ids = _all_screen_ids
         tasks.append(DevTask(
             id=tid,
             title=title,
             category=category,
             depends_on=depends_on,
             story_ids=story_ids,
+            linked_screen_ids=_linked_screen_ids,
+            linked_endpoint_ids=_linked_endpoint_ids,
+            linked_contract_ids=_linked_contract_ids,
         ))
 
     # ── NFR controls (structured) ────────────────────────────────────────────

@@ -20,7 +20,7 @@ from orchestrator.bundle_manifest import (
 )
 from composer.stories import export_stories_json, export_stories_md
 from composer.srs import compose_srs
-from composer.traceability import export_traceability_csv
+from composer.traceability import export_traceability_csv, build_traceability_summary
 from composer.api_spec import compose_api_spec
 from composer.uiux_spec import compose_uiux_spec
 from composer.devplan_spec import compose_devplan_spec
@@ -723,7 +723,14 @@ async def _compose_bundle_impl(
         uiux_pack=uiux_pack, dev_plan=dev_plan,
         brief=brief, gap_report=gap_report_dict, notes=notes,
     )
-    trace_csv = export_traceability_csv(story_set)
+    # Normalise uiux_pack and dev_plan to dicts for the enriched traceability CSV
+    _uiux_dict_for_trace = uiux_pack if isinstance(uiux_pack, dict) else (
+        uiux_pack.model_dump() if hasattr(uiux_pack, "model_dump") else None
+    )
+    _devplan_dict_for_trace = dev_plan if isinstance(dev_plan, dict) else (
+        dev_plan.model_dump() if hasattr(dev_plan, "model_dump") else None
+    )
+    trace_csv = export_traceability_csv(story_set, uiux_pack=_uiux_dict_for_trace, dev_plan=_devplan_dict_for_trace)
     api_spec_md = compose_api_spec(story_set, dev_plan=dev_plan)
 
     artifacts_bytes["stories.json"] = ("stories_json", "application/json", stories_json)
@@ -733,6 +740,13 @@ async def _compose_bundle_impl(
         "traceability_csv",
         "text/csv; charset=utf-8",
         trace_csv,
+    )
+    # Phase 5: traceability summary JSON artifact
+    _trace_summary = build_traceability_summary(story_set, uiux_pack=_uiux_dict_for_trace, dev_plan=_devplan_dict_for_trace)
+    artifacts_bytes["traceability_summary.json"] = (
+        "traceability_summary_json",
+        "application/json",
+        _canonical_json_bytes(_trace_summary),
     )
     artifacts_bytes["api_spec.md"] = (
         "api_spec_md",

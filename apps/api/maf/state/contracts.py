@@ -86,6 +86,20 @@ class ContextPack(BaseModel):
 # Stories
 # ============================================================================
 
+class StoryTraceHints(BaseModel):
+    """Hints for downstream agents — populated by BA, consumed by UIUX and LeadDev."""
+    model_config = {"extra": "forbid"}
+
+    screen_hints:  list[str] = Field(default_factory=list,
+        description="Suggested screen names this story implies")
+    api_hints:     list[str] = Field(default_factory=list,
+        description="Suggested API resources this story implies (e.g. /patients, /appointments)")
+    entity_hints:  list[str] = Field(default_factory=list,
+        description="Domain entities involved (e.g. Patient, Appointment, LabResult)")
+    nfr_hint_ids:  list[str] = Field(default_factory=list,
+        description="NFR IDs the story author believes apply (may duplicate linked_nfr_ids)")
+
+
 class Story(BaseModel):
     """User story (INVEST-compliant)"""
     # Accepts both legacy numeric IDs (story-001) AND stable-hash IDs (story_a1b2c3d4)
@@ -109,6 +123,14 @@ class Story(BaseModel):
     ac: list[str] = Field(..., max_length=6, description="Acceptance criteria (max 6)")
     tags: list[str] = Field(default_factory=list, max_length=5, description="Story tags (sorted)")
 
+    # Phase 1 — traceability completeness additions (all optional, safe defaults)
+    primary_action: str = Field("", description="Core verb the user performs (e.g. submit, review, configure)")
+    business_value: str = Field("", description="Single-sentence business outcome")
+    preconditions:  list[str] = Field(default_factory=list, description="System/data state required before this story can execute")
+    postconditions: list[str] = Field(default_factory=list, description="Guaranteed state after successful execution")
+    entities:       list[str] = Field(default_factory=list, description="Domain entities this story reads or writes")
+    trace_hints:    StoryTraceHints = Field(default_factory=StoryTraceHints)
+
     def normalize(self) -> "Story":
         """Normalize story for deterministic hashing"""
         return Story(
@@ -121,6 +143,12 @@ class Story(BaseModel):
             flow=[step.strip() for step in self.flow],  # Preserve order, strip whitespace
             ac=[ac.strip() for ac in self.ac],
             tags=sorted(self.tags),  # Sort tags alphabetically
+            primary_action=self.primary_action.strip(),
+            business_value=self.business_value.strip(),
+            preconditions=[p.strip() for p in self.preconditions],
+            postconditions=[p.strip() for p in self.postconditions],
+            entities=sorted(self.entities),
+            trace_hints=self.trace_hints,
         )
 
 
@@ -390,6 +418,12 @@ class ScreenSpec(BaseModel):
         default_factory=list,
         description="Roles / permissions required to access this screen",
     )
+    # Phase 2 — stable ID + traceability dimensions
+    screen_id:             str = Field("",             description="Stable hash-based screen ID: scr_<10hex>")
+    derived_from_journeys: list[str] = Field(default_factory=list)
+    derived_from_personas: list[str] = Field(default_factory=list)
+    linked_entity_hints:   list[str] = Field(default_factory=list)
+    priority:              str = Field("medium",        description="high | medium | low")
 
 
 class DesignTokens(BaseModel):
@@ -432,6 +466,11 @@ class ApiEndpoint(BaseModel):
         default_factory=dict,
         description="Field→type map for the response payload",
     )
+    # Phase 3 — traceability back-links
+    endpoint_id:               str = Field("",             description="Stable hash ID: ep_<10hex>")
+    derived_from_story_ids:    list[str] = Field(default_factory=list)
+    derived_from_screen_ids:   list[str] = Field(default_factory=list)
+    derived_from_contract_ids: list[str] = Field(default_factory=list)
 
 
 class DataModelField(BaseModel):
@@ -481,6 +520,10 @@ class DevTask(BaseModel):
         default_factory=list,
         description="Story IDs this task implements",
     )
+    # Phase 3 — traceability links
+    linked_screen_ids:   list[str] = Field(default_factory=list)
+    linked_endpoint_ids: list[str] = Field(default_factory=list)
+    linked_contract_ids: list[str] = Field(default_factory=list)
 
 
 class UIContract(BaseModel):
@@ -488,6 +531,9 @@ class UIContract(BaseModel):
     model_config = {"extra": "forbid"}
 
     screen_name: str
+    # Phase 2 — stable IDs
+    contract_id: str = Field("", description="Stable hash-based contract ID: ctr_<10hex>")
+    screen_id:   str = Field("", description="Matching screen_id from ScreenSpec")
     derived_from_story_ids: list[str] = Field(default_factory=list)
     api_calls: list[dict[str, str]] = Field(
         default_factory=list,

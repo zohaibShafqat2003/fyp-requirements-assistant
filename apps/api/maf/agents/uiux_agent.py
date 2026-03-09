@@ -7,6 +7,7 @@ from orchestrator.trace import emit_trace
 
 from maf.state.contracts import UIUXPack, InformationArchitecture, IASection, ScreenSpec, DesignTokens, UIContract
 from maf.agents.story_selector import select_screens_round_robin, UIUX_MAX_SCREENS
+from maf.agents._schema_guard import stable_screen_id, stable_contract_id
 
 
 def _stable_unique(items: list[str]) -> list[str]:
@@ -63,13 +64,24 @@ def _screens_from_stories(stories: list[dict[str, Any]]) -> list[ScreenSpec]:
                 if len(ui_acs) >= 8:
                     break
 
+        # Phase 2 — stable screen_id + derived dimension lists
+        sc_id = stable_screen_id(title, journey or "", [story_id] if story_id else [])
+        entity_hints = list(s.get("entities") or [])
+        if not entity_hints:
+            entity_hints = list((s.get("trace_hints") or {}).get("entity_hints") or [])
+
         raw.append(
             ScreenSpec(
                 name=title,
                 purpose=str(s.get("objective") or s.get("story") or f"Screen for {title}")[:200],
                 journey=journey,
-                components=["Header", "Content", "Primary Action"],
+                screen_id=sc_id,
                 derived_from_story_ids=[story_id] if story_id else [],
+                derived_from_journeys=[journey] if journey else [],
+                derived_from_personas=[persona],
+                linked_entity_hints=entity_hints,
+                priority="medium",
+                components=["Header", "Content", "Primary Action"],
                 ui_acceptance_criteria=ui_acs,
                 states={
                     "loading": f"Skeleton placeholder shown while {jn} data loads.",
@@ -134,8 +146,12 @@ def _build_ui_contracts(screens: list[ScreenSpec]) -> list[UIContract]:
             f"{resource}.created",
             f"{resource}.updated",
         ]
+        # Phase 2 — stamp stable contract_id and screen_id
+        ctr_id = stable_contract_id(sc.screen_id, list(sc.derived_from_story_ids or []))
         contracts.append(UIContract(
             screen_name=sc.name,
+            contract_id=ctr_id,
+            screen_id=sc.screen_id,
             derived_from_story_ids=list(sc.derived_from_story_ids or []),
             api_calls=api_calls,
             permissions_required=list(sc.permissions_required or []),
