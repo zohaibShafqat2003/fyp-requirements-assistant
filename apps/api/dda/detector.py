@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
 L1 DDA Detector – rules-first domain and journey detection with keyword scoring.
 

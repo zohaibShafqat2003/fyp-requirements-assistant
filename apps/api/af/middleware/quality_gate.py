@@ -1,4 +1,5 @@
-"""AF middleware: quality gate — Phase E.
+# -*- coding: utf-8 -*-
+"""AF middleware: quality gate - Phase E.
 
 Applied as a post-call hook to every AF agent run.  Responsibilities:
   - Log token_usage + latency_ms into a trace event.

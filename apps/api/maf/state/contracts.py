@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
 MAF State Contracts v1
 

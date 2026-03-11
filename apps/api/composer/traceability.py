@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
 L5 – Traceability Matrix Composer (Phase 5)
 Builds a deterministic full-chain CSV traceability matrix and JSON summary.

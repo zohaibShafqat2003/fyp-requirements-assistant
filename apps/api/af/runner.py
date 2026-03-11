@@ -1,4 +1,5 @@
-"""AF runner — Phase E central dispatcher.
+# -*- coding: utf-8 -*-
+"""AF runner - Phase E central dispatcher.
 
 ``run_node()`` is the ONLY function maf/runner.py should call to execute an AF
 agent.  It:
@@ -6,7 +7,7 @@ agent.  It:
   1. Reads AFConfig to decide native/shadow/active.
   2. Looks up the right private handler in ``_AGENT_MAP``.
   3. Delegates to the corresponding Phase-E agent wrapper.
-  4. Returns a canonical result dict — or ``None`` in native mode.
+  4. Returns a canonical result dict - or ``None`` in native mode.
 
 Canonical result shape (when not None)::
 
@@ -14,7 +15,7 @@ Canonical result shape (when not None)::
         "ok":          bool,          # False when shadow silently failed
         "node_id":     str,
         "mode":        "shadow" | "active",
-        "output":      Any,           # AgentResult.output — dict, list, …
+        "output":      Any,           # AgentResult.output - dict, list, ...
         "usage":       dict,
         "parse_errors": list[str],
     }
@@ -227,7 +228,7 @@ async def _run_gap_apply(*, db: Any, state: Any, brief: dict, run_id: str, sessi
     )
 
 
-# Node-id → handler mapping
+# Node-id -> handler mapping
 _AGENT_MAP = {
     SYSTEM_ANALYZE: _run_system_analyze,
     BUSINESS_ANALYZE: _run_business_analyze,
@@ -253,7 +254,7 @@ async def run_node(
 
     In shadow mode exceptions are swallowed and ``{"ok": False, ...}`` is
     returned so the native path always wins.  In active mode exceptions
-    propagate — the caller must decide how to handle them.
+    propagate - the caller must decide how to handle them.
 
     Canonical return when not None::
 
@@ -269,7 +270,7 @@ async def run_node(
     cfg = get_af_settings()
     mode = cfg.AF_AGENTS_MODE
 
-    # Phase F: hard replay guard — run_node must never call LLM during replay.
+    # Phase F: hard replay guard - run_node must never call LLM during replay.
     if cfg.REPLAY_MODE:
         raise RuntimeError("REPLAY_MODE=1: AF agent calls are blocked in run_node()")
 
@@ -301,4 +302,4 @@ async def run_node(
         if mode == "shadow":
             logger.warning("run_node shadow error [%s]: %s", node_id, exc)
             return {"ok": False, "node_id": node_id, "mode": mode, "output": None, "usage": {}, "parse_errors": [str(exc)]}
-        raise  # active mode — propagate to caller
+        raise  # active mode - propagate to caller

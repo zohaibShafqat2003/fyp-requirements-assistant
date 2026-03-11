@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 import json
@@ -44,7 +45,7 @@ class UIUXAFAgent(BaseAFAgent):
                     "SCREEN COVERAGE CONTRACT:\n"
                     f"  - Produce exactly {target_screens} screens (HARD CAP: {UIUX_MAX_SCREENS}).\n"
                     "  - Every screen MUST include a \"journey\" field set to one of the journey IDs above.\n"
-                    "  - Distribute screens across journeys — do NOT cluster all screens under one journey.\n"
+                    "  - Distribute screens across journeys - do NOT cluster all screens under one journey.\n"
                     "  - Each screen must map to at least one story from the provided story list.\n"
                     "Return: a JSON object matching UIUXPack schema."
                 ),
@@ -119,7 +120,7 @@ async def run_uiux_agent_af(
             model_config=model_config,
         )
 
-    # ── Phase E path: run_with_schema ────────────────────────────────────────────
+    # ?? Phase E path: run_with_schema ????????????????????????????????????????????
     _schema_json = json.dumps(UIUXPack.model_json_schema(), ensure_ascii=False)
     _journey_ids = sorted({str(s.get("journey") or "") for s in stories_d} - {""})
     _target_screens = min(UIUX_MAX_SCREENS, max(len(_journey_ids), 10))
@@ -129,14 +130,14 @@ async def run_uiux_agent_af(
         "No prose, no markdown, no code fences.\n\n"
         "## REQUIRED TOP-LEVEL KEYS (ALL mandatory)\n"
         "Your JSON object MUST contain ALL of these keys:\n"
-        "  1. \"screens\" — list of ScreenSpec objects (see SCREEN RULES below).\n"
-        "  2. \"information_architecture\" — object with \"sections\" (list of "
+        "  1. \"screens\" - list of ScreenSpec objects (see SCREEN RULES below).\n"
+        "  2. \"information_architecture\" - object with \"sections\" (list of "
         "{\"label\": str, \"children\": list[str]}) and \"navigation\" (list of strings).\n"
-        "  3. \"design_tokens\" — object with \"colors\" (list of hex strings), "
+        "  3. \"design_tokens\" - object with \"colors\" (list of hex strings), "
         "\"typography\" (list of font specs), \"spacing\" (list of spacing tokens).\n"
-        "  4. \"ui_acceptance_criteria\" — dict mapping screen names to lists of AC strings.\n"
-        "  5. \"risks\" — list of UI/UX risk description strings.\n"
-        "  6. \"ui_contracts\" — list of UIContract objects, one per screen. Each MUST include:\n"
+        "  4. \"ui_acceptance_criteria\" - dict mapping screen names to lists of AC strings.\n"
+        "  5. \"risks\" - list of UI/UX risk description strings.\n"
+        "  6. \"ui_contracts\" - list of UIContract objects, one per screen. Each MUST include:\n"
         "     - \"screen_name\": matches a screen name from the screens list.\n"
         "     - \"derived_from_story_ids\": list of story IDs driving this screen.\n"
         "     - \"api_calls\": list of {\"method\", \"path\", \"purpose\"} dicts.\n"
@@ -146,22 +147,22 @@ async def run_uiux_agent_af(
         f"Target exactly {_target_screens} screens distributed across all journeys.\n\n"
         "## SCREEN RULES\n"
         "Every ScreenSpec object MUST include:\n"
-        "  1. \"journey\" — set to one of: "
+        "  1. \"journey\" - set to one of: "
         f"{', '.join(_journey_ids) or 'unknown'}.\n"
-        "  2. \"derived_from_story_ids\" — list of story IDs this screen derives from.\n"
-        "  3. \"ui_acceptance_criteria\" — 4-8 testable criteria per screen. Each MUST include\n"
+        "  2. \"derived_from_story_ids\" - list of story IDs this screen derives from.\n"
+        "  3. \"ui_acceptance_criteria\" - 4-8 testable criteria per screen. Each MUST include\n"
         "     at least one of: RBAC constraint, validation rule, state description, or audit behaviour.\n"
         "     FORBIDDEN: generic ACs like 'UI works correctly' or 'Data is displayed'.\n"
-        "  4. \"states\" — object with keys: loading, empty, error, success. Each value describes\n"
+        "  4. \"states\" - object with keys: loading, empty, error, success. Each value describes\n"
         "     what the user sees in that state (e.g. 'Skeleton placeholder while data loads').\n"
-        "  5. \"permissions_required\" — list of roles that can access this screen.\n"
-        "  6. \"components\" — list of UI component names present on this screen\n"
+        "  5. \"permissions_required\" - list of roles that can access this screen.\n"
+        "  6. \"components\" - list of UI component names present on this screen\n"
         "     (e.g. [\"Search Bar\", \"Data Table\", \"Pagination Controls\"] for a list screen,\n"
         "     or [\"Form\", \"Input Fields\", \"Validation Messages\", \"Submit Button\"] for a form screen).\n"
-        "     MUST be non-empty — provide 2-6 relevant component names.\n\n"
+        "     MUST be non-empty - provide 2-6 relevant component names.\n\n"
         "## COVERAGE\n"
         "  - 1 screen per journey (or story group). Every journey must have at least 1 screen.\n"
-        "  - Distribute screens across journeys — do NOT cluster all under one journey.\n\n"
+        "  - Distribute screens across journeys - do NOT cluster all under one journey.\n\n"
         f"Schema: {_schema_json}"
     )
     messages = [
@@ -198,7 +199,7 @@ async def run_uiux_agent_af(
             node_id=node_id,
         )
 
-    # ── Post-processing: cap screens + assign missing journey fields ──────────────
+    # ?? Post-processing: cap screens + assign missing journey fields ??????????????
     output_pack = result.value
     if output_pack is not None:
         screens = list(output_pack.screens or [])

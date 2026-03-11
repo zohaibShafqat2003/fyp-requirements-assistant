@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 import json
@@ -158,7 +159,7 @@ async def run_leaddev_agent_af(
             model_config=model_config,
         )
 
-    # ── Phase E path: run_with_schema ────────────────────────────────────────────
+    # ?? Phase E path: run_with_schema ????????????????????????????????????????????
     _schema_json = json.dumps(DevPlan.model_json_schema(), ensure_ascii=False)
     instructions = (
         "You are the Lead Developer Agent.\n"
@@ -170,8 +171,8 @@ async def run_leaddev_agent_af(
         "## DEV PLAN QUALITY RULES (MANDATORY)\n\n"
         "api_endpoints[]:\n"
         "  - MUST include .authz (list of roles allowed)\n"
-        "  - MUST include .request_schema (field→type map for body/query params)\n"
-        "  - MUST include .response_schema (field→type map for response)\n"
+        "  - MUST include .request_schema (field->type map for body/query params)\n"
+        "  - MUST include .response_schema (field->type map for response)\n"
         "  - MUST include .purpose (human-readable action description)\n"
         "  - MUST include PATCH endpoints for partial updates (optimistic lock via version)\n"
         "  - MUST include DELETE endpoints (soft-delete, sets deleted_at)\n"
@@ -194,9 +195,9 @@ async def run_leaddev_agent_af(
         "tasks[]:\n"
         "  - MUST include .depends_on[] (task IDs this task blocks on)\n"
         "  - MUST include .story_ids[] (user story IDs this task implements) for feature tasks\n"
-        "  - Infrastructure tasks (DB, RBAC, Encryption, Secrets, AuditInfra, Pagination, etc.) MUST have EMPTY story_ids[] — they are NFR-driven cross-cutting concerns, not traceable to individual stories\n"
+        "  - Infrastructure tasks (DB, RBAC, Encryption, Secrets, AuditInfra, Pagination, etc.) MUST have EMPTY story_ids[] - they are NFR-driven cross-cutting concerns, not traceable to individual stories\n"
         "  - Only feature-implementation tasks (API endpoints, UI integration) should list the specific story_ids[] they implement\n"
-        "  - Ordering: DB → RBAC → Encryption → Secrets → AuditInfra → API → Pagination → ErrorMiddleware → APIGateway → RateLimiting → Cache → Compliance → UI → Tests → Docs\n"
+        "  - Ordering: DB -> RBAC -> Encryption -> Secrets -> AuditInfra -> API -> Pagination -> ErrorMiddleware -> APIGateway -> RateLimiting -> Cache -> Compliance -> UI -> Tests -> Docs\n"
         "  - MUST include explicit tasks for: RBAC middleware, encryption (sensitive field-level), audit immutability,\n"
         "    secrets management (vault, env injection, key rotation),\n"
         "    API gateway (CORS, versioning), rate limiting (per-user/per-role throttling, token bucket, Redis counters),\n"
@@ -230,7 +231,7 @@ async def run_leaddev_agent_af(
         "  - Each entry MUST set derived_from_story_ids to the screen's derived_from_story_ids list\n"
         "  - Each entry MUST set api_calls[] to the api_endpoints this screen calls: "
         "match by the screen's journey keyword against the endpoint's resource field "
-        "(e.g. journey 'patient_onboarding' → resource 'patients', 'audit_and_compliance' → 'audit-logs'). "
+        "(e.g. journey 'patient_onboarding' -> resource 'patients', 'audit_and_compliance' -> 'audit-logs'). "
         "Include 2-6 relevant endpoints as {method, path, purpose} objects.\n"
         "  - Each entry MUST set permissions_required to the roles required to view/use this screen "
         "(derive from the authz fields of the matched api_endpoints)\n"
