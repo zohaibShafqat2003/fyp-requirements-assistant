@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import logging
 import re
 from time import perf_counter
 from typing import Any
@@ -8,6 +9,7 @@ from typing import Any
 from orchestrator.trace import emit_trace
 
 from maf.agents._schema_guard import sha256_of_obj, stable_endpoint_id, stable_contract_id, normalize_resource_name
+from maf.agents.normalize_guard import ROLE_ALIAS_MAP
 from maf.agents.leaddev_domains import (
     resolve_domain,
     get_resource_fields,
@@ -29,6 +31,8 @@ from maf.state.contracts import (
     UIContract,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def _slug(s: str) -> str:
     s = re.sub(r"[^a-zA-Z0-9]+", "-", s.strip().lower()).strip("-")
@@ -42,6 +46,28 @@ def _model_name(slug: str) -> str:
 
 def _stable_task_id(seed: dict[str, Any]) -> str:
     return f"task_{sha256_of_obj(seed)[:8]}"
+
+
+def _validate_endpoint_roles(
+    endpoint_id: str,
+    authz: list[str],
+    allowed: set[str],
+) -> list[str]:
+    """Phase 6: Filter endpoint authz roles against the canonical allowed set.
+
+    Roles not in `allowed` AND not in ROLE_ALIAS_MAP are dropped with a warning.
+    Returns the cleaned authz list (never empty — falls back to ["authenticated"]).
+    """
+    if not allowed:
+        return authz
+    bad = [r for r in authz if r not in allowed and r.lower() not in ROLE_ALIAS_MAP]
+    if bad:
+        logger.warning(
+            "endpoint_authz_role_not_allowed: endpoint=%s roles=%s",
+            endpoint_id, bad,
+        )
+    clean = [r for r in authz if r not in bad]
+    return clean if clean else ["authenticated"]
 
 
 # ── Standard fields every entity gets ─────────────────────────────────────────
@@ -481,6 +507,17 @@ def build_dev_plan(
         else ep
         for ep in endpoints
     ]
+
+    # Phase 6: validate endpoint authz roles against context_pack.key_personas + ROLE_ALIAS_MAP
+    _canonical_roles: set[str] = set((context_pack or {}).get("key_personas") or [])
+    if _canonical_roles:
+        endpoints = [
+            ApiEndpoint(**{
+                **ep.model_dump(),
+                "authz": _validate_endpoint_roles(ep.endpoint_id, list(ep.authz or []), _canonical_roles),
+            })
+            for ep in endpoints
+        ]
 
     # ── Deterministic ordered tasks with dependencies + story traceability ────
     # Pre-gather IDs for task linking

@@ -11,7 +11,10 @@ surfaced in the QualityReport.recommendations.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 # ── 1. Tasks with empty story_ids ────────────────────────────────────────────
@@ -309,3 +312,188 @@ def run_cross_artifact_checks(
         high_severity_count=high_sev,
         issues=issues,
     )
+
+
+# ── Phase 7A — Early Persona / Domain / Role Hard Gates ─────────────────────
+
+
+def check_persona_governance(
+    stories: list[dict[str, Any]],
+    allowed_roles: set[str],
+) -> list[dict[str, Any]]:
+    """Return violations for story personas not in the canonical allowed role set."""
+    violations: list[dict[str, Any]] = []
+    for s in stories:
+        persona = str(s.get("persona") or "").strip()
+        if persona and persona not in allowed_roles:
+            violations.append({
+                "rule": "persona_not_in_allowed_roles",
+                "severity": "high",
+                "story_id": s.get("id"),
+                "persona": persona,
+                "allowed": sorted(allowed_roles),
+            })
+            logger.warning(
+                "7a_persona_not_in_allowed_roles: story=%s persona=%s",
+                s.get("id"), persona,
+            )
+    return violations
+
+
+def check_domain_consistency(state: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return a violation if context_pack.domain diverges from state.domain_id."""
+    canonical = str(state.get("domain_id") or "").strip()
+    cp_domain = str((state.get("context_pack") or {}).get("domain") or "").strip()
+    if canonical and cp_domain and cp_domain != canonical:
+        logger.warning(
+            "7a_context_pack_domain_mismatch: canonical=%s context_pack=%s",
+            canonical, cp_domain,
+        )
+        return [{
+            "rule": "context_pack_domain_mismatch",
+            "severity": "high",
+            "canonical": canonical,
+            "context_pack": cp_domain,
+        }]
+    return []
+
+
+def check_endpoint_roles(
+    dev_plan: dict[str, Any] | None,
+    allowed_roles: set[str],
+) -> list[dict[str, Any]]:
+    """Return violations for endpoint authz roles not in the canonical allowed set."""
+    violations: list[dict[str, Any]] = []
+    for ep in ((dev_plan or {}).get("endpoints") or []):
+        for role in (ep.get("authz") or ep.get("authz_roles") or []):
+            if role not in allowed_roles:
+                violations.append({
+                    "rule": "endpoint_authz_role_not_allowed",
+                    "severity": "high",
+                    "endpoint_id": ep.get("endpoint_id"),
+                    "role": role,
+                })
+                logger.warning(
+                    "7a_endpoint_authz_role_not_allowed: endpoint=%s role=%s",
+                    ep.get("endpoint_id"), role,
+                )
+    return violations
+
+
+def check_uiux_roles(
+    uiux_pack: dict[str, Any] | None,
+    allowed_roles: set[str],
+) -> list[dict[str, Any]]:
+    """Return violations for UIUX permission roles not in the canonical allowed set."""
+    violations: list[dict[str, Any]] = []
+    for screen in ((uiux_pack or {}).get("screens") or []):
+        for role in (screen.get("permissions_required") or []):
+            if role not in allowed_roles:
+                violations.append({
+                    "rule": "uiux_permission_role_not_allowed",
+                    "severity": "medium",
+                    "screen_id": screen.get("screen_id"),
+                    "role": role,
+                })
+                logger.warning(
+                    "7a_uiux_permission_role_not_allowed: screen=%s role=%s",
+                    screen.get("screen_id"), role,
+                )
+    return violations
+
+
+def run_governance_checks(
+    *,
+    state_dict: dict[str, Any],
+    stories: list[dict[str, Any]],
+    uiux_pack: dict[str, Any] | None,
+    dev_plan: dict[str, Any] | None,
+    allowed_roles: set[str],
+) -> list[dict[str, Any]]:
+    """Run all Phase 7A governance checks and return combined violation list."""
+    violations: list[dict[str, Any]] = []
+    violations.extend(check_domain_consistency(state_dict))
+    violations.extend(check_persona_governance(stories, allowed_roles))
+    violations.extend(check_endpoint_roles(dev_plan, allowed_roles))
+    violations.extend(check_uiux_roles(uiux_pack, allowed_roles))
+    return violations
+
+
+# ── Phase 7B — Late Validator Gates (Traceability + Story/Journey Conflict) ──
+
+
+def check_story_journey_persona_conflicts(
+    stories: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Phase 7B: Flag stories where the persona and journey are contradictory.
+
+    Uses JOURNEY_PERSONA_MAP from maf.agents.business_analyst as the source
+    of truth for allowed personas per journey.  Non-blocking (severity medium).
+    """
+    # Lazy import to avoid circular dependency at module load time.
+    try:
+        from maf.agents.business_analyst import JOURNEY_PERSONA_MAP
+    except ImportError:
+        logger.warning("7b_journey_persona_map_unavailable: skipping conflict check")
+        return []
+
+    violations: list[dict[str, Any]] = []
+    for s in stories:
+        journey = str(s.get("journey") or "").strip()
+        persona = str(s.get("persona") or "").strip()
+        if not journey or not persona:
+            continue
+        allowed = JOURNEY_PERSONA_MAP.get(journey)
+        if allowed and persona not in allowed:
+            violations.append({
+                "rule": "story_journey_persona_conflict",
+                "severity": "medium",
+                "story_id": s.get("id"),
+                "journey": journey,
+                "persona": persona,
+                "expected_one_of": allowed,
+            })
+            logger.warning(
+                "7b_story_journey_persona_conflict: story=%s journey=%s persona=%s allowed=%s",
+                s.get("id"), journey, persona, allowed,
+            )
+    return violations
+
+
+def check_traceability_link_health(
+    stories: list[dict[str, Any]],
+    trace_rows: list[list[str]],
+) -> list[dict[str, Any]]:
+    """Phase 7B: Fail silently-broken traceability exports.
+
+    Checks that the trace matrix actually has linked rows when stories and
+    endpoints are present.  Depends on Phase 8 join normalization being in place.
+    """
+    _ENDPOINT_COL = 10  # endpoint_id column index in trace row
+    _STATUS_COL = 17    # trace_status column index
+
+    violations: list[dict[str, Any]] = []
+
+    if stories and trace_rows:
+        linked_ep = [r for r in trace_rows if len(r) > _ENDPOINT_COL and r[_ENDPOINT_COL]]
+        if not linked_ep:
+            violations.append({
+                "rule": "traceability_zero_endpoint_links_despite_stories_present",
+                "severity": "high",
+                "story_count": len(stories),
+            })
+            logger.warning("7b_traceability_zero_endpoint_links_despite_stories_present")
+
+        orphan_count = sum(
+            1 for r in trace_rows
+            if len(r) > _STATUS_COL and r[_STATUS_COL] == "orphan"
+        )
+        if orphan_count == len(trace_rows) and len(trace_rows) > 0:
+            violations.append({
+                "rule": "traceability_all_stories_orphaned",
+                "severity": "high",
+                "orphan_count": orphan_count,
+            })
+            logger.warning("7b_traceability_all_stories_orphaned: count=%d", orphan_count)
+
+    return violations

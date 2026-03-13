@@ -7,7 +7,85 @@ from typing import Any
 from orchestrator.trace import emit_trace
 
 from maf.agents._schema_guard import canonicalize_stories
+from maf.agents.normalize_guard import ROLE_ALIAS_MAP
 from validate.nfr_linker import auto_link_nfrs
+
+
+import logging
+
+
+logger = logging.getLogger(__name__)
+
+# ── Phase 3: Journey → persona whitelist ──────────────────────────────────────
+# Used to detect journey/persona contradictions in generated stories.
+# Keys are canonical journey IDs; values are the personas authorised for that journey.
+JOURNEY_PERSONA_MAP: dict[str, list[str]] = {
+    "patient_onboarding":           ["Patient", "Clerk", "Admin"],
+    "appointment_management":       ["Patient", "Doctor", "Clerk", "Admin"],
+    "clinical_recording":           ["Doctor", "Nurse", "Lab Technician"],
+    "lab_management":               ["Lab Technician", "Doctor", "Nurse"],
+    "prescription_management":      ["Pharmacist", "Doctor", "Nurse"],
+    "transaction_processing":       ["Billing Operator", "Admin", "Patient"],
+    "record_management":            ["Clerk", "Admin", "Doctor", "Nurse"],
+    "audit_and_compliance":         ["Auditor", "Compliance Officer", "Admin"],
+    "identity_and_access_management": ["Admin"],
+    "system_administration":        ["Admin"],
+    # school
+    "academics":                    ["Student", "Teacher", "SchoolAdmin"],
+    "admissions":                   ["Student", "SchoolAdmin"],
+    "fees":                         ["Student", "SchoolAdmin"],
+    # ecommerce
+    "browsing":                     ["Customer", "Guest"],
+    "checkout":                     ["Customer"],
+    "postpurchase":                 ["Customer", "Support", "Seller"],
+    "seller_management":            ["Seller", "Support"],
+}
+
+
+def _validate_story_persona(
+    story: dict,
+    brief_roles: set[str],
+    alias_map: dict[str, str],
+) -> dict | None:
+    """Phase 3 persona validation.
+
+    Resolution order:
+      1. Exact match against brief roles → accept as-is.
+      2. Explicit alias_map (case-insensitive) → remap and log.
+      3. Reject — no silent catalog/ontology fallback.
+
+    Also logs a warning if the resolved persona is not in JOURNEY_PERSONA_MAP
+    for that story's journey (contradiction check — non-blocking).
+    """
+    persona = str(story.get("persona") or "").strip()
+
+    # 1. Exact match (case-sensitive)
+    if persona in brief_roles:
+        resolved = persona
+    else:
+        # 2. Alias map (case-insensitive)
+        aliased = alias_map.get(persona.lower().strip())
+        if aliased and aliased in brief_roles:
+            logger.info("persona_alias_applied: '%s' -> '%s'", persona, aliased)
+            resolved = aliased
+        else:
+            # 3. Reject
+            logger.warning("persona_rejected_not_in_brief_or_alias: '%s'", persona)
+            return None
+
+    story = {**story, "persona": resolved}
+
+    # Contradiction check (non-blocking)
+    journey = str(story.get("journey") or "").strip()
+    journey_allowed = JOURNEY_PERSONA_MAP.get(journey)
+    if journey_allowed and resolved not in journey_allowed:
+        logger.warning(
+            "story_journey_persona_conflict: journey=%s persona=%s allowed=%s",
+            journey, resolved, journey_allowed,
+        )
+
+    return story
+
 
 # ── Coverage contract ──────────────────────────────────────────────────────────
 # BA must spread stories across ALL core_journeys.
@@ -234,6 +312,21 @@ def generate_stories(
     # Auto-link compliance NFRs based on journey + story text.
     constraints = list((context_pack or {}).get("constraints") or [])
     auto_link_nfrs(stories, constraints=constraints)
+
+    # Phase 3: validate story personas against brief roles
+    brief_roles: set[str] = set(_roles_from_agent_kit(agent_kit))
+    if brief_roles:
+        validated: list[dict] = []
+        for _s in stories:
+            _vs = _validate_story_persona(_s, brief_roles, ROLE_ALIAS_MAP)
+            if _vs is not None:
+                validated.append(_vs)
+            else:
+                logger.warning(
+                    "story_dropped_invalid_persona: journey=%s persona=%s",
+                    _s.get("journey"), _s.get("persona"),
+                )
+        stories = validated
 
     # Stable ids + dedup; raise max_stories so the clamp never collapses journeys.
     return canonicalize_stories(stories, max_stories=BA_MAX_STORIES)

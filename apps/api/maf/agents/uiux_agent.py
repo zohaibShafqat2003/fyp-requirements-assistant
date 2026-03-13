@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import logging
 from time import perf_counter
 from typing import Any
 
@@ -9,6 +10,9 @@ from orchestrator.trace import emit_trace
 from maf.state.contracts import UIUXPack, InformationArchitecture, IASection, ScreenSpec, DesignTokens, UIContract
 from maf.agents.story_selector import select_screens_round_robin, UIUX_MAX_SCREENS
 from maf.agents._schema_guard import stable_screen_id, stable_contract_id
+from maf.agents.normalize_guard import ROLE_ALIAS_MAP
+
+logger = logging.getLogger(__name__)
 
 
 def _stable_unique(items: list[str]) -> list[str]:
@@ -207,6 +211,17 @@ def build_uiux_pack(
     ]
 
     ui_contracts = _build_ui_contracts(screens)
+
+    # Phase 5: validate screen permissions_required against context_pack.key_personas + ROLE_ALIAS_MAP
+    _allowed_roles: set[str] = set((context_pack or {}).get("key_personas") or [])
+    if _allowed_roles:
+        for sc in screens:
+            for perm_role in (sc.permissions_required or []):
+                if perm_role not in _allowed_roles and perm_role.lower() not in ROLE_ALIAS_MAP:
+                    logger.warning(
+                        "uiux_invalid_permission_role: screen=%s role=%s allowed=%s",
+                        sc.screen_id, perm_role, sorted(_allowed_roles),
+                    )
 
     pack = UIUXPack(
         information_architecture=InformationArchitecture(sections=sections, navigation=nav),

@@ -650,6 +650,7 @@ class RunState(BaseModel):
     # Identity
     run_id: str
     session_id: str
+    domain_id: str | None = None  # canonical slug, set at DDA_PREPARE
     
     # Core inputs / outputs (stored as dicts for flexibility)
     brief: JsonObj | None = None
@@ -709,6 +710,7 @@ class RunStatePatch(BaseModel):
     model_config = {"extra": "forbid"}
     
     brief: JsonObj | None = None
+    domain_id: str | None = None
     domain_pack: JsonObj | None = None
     agent_kit: JsonObj | None = None
     rag_hits: RagHits | None = None

@@ -4,12 +4,20 @@ L5 – Traceability Matrix Composer (Phase 5)
 Builds a deterministic full-chain CSV traceability matrix and JSON summary.
 """
 
+import logging
 from typing import Any, List
 from io import StringIO
 import csv
 import json
 
 from orchestrator.state import StorySet
+
+logger = logging.getLogger(__name__)
+
+
+def _normalize_id(raw: Any) -> str:
+    """Phase 8: Normalize a join-key ID to lowercase snake_case for consistent joins."""
+    return str(raw or "").strip().lower().replace(" ", "_")
 
 
 def _story_to_dict(story: Any) -> dict:
@@ -59,32 +67,32 @@ def _build_traceability_rows(
     _endpoints: list[dict] = (dev_plan or {}).get("endpoints") or []
     _tasks: list[dict] = (dev_plan or {}).get("tasks") or []
 
-    # Build story → screens/contracts/endpoints look-up maps
+    # Phase 8: Build story → screens/contracts/endpoints look-up maps with normalized keys
     _sid_to_screens: dict[str, list[dict]] = {}
     for sc in _screens:
         for sid in (sc.get("derived_from_story_ids") or []):
-            _sid_to_screens.setdefault(str(sid), []).append(sc)
+            _sid_to_screens.setdefault(_normalize_id(sid), []).append(sc)
 
     _sid_to_contracts: dict[str, list[dict]] = {}
     for ctr in _contracts:
         for sid in (ctr.get("derived_from_story_ids") or []):
-            _sid_to_contracts.setdefault(str(sid), []).append(ctr)
+            _sid_to_contracts.setdefault(_normalize_id(sid), []).append(ctr)
 
     _sid_to_endpoints: dict[str, list[dict]] = {}
     for ep in _endpoints:
         for sid in (ep.get("derived_from_story_ids") or []):
-            _sid_to_endpoints.setdefault(str(sid), []).append(ep)
+            _sid_to_endpoints.setdefault(_normalize_id(sid), []).append(ep)
 
     _sid_to_tasks: dict[str, list[dict]] = {}
     for task in _tasks:
         for sid in (task.get("story_ids") or []):
-            _sid_to_tasks.setdefault(str(sid), []).append(task)
+            _sid_to_tasks.setdefault(_normalize_id(sid), []).append(task)
 
     rows: list[list[str]] = []
     for story_obj in _sort_stories(story_set.stories):
         s = _story_to_dict(story_obj)
         sid = s.get("id") or ""
-        str_sid = str(sid)
+        str_sid = _normalize_id(sid)  # Phase 8: normalize for consistent join
 
         # Story base columns
         title = s.get("title") or ""
@@ -189,3 +197,65 @@ def build_traceability_summary(
         "endpoints": len((dev_plan or {}).get("endpoints") or []),
         "tasks": len((dev_plan or {}).get("tasks") or []),
     }
+
+
+# ── Phase 8: Health assertions ────────────────────────────────────────────────
+
+
+def assert_trace_health(
+    trace_rows: list[list[str]],
+    dev_plan: dict[str, Any] | None,
+    story_set_size: int = 0,
+) -> list[str]:
+    """Phase 8: Assert that traceability rows are internally consistent.
+
+    Returns a list of warning strings for any broken invariants.
+    Logs each warning so it surfaces in structured observability.
+    """
+    warnings: list[str] = []
+    _STATUS_COL = 17  # trace_status column index
+    _ENDPOINT_COL = 10  # endpoint_id column index
+    _STORY_COL = 0  # story_id column index
+
+    endpoints = (dev_plan or {}).get("endpoints") or []
+    linked_ep = [r for r in trace_rows if r[_ENDPOINT_COL]]
+    if endpoints and not linked_ep:
+        msg = "traceability_zero_endpoint_links_despite_endpoints_present"
+        warnings.append(msg)
+        logger.warning("phase8_%s", msg)
+
+    story_linked = [r for r in trace_rows if r[_STORY_COL]]
+    if story_set_size > 0 and not story_linked:
+        msg = "traceability_zero_story_links_despite_stories_present"
+        warnings.append(msg)
+        logger.warning("phase8_%s", msg)
+
+    orphan_count = sum(1 for r in trace_rows if r[_STATUS_COL] == "orphan")
+    if trace_rows and orphan_count == len(trace_rows):
+        msg = "traceability_all_stories_orphaned"
+        warnings.append(msg)
+        logger.warning("phase8_%s", msg)
+
+    return warnings
+
+
+def assert_spec_parity(
+    json_artifact: dict[str, Any],
+    markdown_text: str,
+    id_field: str,
+    items_key: str = "items",
+) -> list[str]:
+    """Phase 8: Check every canonical ID in json_artifact appears in markdown_text.
+
+    Catches cases where the markdown export looks clean but the machine-join
+    layer has missing or different IDs.
+    """
+    warnings: list[str] = []
+    items = json_artifact.get(items_key) or []
+    for item in items:
+        item_id = str(item.get(id_field) or "").strip()
+        if item_id and item_id not in markdown_text:
+            msg = f"spec_parity_missing_id: {id_field}={item_id} not in markdown export"
+            warnings.append(msg)
+            logger.warning("phase8_%s", msg)
+    return warnings
