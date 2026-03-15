@@ -25,20 +25,24 @@ function ToggleRow({
         />
         <div
           onClick={() => onChange(!checked)}
-          className={`w-9 h-5 rounded-full transition-all cursor-pointer border ${
-            checked ? "bg-accent-solid border-accent" : "bg-bar-track border-border-default/50"
-          }`}
+          className="w-9 h-5 rounded-full transition-all cursor-pointer border"
+          style={{
+            backgroundColor: checked ? "var(--accent-solid)" : "var(--bar-track)",
+            borderColor:     checked ? "var(--accent)"       : "var(--border)",
+          }}
         >
           <div
-            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-all ${
-              checked ? "bg-white translate-x-[16px]" : "bg-text-5 translate-x-0"
-            }`}
+            className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-all"
+            style={{
+              backgroundColor: checked ? "#fff" : "var(--text-5)",
+              transform:       checked ? "translateX(16px)" : "translateX(0)",
+            }}
           />
         </div>
       </div>
       <div className="flex-1">
-        <p className="text-sm font-medium text-text-1">{label}</p>
-        {hint && <p className="text-[11px] mt-0.5 text-text-4">{hint}</p>}
+        <p className="text-sm font-medium" style={{ color: "var(--text-1)" }}>{label}</p>
+        {hint && <p className="text-[11px] mt-0.5" style={{ color: "var(--text-4)" }}>{hint}</p>}
       </div>
     </label>
   );
@@ -96,7 +100,7 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
             onChange={v => onChange({ ...data, security: { ...sec, rate_limits: v } })}
           />
           {(isDomainHealthcare || isDomainFinance) && !sec.audit_logs && (
-            <p className="text-[11px] px-3 py-2 rounded-lg bg-warning-bg text-warning">
+            <p className="text-[11px] px-3 py-2 rounded-lg" style={{ backgroundColor: "var(--warning-bg, #42300a)", color: "var(--warning)" }}>
               ⚠ Audit logging is strongly recommended for {isDomainHealthcare ? "healthcare" : "finance"} systems.
             </p>
           )}
@@ -151,14 +155,14 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
                     className="mt-1"
                   />
                   <div>
-                    <p className="text-sm font-medium text-text-1">{opt.label}</p>
-                    <p className="text-[11px] text-text-4">{opt.hint}</p>
+                    <p className="text-sm font-medium" style={{ color: "var(--text-1)" }}>{opt.label}</p>
+                    <p className="text-[11px]" style={{ color: "var(--text-4)" }}>{opt.hint}</p>
                   </div>
                 </label>
               ))}
             </div>
           </FieldGroup>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-border-default">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t" style={{ borderColor: "var(--border)" }}>
             <ToggleRow
               label="Automated Backups"
               hint="Regular verified backups"
@@ -196,12 +200,15 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
                     key={opt.value}
                     type="button"
                     onClick={() => onChange({ ...data, compliance: { ...comp, level: opt.value as typeof comp.level } })}
-                    className={`flex-1 min-w-[120px] flex flex-col items-start p-3 rounded-lg border transition-all ${
-                      active ? "bg-accent-bg border-accent text-accent" : "bg-card border-border-default/50 text-text-2 hover:bg-card-hover"
-                    }`}
+                    className="flex-1 min-w-[120px] flex flex-col items-start p-3 rounded-lg border transition-all"
+                    style={{
+                      backgroundColor: active ? "var(--accent-bg)"  : "var(--card)",
+                      borderColor:     active ? "var(--accent)"     : "var(--border)",
+                      color:           active ? "var(--accent)"     : "var(--text-2)",
+                    }}
                   >
                     <span className="text-xs font-semibold">{opt.label}</span>
-                    <span className={`text-[10px] mt-0.5 ${active ? "text-accent" : "text-text-4"}`}>{opt.hint}</span>
+                    <span className="text-[10px] mt-0.5" style={{ color: active ? "var(--accent)" : "var(--text-4)" }}>{opt.hint}</span>
                   </button>
                 );
               })}

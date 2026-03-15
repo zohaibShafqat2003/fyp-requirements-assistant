@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 from time import perf_counter
@@ -7,157 +6,7 @@ from typing import Any
 from orchestrator.trace import emit_trace
 
 from maf.agents._schema_guard import canonicalize_stories
-from maf.agents.normalize_guard import ROLE_ALIAS_MAP
 from validate.nfr_linker import auto_link_nfrs
-
-
-import logging
-
-
-logger = logging.getLogger(__name__)
-
-# ── Phase 3: Journey → persona whitelist ──────────────────────────────────────
-# Used to detect journey/persona contradictions in generated stories.
-# Keys are canonical journey IDs; values are the personas authorised for that journey.
-JOURNEY_PERSONA_MAP: dict[str, list[str]] = {
-    "patient_onboarding":           ["Patient", "Clerk", "Admin"],
-    "appointment_management":       ["Patient", "Doctor", "Clerk", "Admin"],
-    "clinical_recording":           ["Doctor", "Nurse", "Lab Technician"],
-    "lab_management":               ["Lab Technician", "Doctor", "Nurse"],
-    "prescription_management":      ["Pharmacist", "Doctor", "Nurse"],
-    "transaction_processing":       ["Billing Operator", "Admin", "Patient"],
-    "record_management":            ["Clerk", "Admin", "Doctor", "Nurse"],
-    "audit_and_compliance":         ["Auditor", "Compliance Officer", "Admin"],
-    "identity_and_access_management": ["Admin"],
-    "system_administration":        ["Admin"],
-    # school
-    "academics":                    ["Student", "Teacher", "SchoolAdmin"],
-    "admissions":                   ["Student", "SchoolAdmin"],
-    "fees":                         ["Student", "SchoolAdmin"],
-    # ecommerce
-    "browsing":                     ["Customer", "Guest"],
-    "checkout":                     ["Customer"],
-    "postpurchase":                 ["Customer", "Support", "Seller"],
-    "seller_management":            ["Seller", "Support"],
-}
-
-
-def _canonical_brief_role(
-    raw_role: str,
-    brief_roles: set[str],
-    alias_map: dict[str, str],
-) -> str | None:
-    """Resolve a role string to a canonical role present in brief_roles."""
-    role = str(raw_role or "").strip()
-    if not role:
-        return None
-    if role in brief_roles:
-        return role
-
-    # Case-insensitive exact match to preserve brief display casing.
-    low = role.lower()
-    for br in brief_roles:
-        if br.lower() == low:
-            return br
-
-    aliased = alias_map.get(low)
-    if aliased and aliased in brief_roles:
-        return aliased
-    return None
-
-
-def _journey_allowed_personas(
-    journey: str,
-    brief_roles: set[str],
-    alias_map: dict[str, str],
-) -> list[str]:
-    """Build a journey-specific allowlist projected onto canonical brief roles."""
-    projected: list[str] = []
-    seen: set[str] = set()
-
-    def _add(candidate: str) -> None:
-        resolved = _canonical_brief_role(candidate, brief_roles, alias_map)
-        if not resolved:
-            return
-        key = resolved.lower()
-        if key in seen:
-            return
-        seen.add(key)
-        projected.append(resolved)
-
-    for p in JOURNEY_PERSONA_MAP.get(journey, []):
-        _add(p)
-
-    low_journey = str(journey or "").lower()
-    if "appointment" in low_journey:
-        for p in ["Patient", "Doctor", "Nurse", "Care Coordinator", "Admin", "Clerk"]:
-            _add(p)
-    if "audit" in low_journey or "compliance" in low_journey:
-        for p in ["Auditor", "Admin", "Compliance Officer"]:
-            _add(p)
-    if "clinical" in low_journey:
-        for p in ["Doctor", "Nurse", "Lab Technician"]:
-            _add(p)
-    if "lab" in low_journey:
-        for p in ["Lab Technician", "Doctor", "Nurse"]:
-            _add(p)
-    if "prescription" in low_journey or "pharmacy" in low_journey:
-        for p in ["Pharmacist", "Doctor", "Nurse"]:
-            _add(p)
-    if any(tok in low_journey for tok in ["iot", "device", "remote", "telemedicine"]):
-        for p in ["IoT Device Technician", "Care Coordinator", "Doctor", "Nurse", "Patient", "Admin"]:
-            _add(p)
-
-    # If no journey-specific projection exists, defer to all canonical brief roles.
-    if not projected:
-        return sorted(brief_roles)
-    return projected
-
-
-def _validate_story_persona(
-    story: dict,
-    brief_roles: set[str],
-    alias_map: dict[str, str],
-) -> dict | None:
-    """Phase 3 persona validation.
-
-    Resolution order:
-      1. Exact match against brief roles → accept as-is.
-      2. Explicit alias_map (case-insensitive) → remap and log.
-      3. Reject — no silent catalog/ontology fallback.
-
-    Also logs a warning if the resolved persona is not in JOURNEY_PERSONA_MAP
-    for that story's journey (contradiction check — non-blocking).
-    """
-    persona = str(story.get("persona") or "").strip()
-
-    # 1. Exact match (case-sensitive)
-    if persona in brief_roles:
-        resolved = persona
-    else:
-        # 2. Alias map (case-insensitive)
-        aliased = alias_map.get(persona.lower().strip())
-        if aliased and aliased in brief_roles:
-            logger.info("persona_alias_applied: '%s' -> '%s'", persona, aliased)
-            resolved = aliased
-        else:
-            # 3. Reject
-            logger.warning("persona_rejected_not_in_brief_or_alias: '%s'", persona)
-            return None
-
-    story = {**story, "persona": resolved}
-
-    # Contradiction check (non-blocking)
-    journey = str(story.get("journey") or "").strip()
-    journey_allowed = _journey_allowed_personas(journey, brief_roles, alias_map)
-    if journey_allowed and resolved not in journey_allowed:
-        logger.warning(
-            "story_journey_persona_conflict: journey=%s persona=%s allowed=%s",
-            journey, resolved, journey_allowed,
-        )
-
-    return story
-
 
 # ── Coverage contract ──────────────────────────────────────────────────────────
 # BA must spread stories across ALL core_journeys.
@@ -247,18 +96,6 @@ def _story_for_journey_role(
             f"Read-only views enforce no-mutation: all write endpoints return 403 for viewer role.",
             f"Paginated results load within 2 s per page at P95 for up to 10 000 records.",
         ]
-    # Deterministic traceability hints derived from journey + role
-    entity = journey.replace("_", " ").title().replace(" ", "")
-    entities = sorted({entity, "AuditLog", "User"})
-    screen_hint = f"{journey_label} Screen"
-    api_hint = f"/{journey.replace('_', '-')}"
-    if slot == 0:
-        preconditions = [f"{role} is authenticated and has {role} role.", f"{jn.title()} module is accessible."]
-        postconditions = [f"{jn.title()} record is persisted with timestamp and actor ID.", "Audit log entry created."]
-    else:
-        preconditions = [f"{role} is authenticated.", f"At least one {jn} record exists."]
-        postconditions = [f"Requested {jn} data is returned to {role}.", "No state mutation has occurred."]
-
     return {
         "journey": journey,
         "persona": role,
@@ -270,17 +107,6 @@ def _story_for_journey_role(
         "tags": sorted({"usability", "security", journey.split("_")[0]}),
         "links": {"rag_hit_ids": rag_ids[:8]},
         "linked_nfr_ids": [],
-        "primary_action": verb,
-        "business_value": f"Enables {role} to {verb} {jn} efficiently.",
-        "preconditions": preconditions,
-        "postconditions": postconditions,
-        "entities": entities,
-        "trace_hints": {
-            "screen_hints": [screen_hint],
-            "api_hints": [api_hint],
-            "entity_hints": entities,
-            "nfr_hint_ids": [],
-        },
     }
 
 
@@ -299,16 +125,14 @@ def generate_stories(
     """
     domain = str((context_pack or {}).get("domain") or "generic")
     roles = _roles_from_agent_kit(agent_kit) or ["User"]
-    role_set = set(roles)
     journeys = _journeys(context_pack)[:MAX_JOURNEYS]
     rag_ids = list(rag_hit_ids or (context_pack or {}).get("rag_hit_ids") or [])
 
     stories: list[dict[str, Any]] = []
     for j_idx, journey in enumerate(journeys):
-        journey_roles = _journey_allowed_personas(journey, role_set, ROLE_ALIAS_MAP) or roles
         for slot in range(STORIES_PER_JOURNEY):
-            # Cycle through journey-constrained roles deterministically.
-            role = journey_roles[(j_idx + slot) % len(journey_roles)]
+            # Cycle through the roles list deterministically.
+            role = roles[(j_idx * STORIES_PER_JOURNEY + slot) % len(roles)]
             stories.append(
                 _story_for_journey_role(
                     journey=journey,
@@ -331,8 +155,7 @@ def generate_stories(
     for journey in journeys:
         if len(stories) >= _target:
             break
-        _journey_roles = _journey_allowed_personas(journey, role_set, ROLE_ALIAS_MAP) or roles
-        for role in _journey_roles:
+        for role in roles:
             if len(stories) >= _target:
                 break
             if (journey, role) in _used_pairs:
@@ -340,19 +163,16 @@ def generate_stories(
             _used_pairs.add((journey, role))
             _verb = _FILL_VERBS[_fill_slot % len(_FILL_VERBS)]
             journey_label = journey.replace("_", " ").title()
-            _jn = journey.replace("_", " ")
-            _entity = journey.replace("_", " ").title().replace(" ", "")
-            _entities = sorted({_entity, "AuditLog", "User"})
             stories.append({
                 "journey": journey,
                 "persona": role,
                 "title": f"{journey_label}: {role} – {_verb}",
                 "story": (
-                    f"As a {role}, I want to {_verb} {_jn} "
+                    f"As a {role}, I want to {_verb} {journey.replace('_', ' ')} "
                     f"so that I can fulfil my responsibilities in the {domain} system."
                 ),
                 "objective": (
-                    f"Enable {role} to {_verb} {_jn} "
+                    f"Enable {role} to {_verb} {journey.replace('_', ' ')} "
                     f"end-to-end within the {domain} domain."
                 ),
                 "flow": [
@@ -362,7 +182,7 @@ def generate_stories(
                     "Confirm and receive feedback.",
                 ],
                 "ac": [
-                    f"{role} can {_verb} {_jn} records; changes are persisted with status and timestamp.",
+                    f"{role} can {_verb} {journey.replace('_', ' ')} records; changes are persisted with status and timestamp.",
                     f"Audit log entry is created with {role} ID, action '{_verb}', and UTC timestamp.",
                     f"Validation errors are shown inline before submission; invalid records cannot be saved.",
                     f"Only users with {role} role can perform the {_verb} action (RBAC enforced at API layer).",
@@ -370,38 +190,12 @@ def generate_stories(
                 "tags": sorted({"usability", "security", journey.split("_")[0]}),
                 "links": {"rag_hit_ids": rag_ids[:8]},
                 "linked_nfr_ids": [],
-                "primary_action": _verb,
-                "business_value": f"Enables {role} to {_verb} {_jn} efficiently.",
-                "preconditions": [f"{role} is authenticated and has {role} role."],
-                "postconditions": [f"{_jn.title()} record updated and audit log entry created."],
-                "entities": _entities,
-                "trace_hints": {
-                    "screen_hints": [f"{journey_label} Screen"],
-                    "api_hints": [f"/{journey.replace('_', '-')}"],
-                    "entity_hints": _entities,
-                    "nfr_hint_ids": [],
-                },
             })
             _fill_slot += 1
 
     # Auto-link compliance NFRs based on journey + story text.
     constraints = list((context_pack or {}).get("constraints") or [])
     auto_link_nfrs(stories, constraints=constraints)
-
-    # Phase 3: validate story personas against brief roles
-    brief_roles: set[str] = set(_roles_from_agent_kit(agent_kit))
-    if brief_roles:
-        validated: list[dict] = []
-        for _s in stories:
-            _vs = _validate_story_persona(_s, brief_roles, ROLE_ALIAS_MAP)
-            if _vs is not None:
-                validated.append(_vs)
-            else:
-                logger.warning(
-                    "story_dropped_invalid_persona: journey=%s persona=%s",
-                    _s.get("journey"), _s.get("persona"),
-                )
-        stories = validated
 
     # Stable ids + dedup; raise max_stories so the clamp never collapses journeys.
     return canonicalize_stories(stories, max_stories=BA_MAX_STORIES)

@@ -1,5 +1,4 @@
-# -*- coding: utf-8 -*-
-"""GeminiChatClient - AF BaseChatClient adapter for Google Gemini.
+"""GeminiChatClient — AF BaseChatClient adapter for Google Gemini.
 
 Wraps google-generativeai so AF agents can call Gemini the same way
 they call OpenAI, without changing any agent or runtime code.
@@ -19,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from agent_framework._clients import BaseChatClient
-from agent_framework._types import ChatMessage, ChatResponse, UsageDetails
+from agent_framework._types import ChatResponse, ChatMessage as Message, UsageDetails
 
 logger = logging.getLogger(__name__)
 
@@ -35,14 +34,14 @@ _ROLE_MAP = {
 }                       # system messages are passed as the first user turn.
 
 
-def _to_gemini_contents(messages: Sequence[ChatMessage]) -> list[dict[str, Any]]:
+def _to_gemini_contents(messages: Sequence[Message]) -> list[dict[str, Any]]:
     """Convert AF Message list to Gemini contents format."""
     contents: list[dict[str, Any]] = []
     system_parts: list[str] = []
 
     for msg in messages:
         role = str(getattr(msg, "role", "user") or "user").lower()
-        # Extract text - AF Message stores content in .text or in .contents[].text
+        # Extract text — AF Message stores content in .text or in .contents[].text
         text: str = ""
         raw_text = getattr(msg, "text", None)
         if raw_text is not None:
@@ -68,7 +67,7 @@ def _to_gemini_contents(messages: Sequence[ChatMessage]) -> list[dict[str, Any]]
         if text.strip():
             contents.append({"role": gemini_role, "parts": [{"text": text}]})
 
-    # Any remaining system parts with no user turn following - append as user
+    # Any remaining system parts with no user turn following — append as user
     if system_parts:
         contents.append({"role": "user", "parts": [{"text": "\n\n".join(system_parts)}]})
 
@@ -139,7 +138,7 @@ class GeminiChatClient(BaseChatClient):
             top_p=float(top_p) if top_p is not None else None,
             max_output_tokens=int(max_tok) if max_tok is not None else None,
             seed=int(seed) if seed is not None else None,
-            # Force clean JSON output - eliminates markdown code fences
+            # Force clean JSON output — eliminates markdown code fences
             response_mime_type="application/json",
         )
 
@@ -155,7 +154,7 @@ class GeminiChatClient(BaseChatClient):
     async def _inner_get_streaming_response(  # type: ignore[override]
         self,
         *,
-        messages: Sequence[ChatMessage],
+        messages: Sequence[Message],
         options: dict[str, Any],
         **kwargs: Any,
     ):
@@ -168,7 +167,7 @@ class GeminiChatClient(BaseChatClient):
     async def _inner_get_response(  # type: ignore[override]
         self,
         *,
-        messages: Sequence[ChatMessage],
+        messages: Sequence[Message],
         options: dict[str, Any],
         **kwargs: Any,
     ) -> ChatResponse:
@@ -235,14 +234,14 @@ class GeminiChatClient(BaseChatClient):
         if usage_meta is not None:
             try:
                 usage = UsageDetails(
-                    input_token_count=getattr(usage_meta, "prompt_token_count", 0) or 0,
-                    output_token_count=getattr(usage_meta, "candidates_token_count", 0) or 0,
+                    input_tokens=getattr(usage_meta, "prompt_token_count", 0) or 0,
+                    output_tokens=getattr(usage_meta, "candidates_token_count", 0) or 0,
                 )
             except Exception:
                 usage = None
 
         return ChatResponse(
-            messages=[ChatMessage(role="assistant", text=text)],
+            messages=[Message(role="assistant", text=text)],
             model_id=self.model_id,
             response_id=str(uuid.uuid4()),
             usage_details=usage,

@@ -58,9 +58,9 @@ def _try_build_client(provider: str | None, model_id: str | None, max_output_tok
 
 
 def _fixed_response_client(*, text: str):
-    from agent_framework import ChatResponse
-    from agent_framework._types import ChatMessage, ChatResponseUpdate
+    from agent_framework import ChatResponse, ChatMessage
     from agent_framework._clients import BaseChatClient
+    from agent_framework._types import ChatResponseUpdate
 
     class _FixedClient(BaseChatClient):
         async def _inner_get_response(self, *, messages, options: dict[str, Any], **kwargs):
@@ -253,7 +253,7 @@ async def run_agent(
         )
     msgs = []
     try:
-        from agent_framework._types import ChatMessage
+        from agent_framework import ChatMessage
 
         for m in msgs_in:
             role = str((m or {}).get("role") or "user")

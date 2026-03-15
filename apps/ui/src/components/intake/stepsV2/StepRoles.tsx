@@ -44,7 +44,7 @@ export function StepRoles({ data, domain, onChange }: Props) {
         hint="Who will use this system? These become system personas for user stories."
       >
         {!domain && (
-          <div className="rounded-lg px-3 py-2 text-sm bg-warning-bg text-warning">
+          <div className="rounded-lg px-3 py-2 text-sm" style={{ backgroundColor: "var(--warning-bg, #42300a)", color: "var(--warning)" }}>
             ⚠ Select a domain first — role suggestions will load automatically.
           </div>
         )}
@@ -62,11 +62,14 @@ export function StepRoles({ data, domain, onChange }: Props) {
                     key={role}
                     type="button"
                     onClick={() => onChange({ ...data, selected: toggleArr(data.selected, role) })}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
-                      sel ? "bg-accent-bg border-accent text-accent" : "bg-chip border-border-default/50 text-text-3 hover:bg-card-hover"
-                    }`}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all"
+                    style={{
+                      backgroundColor: sel ? "var(--accent-bg)"  : "var(--chip)",
+                      borderColor:     sel ? "var(--accent)"     : "var(--border)",
+                      color:           sel ? "var(--accent)"     : "var(--text-3)",
+                    }}
                   >
-                    {sel && <span className="text-accent">✓</span>}
+                    {sel && <span style={{ color: "var(--accent)" }}>✓</span>}
                     {role}
                   </button>
                 );
@@ -91,7 +94,8 @@ export function StepRoles({ data, domain, onChange }: Props) {
               type="button"
               onClick={() => addCustom(customInput)}
               disabled={!customInput.trim()}
-              className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium border transition-all disabled:opacity-40 bg-chip border-border-default text-text-2 hover:bg-card-hover"
+              className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium border transition-all disabled:opacity-40"
+              style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}
             >
               <Plus className="w-3.5 h-3.5" /> Add
             </button>
@@ -101,7 +105,8 @@ export function StepRoles({ data, domain, onChange }: Props) {
               {data.custom.map(r => (
                 <span
                   key={r}
-                  className="flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full text-[11px] font-medium border bg-accent-bg border-accent text-accent"
+                  className="flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full text-[11px] font-medium border"
+                  style={{ backgroundColor: "var(--accent-bg)", borderColor: "var(--accent)", color: "var(--accent)" }}
                 >
                   {r}
                   <button type="button" onClick={() => removeCustom(r)} className="ml-0.5 rounded-full w-4 h-4 flex items-center justify-center">
@@ -114,13 +119,13 @@ export function StepRoles({ data, domain, onChange }: Props) {
         </FieldGroup>
 
         {/* Summary */}
-        <div className="flex items-center gap-2 pt-1 border-t border-border-default/50">
-          <span className="text-xs text-text-4">
+        <div className="flex items-center gap-2 pt-1 border-t" style={{ borderColor: "var(--border)" }}>
+          <span className="text-xs" style={{ color: "var(--text-4)" }}>
             {totalSelected === 0 && "No roles selected yet"}
             {totalSelected === 1 && "1 role selected — consider adding more for richer stories"}
             {totalSelected >= 2 && `${totalSelected} roles selected`}
           </span>
-          {totalSelected >= 2 && <span className="text-success">✓</span>}
+          {totalSelected >= 2 && <span style={{ color: "var(--success)" }}>✓</span>}
         </div>
       </StepCard>
     </div>

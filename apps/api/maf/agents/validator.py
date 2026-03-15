@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 from time import perf_counter
@@ -22,7 +21,6 @@ from validate.cross_checks import (
     check_empty_story_mapping,
     check_over_broad_task_mapping,
     check_role_catalogue_consistency,
-    run_cross_artifact_checks,
 )
 
 
@@ -163,7 +161,6 @@ def validate_outputs(
         domain=domain,
         ontology_ref=ontology_ref,
         expected_journeys=core_journeys or None,
-        expected_roles=key_personas or None,
     )
 
     # ── Downgrade global_summary.status if high-severity coverage gaps exist ──
@@ -192,46 +189,7 @@ def validate_outputs(
 
     gaps = GapReport(dedupe=dedupe, coverage=coverage)
 
-    # ── Phase 4: Cross-artifact traceability check ───────────────────────────
-    _uiux_dict = uiux_pack if isinstance(uiux_pack, dict) else (
-        uiux_pack.model_dump() if hasattr(uiux_pack, "model_dump") else None
-    )
-    _devplan_dict = dev_plan if isinstance(dev_plan, dict) else (
-        dev_plan.model_dump() if hasattr(dev_plan, "model_dump") else None
-    )
-    cross_report = run_cross_artifact_checks(
-        stories=stories,
-        uiux_pack=_uiux_dict,
-        dev_plan=_devplan_dict,
-    )
-    # Apply orphan routing policy: >10% orphan rate or any high-severity → warn
-    _total_artifacts = max(
-        len(((_uiux_dict or {}).get("screens") or []))
-        + len(((_uiux_dict or {}).get("ui_contracts") or []))
-        + len(((_devplan_dict or {}).get("api_endpoints") or ((_devplan_dict or {}).get("endpoints") or [])))
-        + len(stories or []),
-        1,
-    )
-    _orphan_rate = cross_report.orphan_count / _total_artifacts
-    if (cross_report.high_severity_count > 0 or _orphan_rate > 0.10) and global_summary.status == "pass":
-        global_summary = GlobalQualitySummary(
-            avg_invest=global_summary.avg_invest,
-            avg_iso=global_summary.avg_iso,
-            status="warn",
-            thresholds_met=global_summary.thresholds_met,
-            total_stories=global_summary.total_stories,
-            passed=global_summary.passed,
-            warned=global_summary.warned,
-            failed=global_summary.failed,
-        )
-    for issue in cross_report.issues:
-        recommendations.append(
-            f"TRACE {issue.severity.upper()}: {issue.message}"
-        )
-    report_dict = report.model_dump()
-    report_dict["cross_artifact_report"] = cross_report.model_dump()
-
-    return report_dict, gaps.model_dump()
+    return report.model_dump(), gaps.model_dump()
 
 
 async def run_validator_agent(

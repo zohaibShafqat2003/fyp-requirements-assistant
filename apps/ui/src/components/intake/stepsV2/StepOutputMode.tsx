@@ -51,28 +51,32 @@ export function StepOutputMode({ data, onChange }: Props) {
                 key={opt.value}
                 type="button"
                 onClick={() => onChange({ ...data, pack: opt.value })}
-                className={`w-full flex items-start gap-3 p-4 rounded-xl border text-left transition-all ${
-                  active ? "bg-accent-bg border-accent ring-1 ring-accent-bg/50" : "bg-card border-border-default/50 hover:bg-card-hover"
-                }`}
+                className="w-full flex items-start gap-3 p-4 rounded-xl border text-left transition-all"
+                style={{
+                  backgroundColor: active ? "var(--accent-bg)"  : "var(--card)",
+                  borderColor:     active ? "var(--accent)"     : "var(--border)",
+                  boxShadow:       active ? "0 0 0 1px var(--accent)" : undefined,
+                }}
               >
                 <span className="text-2xl mt-0.5 shrink-0">{opt.emoji}</span>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <p className={`text-sm font-semibold ${active ? "text-accent" : "text-text-1"}`}>
+                    <p className="text-sm font-semibold" style={{ color: active ? "var(--accent)" : "var(--text-1)" }}>
                       {opt.label}
                     </p>
                     {opt.value === "build" && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-accent-bg text-accent">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded font-medium" style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent)" }}>
                         Full Output
                       </span>
                     )}
                   </div>
-                  <p className="text-[12px] mt-0.5 leading-relaxed text-text-4">
+                  <p className="text-[12px] mt-0.5 leading-relaxed" style={{ color: "var(--text-4)" }}>
                     {opt.description}
                   </p>
                 </div>
                 {active && (
-                  <div className="shrink-0 mt-1 w-4 h-4 rounded-full flex items-center justify-center bg-accent-solid">
+                  <div className="shrink-0 mt-1 w-4 h-4 rounded-full flex items-center justify-center"
+                    style={{ backgroundColor: "var(--accent-solid)" }}>
                     <span className="text-[10px] text-white font-bold">✓</span>
                   </div>
                 )}
@@ -93,13 +97,15 @@ export function StepOutputMode({ data, onChange }: Props) {
                   key={opt.value}
                   type="button"
                   onClick={() => onChange({ ...data, depth: opt.value })}
-                  className={`flex-1 flex flex-col items-center gap-1 p-3 rounded-xl border transition-all ${
-                    active ? "bg-accent-bg border-accent" : "bg-card border-border-default/50 hover:bg-card-hover"
-                  }`}
+                  className="flex-1 flex flex-col items-center gap-1 p-3 rounded-xl border transition-all"
+                  style={{
+                    backgroundColor: active ? "var(--accent-bg)" : "var(--card)",
+                    borderColor:     active ? "var(--accent)"    : "var(--border)",
+                  }}
                 >
                   <span className="text-lg">{opt.emoji}</span>
-                  <span className={`text-xs font-semibold ${active ? "text-accent" : "text-text-1"}`}>{opt.label}</span>
-                  <span className="text-[10px] text-center leading-relaxed text-text-5">{opt.hint}</span>
+                  <span className="text-xs font-semibold" style={{ color: active ? "var(--accent)" : "var(--text-1)" }}>{opt.label}</span>
+                  <span className="text-[10px] text-center leading-relaxed" style={{ color: "var(--text-5)" }}>{opt.hint}</span>
                 </button>
               );
             })}
@@ -118,9 +124,12 @@ export function StepOutputMode({ data, onChange }: Props) {
                   key={n}
                   type="button"
                   onClick={() => onChange({ ...data, max_stories: n })}
-                  className={`flex flex-col items-center gap-1 px-6 py-3 rounded-xl border transition-all ${
-                    active ? "bg-accent-bg border-accent text-accent" : "bg-card border-border-default/50 text-text-2 hover:bg-card-hover"
-                  }`}
+                  className="flex flex-col items-center gap-1 px-6 py-3 rounded-xl border transition-all"
+                  style={{
+                    backgroundColor: active ? "var(--accent-bg)" : "var(--card)",
+                    borderColor:     active ? "var(--accent)"    : "var(--border)",
+                    color:           active ? "var(--accent)"    : "var(--text-2)",
+                  }}
                 >
                   <span className="text-xl font-bold">{n}</span>
                   <span className="text-[10px]">{n === 10 ? "Quick" : n === 20 ? "Standard" : "Detailed"}</span>

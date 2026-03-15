@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Step 6 Acceptance Tests — Correlation Headers
 

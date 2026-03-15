@@ -1,5 +1,4 @@
-# -*- coding: utf-8 -*-
-"""AF agents (Phase E - full runtime swap).
+"""AF agents (Phase E — full runtime swap).
 
 Modes:
 - native: use existing deterministic MAF agents

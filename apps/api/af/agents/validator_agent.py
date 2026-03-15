@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 import json
@@ -122,7 +121,7 @@ async def run_validator_agent_af(
             model_config=model_config,
         )
 
-    # ?? Phase E path: run_with_schema ????????????????????????????????????????????
+    # ── Phase E path: run_with_schema ────────────────────────────────────────────
     _schema_json = json.dumps(ValidatorOut.model_json_schema(), ensure_ascii=False)
     instructions = (
         "You are the Validator Agent.\n"

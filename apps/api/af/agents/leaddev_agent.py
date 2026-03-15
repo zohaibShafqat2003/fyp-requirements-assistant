@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 import json
@@ -121,12 +120,6 @@ async def run_leaddev_agent_af(
 ) -> AgentResult:
     brief_d = dict(brief or {})
     stories_d = list(stories or [])
-    _allowed_roles = sorted({
-        str(r).strip()
-        for r in list((context_pack or {}).get("key_personas") or [])
-        if str(r).strip()
-    })
-    _allowed_roles_text = ", ".join(_allowed_roles) if _allowed_roles else "(none provided)"
 
     if af_mock_mode():
         # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
@@ -165,34 +158,30 @@ async def run_leaddev_agent_af(
             model_config=model_config,
         )
 
-    # ?? Phase E path: run_with_schema ????????????????????????????????????????????
+    # ── Phase E path: run_with_schema ────────────────────────────────────────────
     _schema_json = json.dumps(DevPlan.model_json_schema(), ensure_ascii=False)
     instructions = (
         "You are the Lead Developer Agent.\n"
         "Return ONLY valid JSON matching this exact JSON Schema. "
         "No prose, no markdown, no code fences.\n\n"
-        "## ROLE GOVERNANCE (MANDATORY)\n"
-        f"Allowed roles for this run: [{_allowed_roles_text}]\n"
-        "  - Use ONLY roles from Allowed roles in api_endpoints[].authz and ui_contracts[].permissions_required.\n"
-        "  - Do NOT invent new roles.\n"
-        "  - FORBIDDEN authz tokens: authenticated, authenticated_user, logged_in, any_authenticated, public, anonymous, unauthenticated, guest, system.\n\n"
         "## ARCHITECTURE CONSTRAINT (MANDATORY)\n"
         "Architecture MUST be **modular monolith** (single FastAPI service, domain modules). "
         "Do NOT use microservices. deployment_notes MUST say 'modular monolith'.\n\n"
         "## DEV PLAN QUALITY RULES (MANDATORY)\n\n"
         "api_endpoints[]:\n"
         "  - MUST include .authz (list of roles allowed)\n"
-        "  - MUST include .request_schema (field->type map for body/query params)\n"
-        "  - MUST include .response_schema (field->type map for response)\n"
+        "  - MUST include .request_schema (field→type map for body/query params)\n"
+        "  - MUST include .response_schema (field→type map for response)\n"
         "  - MUST include .purpose (human-readable action description)\n"
         "  - MUST include PATCH endpoints for partial updates (optimistic lock via version)\n"
         "  - MUST include DELETE endpoints (soft-delete, sets deleted_at)\n"
         "  - GET list endpoints MUST include cursor-based pagination params (page, limit, cursor, sort, filter)\n"
         "  - No endpoint without versioning prefix consideration (v1)\n"
-        "  - MUST include GET /audit-logs/verify (authz roles must come from Allowed roles, params: from/to datetime, returns: integrity_status + first_broken_index)\n"
+        "  - MUST include GET /audit-logs/verify (authz: [Admin, Compliance Officer], params: from/to datetime, returns: integrity_status + first_broken_index)\n"
         "  - POST endpoints for payment, billing, booking, appointment, invoice, or integration resources MUST include idempotency_key in request_schema\n"
         "  - GET endpoints for sensitive/PHI resources (patient, medical, prescription, lab, billing, appointment, invoice) MUST include access_reason in request_schema\n"
-        "  - For healthcare domains: prefer the closest roles from Allowed roles for prescription and audit endpoints; do not invent Pharmacist/Compliance Officer unless they are explicitly in Allowed roles\n"
+        "  - For healthcare domains: Pharmacist role MUST appear in authz for prescription-related GET endpoints (read-only)\n"
+        "  - For healthcare domains: Compliance Officer role MUST appear in authz for audit-logs endpoints\n"
         "  - Use plural kebab-case for audit resource: /audit-logs (NOT /audit_log or /audit-log)\n\n"
         "data_models[]:\n"
         "  - MUST include .fields[] with {name, type, constraints}\n"
@@ -205,9 +194,9 @@ async def run_leaddev_agent_af(
         "tasks[]:\n"
         "  - MUST include .depends_on[] (task IDs this task blocks on)\n"
         "  - MUST include .story_ids[] (user story IDs this task implements) for feature tasks\n"
-        "  - Infrastructure tasks (DB, RBAC, Encryption, Secrets, AuditInfra, Pagination, etc.) MUST have EMPTY story_ids[] - they are NFR-driven cross-cutting concerns, not traceable to individual stories\n"
+        "  - Infrastructure tasks (DB, RBAC, Encryption, Secrets, AuditInfra, Pagination, etc.) MUST have EMPTY story_ids[] — they are NFR-driven cross-cutting concerns, not traceable to individual stories\n"
         "  - Only feature-implementation tasks (API endpoints, UI integration) should list the specific story_ids[] they implement\n"
-        "  - Ordering: DB -> RBAC -> Encryption -> Secrets -> AuditInfra -> API -> Pagination -> ErrorMiddleware -> APIGateway -> RateLimiting -> Cache -> Compliance -> UI -> Tests -> Docs\n"
+        "  - Ordering: DB → RBAC → Encryption → Secrets → AuditInfra → API → Pagination → ErrorMiddleware → APIGateway → RateLimiting → Cache → Compliance → UI → Tests → Docs\n"
         "  - MUST include explicit tasks for: RBAC middleware, encryption (sensitive field-level), audit immutability,\n"
         "    secrets management (vault, env injection, key rotation),\n"
         "    API gateway (CORS, versioning), rate limiting (per-user/per-role throttling, token bucket, Redis counters),\n"
@@ -241,7 +230,7 @@ async def run_leaddev_agent_af(
         "  - Each entry MUST set derived_from_story_ids to the screen's derived_from_story_ids list\n"
         "  - Each entry MUST set api_calls[] to the api_endpoints this screen calls: "
         "match by the screen's journey keyword against the endpoint's resource field "
-        "(e.g. journey 'patient_onboarding' -> resource 'patients', 'audit_and_compliance' -> 'audit-logs'). "
+        "(e.g. journey 'patient_onboarding' → resource 'patients', 'audit_and_compliance' → 'audit-logs'). "
         "Include 2-6 relevant endpoints as {method, path, purpose} objects.\n"
         "  - Each entry MUST set permissions_required to the roles required to view/use this screen "
         "(derive from the authz fields of the matched api_endpoints)\n"

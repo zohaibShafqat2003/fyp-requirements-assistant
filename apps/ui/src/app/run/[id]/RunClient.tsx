@@ -13,11 +13,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import {
-  FileText,
-  Download,
-  CheckCircle2,
-  Clock,
+import { 
+  FileText, 
+  Download, 
+  CheckCircle2, 
+  Clock, 
   ChevronDown,
   ClipboardList,
   AlertCircle,
@@ -95,7 +95,7 @@ export function RunClient({ sessionId, apiBase }: Props) {
         const data = await getBundleLinks(sessionId);
         setLinks(data);
         setStatus("done");
-
+        
         // Fetch extended run info with L4 reports
         try {
           const infoRes = await fetch(`${apiBase}/download/${sessionId}/info`);
@@ -250,35 +250,35 @@ export function RunClient({ sessionId, apiBase }: Props) {
               </div>
             )}
 
-            {activeTab === "quality" && (
-              <CardContent className="p-6">
-                {runInfo?.quality_report ? (
-                  <QualityPanel report={runInfo.quality_report} />
-                ) : (
-                  <div className="py-12 text-center">
-                    <CheckCircle2 className="w-16 h-16 mx-auto mb-4 text-slate-300 dark:text-slate-600" />
-                    <p className="text-slate-400 dark:text-slate-500">
-                      Quality report will be available once the pipeline completes.
-                    </p>
-                  </div>
-                )}
-              </CardContent>
-            )}
+          {activeTab === "quality" && (
+            <CardContent className="p-6">
+              {runInfo?.quality_report ? (
+                <QualityPanel report={runInfo.quality_report} />
+              ) : (
+                <div className="py-12 text-center">
+                  <CheckCircle2 className="w-16 h-16 mx-auto mb-4 text-slate-300 dark:text-slate-600" />
+                  <p className="text-slate-400 dark:text-slate-500">
+                    Quality report will be available once the pipeline completes.
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          )}
 
-            {activeTab === "gaps" && (
-              <CardContent className="p-6">
-                {runInfo?.gap_report ? (
-                  <GapPanel report={runInfo.gap_report} />
-                ) : (
-                  <div className="py-12 text-center">
-                    <AlertCircle className="w-16 h-16 mx-auto mb-4 text-slate-300 dark:text-slate-600" />
-                    <p className="text-slate-400 dark:text-slate-500">
-                      Gap report will be available once the pipeline completes.
-                    </p>
-                  </div>
-                )}
-              </CardContent>
-            )}
+          {activeTab === "gaps" && (
+            <CardContent className="p-6">
+              {runInfo?.gap_report ? (
+                <GapPanel report={runInfo.gap_report} />
+              ) : (
+                <div className="py-12 text-center">
+                  <AlertCircle className="w-16 h-16 mx-auto mb-4 text-slate-300 dark:text-slate-600" />
+                  <p className="text-slate-400 dark:text-slate-500">
+                    Gap report will be available once the pipeline completes.
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          )}
           </CardContent>
         </Card>
 
@@ -295,120 +295,121 @@ export function RunClient({ sessionId, apiBase }: Props) {
           </CardHeader>
           <CardContent>
 
-            {(() => {
-              // Helper to find artifact by name
-              const findArtifact = (name: string) =>
-                runInfo?.artifacts?.find((a) => a.name === name);
+          {(() => {
+            // Helper to find artifact by name
+            const findArtifact = (name: string) =>
+              runInfo?.artifacts?.find((a) => a.name === name);
 
-              // Define all possible artifact cards
-              const artifactCards = [
-                {
-                  id: "stories-md",
-                  label: "User Stories",
-                  description: "All generated user stories (Markdown)",
-                  icon: "📝",
-                  artifactName: "stories.md",
-                },
-                {
-                  id: "srs",
-                  label: "SRS Document",
-                  description: "IEEE-style SRS (Markdown)",
-                  icon: "📄",
-                  artifactName: "srs.md",
-                },
-                {
-                  id: "matrix",
-                  label: "Traceability Matrix",
-                  description: "Story → Journey → Persona (CSV)",
-                  icon: "📊",
-                  artifactName: "traceability.csv",
-                },
-                {
-                  id: "api-spec",
-                  label: "API Specification",
-                  description: "Inferred REST endpoints (Markdown)",
-                  icon: "🔌",
-                  artifactName: "api_spec.md",
-                },
-                {
-                  id: "quality",
-                  label: "Quality Report",
-                  description: "Validation metrics (JSON)",
-                  icon: "✅",
-                  artifactName: "quality.json",
-                },
-                {
-                  id: "trace",
-                  label: "Trace Log",
-                  description: "Full pipeline trace (JSON Lines)",
-                  icon: "🔍",
-                  artifactName: "trace.jsonl",
-                },
-                {
-                  id: "bundle",
-                  label: "Bundle (ZIP)",
-                  description: "All artifacts + manifest",
-                  icon: "📦",
-                  artifactName: "bundle.zip",
-                },
-              ];
+            // Define all possible artifact cards
+            const artifactCards = [
+              {
+                id: "stories-md",
+                label: "User Stories",
+                description: "All generated user stories (Markdown)",
+                icon: "📝",
+                artifactName: "stories.md",
+              },
+              {
+                id: "srs",
+                label: "SRS Document",
+                description: "IEEE-style SRS (Markdown)",
+                icon: "📄",
+                artifactName: "srs.md",
+              },
+              {
+                id: "matrix",
+                label: "Traceability Matrix",
+                description: "Story → Journey → Persona (CSV)",
+                icon: "📊",
+                artifactName: "traceability.csv",
+              },
+              {
+                id: "api-spec",
+                label: "API Specification",
+                description: "Inferred REST endpoints (Markdown)",
+                icon: "🔌",
+                artifactName: "api_spec.md",
+              },
+              {
+                id: "quality",
+                label: "Quality Report",
+                description: "Validation metrics (JSON)",
+                icon: "✅",
+                artifactName: "quality.json",
+              },
+              {
+                id: "trace",
+                label: "Trace Log",
+                description: "Full pipeline trace (JSON Lines)",
+                icon: "🔍",
+                artifactName: "trace.jsonl",
+              },
+              {
+                id: "bundle",
+                label: "Bundle (ZIP)",
+                description: "All artifacts + manifest",
+                icon: "📦",
+                artifactName: "bundle.zip",
+              },
+            ];
 
-              return (
-                <div className="grid gap-4 md:grid-cols-3">
-                  {artifactCards.map((card) => {
-                    const artifact = findArtifact(card.artifactName);
-                    const disabled = !artifact;
+            return (
+              <div className="grid gap-4 md:grid-cols-3">
+                {artifactCards.map((card) => {
+                  const artifact = findArtifact(card.artifactName);
+                  const disabled = !artifact;
 
-                    // Handle both relative paths and absolute URLs
-                    const getArtifactUrl = () => {
-                      if (!artifact) return "";
-                      // If URL starts with http:// or https://, it's already a full URL (e.g., Supabase signed URL)
-                      if (artifact.url.startsWith("http://") || artifact.url.startsWith("https://")) {
-                        return artifact.url;
-                      }
-                      // Otherwise, it's a relative path, prepend apiBase
-                      return `${apiBase}${artifact.url}`;
-                    };
+                  // Handle both relative paths and absolute URLs
+                  const getArtifactUrl = () => {
+                    if (!artifact) return "";
+                    // If URL starts with http:// or https://, it's already a full URL (e.g., Supabase signed URL)
+                    if (artifact.url.startsWith("http://") || artifact.url.startsWith("https://")) {
+                      return artifact.url;
+                    }
+                    // Otherwise, it's a relative path, prepend apiBase
+                    return `${apiBase}${artifact.url}`;
+                  };
 
-                    return (
-                      <Card
-                        key={card.id}
-                        className={`transition-all dark:bg-slate-700 dark:border-slate-600 ${disabled
-                            ? "opacity-60"
-                            : "cursor-pointer hover:border-indigo-500 dark:hover:border-indigo-400 hover:shadow-lg"
-                          }`}
-                        onClick={() => artifact && window.open(getArtifactUrl(), "_blank")}
-                      >
-                        <CardHeader className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <span className="text-2xl">{card.icon}</span>
-                            <CardTitle className="text-base dark:text-white">{card.label}</CardTitle>
+                  return (
+                    <Card
+                      key={card.id}
+                      className={`transition-all dark:bg-slate-700 dark:border-slate-600 ${
+                        disabled
+                          ? "opacity-60"
+                          : "cursor-pointer hover:border-indigo-500 dark:hover:border-indigo-400 hover:shadow-lg"
+                      }`}
+                      onClick={() => artifact && window.open(getArtifactUrl(), "_blank")}
+                    >
+                      <CardHeader className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-2xl">{card.icon}</span>
+                          <CardTitle className="text-base dark:text-white">{card.label}</CardTitle>
+                        </div>
+                        <CardDescription className="text-xs dark:text-slate-300">
+                          {card.description}
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent className="pt-0">
+                        {!disabled && artifact ? (
+                          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-300">
+                            <Badge variant="outline" className="text-xs dark:border-slate-500 dark:bg-slate-600">
+                              {(artifact.size_bytes / 1024).toFixed(1)} KB
+                            </Badge>
+                            <span>·</span>
+                            <span className="truncate">{artifact.content_type}</span>
                           </div>
-                          <CardDescription className="text-xs dark:text-slate-300">
-                            {card.description}
-                          </CardDescription>
-                        </CardHeader>
-                        <CardContent className="pt-0">
-                          {!disabled && artifact ? (
-                            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-300">
-                              <Badge variant="outline" className="text-xs dark:border-slate-500 dark:bg-slate-600">
-                                {(artifact.size_bytes / 1024).toFixed(1)} KB
-                              </Badge>
-                              <span>·</span>
-                              <span className="truncate">{artifact.content_type}</span>
-                            </div>
-                          ) : (
-                            <p className="text-xs text-slate-400 dark:text-slate-400">
-                              {runInfo?.artifacts ? "Not available for this run" : "Waiting for pipeline to complete…"}
-                            </p>
-                          )}
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </div>
-              );
-            })()}
+                        ) : (
+                          <p className="text-xs text-slate-400 dark:text-slate-400">
+                            {runInfo?.artifacts ? "Not available for this run" : "Waiting for pipeline to complete…"}
+                          </p>
+                        )}
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            );
+          })()}
           </CardContent>
         </Card>
       </div>

@@ -28,13 +28,6 @@ export interface RunMeta {
 
 // ─── Story (from state.stories[]) ─────────────────────────────────────────────
 
-export interface StoryTraceHints {
-  screen_hints: string[];
-  api_hints: string[];
-  entity_hints: string[];
-  nfr_hint_ids: string[];
-}
-
 export interface Story {
   id: string;
   persona: string;
@@ -46,13 +39,6 @@ export interface Story {
   ac: string[];
   tags: string[];
   linked_nfr_ids: string[];
-  // Phase 1 — trace completeness fields
-  primary_action?: string;
-  business_value?: string;
-  preconditions?: string[];
-  postconditions?: string[];
-  entities?: string[];
-  trace_hints?: StoryTraceHints;
 }
 
 // ─── UIUXPack (from state.uiux_pack) ──────────────────────────────────────────
@@ -67,12 +53,6 @@ export interface ScreenSpec {
   ui_acceptance_criteria: string[];       // was: ui_ac
   states: Record<string, string>;         // dict[str,str] e.g. {loading:"Spinner..."}
   permissions_required: string[];         // was: permissions (string)
-  // Phase 2 — stable traceability IDs
-  screen_id?: string;
-  derived_from_journeys?: string[];
-  derived_from_personas?: string[];
-  linked_entity_hints?: string[];
-  priority?: string;
 }
 
 // Exact match to maf/state/contracts.py IASection
@@ -114,11 +94,6 @@ export interface ApiEndpoint {
   request_schema: Record<string, string>;
   response_schema: Record<string, string>;
   resource: string;
-  // Phase 3 — stable traceability IDs
-  endpoint_id?: string;
-  derived_from_story_ids?: string[];
-  derived_from_screen_ids?: string[];
-  derived_from_contract_ids?: string[];
 }
 
 export interface DataModelField {
@@ -146,9 +121,6 @@ export interface UIContract {
   api_calls: Array<{ method: string; path: string; purpose?: string }>;
   permissions_required: string[];        // ADDED
   audit_events_emitted: string[];        // was audit_events
-  // Phase 2 — stable traceability IDs
-  contract_id?: string;
-  screen_id?: string;
 }
 
 export interface NfrControl {
@@ -163,10 +135,6 @@ export interface DevTask {
   category: string;
   depends_on: string[];
   story_ids: string[];
-  // Phase 3 — stable traceability IDs
-  linked_screen_ids?: string[];
-  linked_endpoint_ids?: string[];
-  linked_contract_ids?: string[];
 }
 
 export interface DevPlan {
