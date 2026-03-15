@@ -638,6 +638,20 @@ class RoutingState(BaseModel):
     stop_reason: str | None = None
 
 
+class CanonicalRoleState(BaseModel):
+    """Audit record of how the canonical actor set was resolved from the brief."""
+
+    model_config = {"extra": "forbid"}
+
+    requested_roles: list[str] = Field(default_factory=list, description="Raw roles from the brief payload")
+    canonical_roles: list[str] = Field(default_factory=list, description="Final resolved + de-duplicated role list")
+    alias_map_used:  dict[str, str] = Field(default_factory=dict, description="Alias substitutions applied (input → canonical)")
+    source: str = Field(
+        "ontology_fallback",
+        description="Role resolution source: 'brief' | 'brief+alias' | 'ontology_fallback'",
+    )
+
+
 class RunState(BaseModel):
     """
     Shared workflow state (MAF-style).
@@ -678,6 +692,10 @@ class RunState(BaseModel):
     run_warnings: list[str] = Field(default_factory=list)
     best_effort: bool = False
     routing: RoutingState | None = None
+
+    # ── Role governance (set at router, before DDA) ───────────────────────────
+    role_state:    CanonicalRoleState | None = None   # full audit record
+    allowed_roles: list[str] = Field(default_factory=list, description="Canonical actor set from brief")
     
     artifacts: list[ArtifactRef] = Field(default_factory=list)
     
@@ -731,3 +749,5 @@ class RunStatePatch(BaseModel):
     artifacts: list[ArtifactRef] | None = None
     pins: PinnedVersions | None = None
     notes: list[str] | None = None
+    role_state:    CanonicalRoleState | None = None
+    allowed_roles: list[str] | None = None

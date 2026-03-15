@@ -88,6 +88,12 @@ async def run_uiux_agent_af(
 ) -> AgentResult:
     brief_d = dict(brief or {})
     stories_d = list(stories or [])
+    _allowed_roles = sorted({
+        str(r).strip()
+        for r in list((context_pack or {}).get("key_personas") or [])
+        if str(r).strip()
+    })
+    _allowed_roles_text = ", ".join(_allowed_roles) if _allowed_roles else "(none provided)"
 
     if af_mock_mode():
         # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
@@ -128,6 +134,11 @@ async def run_uiux_agent_af(
         "You are the UI/UX Agent.\n"
         "Return ONLY valid JSON matching this exact JSON Schema. "
         "No prose, no markdown, no code fences.\n\n"
+        "## ROLE GOVERNANCE (MANDATORY)\n"
+        f"Allowed roles for this run: [{_allowed_roles_text}]\n"
+        "  - Use ONLY Allowed roles in screens[].permissions_required and ui_contracts[].permissions_required.\n"
+        "  - Do NOT invent roles.\n"
+        "  - FORBIDDEN permission tokens: authenticated, authenticated_user, logged_in, any_authenticated, public, anonymous, unauthenticated, guest, system.\n\n"
         "## REQUIRED TOP-LEVEL KEYS (ALL mandatory)\n"
         "Your JSON object MUST contain ALL of these keys:\n"
         "  1. \"screens\" - list of ScreenSpec objects (see SCREEN RULES below).\n"

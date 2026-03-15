@@ -43,6 +43,22 @@ from maf.workflow import (
 logger = logging.getLogger(__name__)
 
 
+def _is_transient_provider_error(exc: Exception) -> bool:
+    """Return True for retryable upstream/model provider outages.
+
+    Active mode should degrade to native for transient provider failures
+    (e.g. 503/UNAVAILABLE) rather than aborting the whole workflow.
+    """
+    text = str(exc or "").lower()
+    return any(tok in text for tok in (
+        "503",
+        "unavailable",
+        "deadline_exceeded",
+        "timeout",
+        "temporarily unavailable",
+    ))
+
+
 def _build_tools_for_role(role: str) -> list[Any]:
     """Return AF tool instances for the given role.
 
@@ -225,6 +241,7 @@ async def _run_gap_apply(*, db: Any, state: Any, brief: dict, run_id: str, sessi
         max_stories=int(state.max_stories or 50),
         rag_hits=rag_hits_dicts,
         rag_manifest_hash=state.pins.rag_manifest_hash,
+        rich_roles=getattr(state, "rich_roles", None),
     )
 
 
@@ -299,6 +316,20 @@ async def run_node(
             "parse_errors": [],
         }
     except Exception as exc:
+        if mode == "active" and _is_transient_provider_error(exc):
+            logger.warning(
+                "run_node active transient error [%s]: %s - falling back to native",
+                node_id,
+                exc,
+            )
+            return {
+                "ok": False,
+                "node_id": node_id,
+                "mode": mode,
+                "output": None,
+                "usage": {},
+                "parse_errors": [str(exc)],
+            }
         if mode == "shadow":
             logger.warning("run_node shadow error [%s]: %s", node_id, exc)
             return {"ok": False, "node_id": node_id, "mode": mode, "output": None, "usage": {}, "parse_errors": [str(exc)]}

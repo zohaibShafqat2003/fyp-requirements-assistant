@@ -57,6 +57,15 @@ class BriefInput(BaseModel):
 
     )
 
+    roles: List[str] = Field(
+
+        default_factory=list,
+
+        description="User-declared actor roles from the brief (e.g. ['Admin', 'Doctor', 'Nurse']). "
+                    "When non-empty, DDA builds agents from these roles instead of the ontology catalog.",
+
+    )
+
 
 
 

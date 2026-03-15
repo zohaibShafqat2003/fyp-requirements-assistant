@@ -223,10 +223,13 @@ async def run_gap_agent_af(
     max_stories: int = 50,
     rag_hits: list[dict[str, Any]] | None,
     rag_manifest_hash: str | None,
+    rich_roles: list[str] | None = None,
 ) -> AgentResult:
     brief_d = dict(brief or {})
 
     _stories_d = list(stories or [])
+    _allowed_roles = sorted({str(r).strip() for r in list(rich_roles or []) if str(r).strip()})
+    _allowed_roles_text = ", ".join(_allowed_roles) if _allowed_roles else "(none provided)"
 
     if af_mock_mode():
         # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
@@ -286,6 +289,10 @@ async def run_gap_agent_af(
         "You are the Gap Remediation Agent.\n"
         "Return ONLY valid JSON matching this exact JSON Schema. "
         "No prose, no markdown, no code fences.\n"
+        "## ROLE GOVERNANCE (MANDATORY)\n"
+        f"Allowed personas for this run: [{_allowed_roles_text}]\n"
+        "  - In add_story and update_story actions, persona MUST be one of Allowed personas.\n"
+        "  - Do NOT emit legacy ontology personas (e.g. Lab Technician, Billing Operator, Clerk, Staff) unless they are explicitly in Allowed personas.\n\n"
         f"Schema: {_schema_json}\n\n"
         "## OUTPUT FORMAT: PATCH ACTIONS (not a full story list)\n"
         "Do NOT return the full story list.  Instead return an \"actions\" array.\n"

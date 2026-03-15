@@ -95,224 +95,110 @@ from maf.tools.compose import tool_compose_bundle as _maf_tool_compose_bundle
 
 from maf.providers.rag_provider import inject_rag
 
-from maf.state.contracts import ArtifactRef, RagHitMaf, RagHits, UIUXPack, DevPlan, RoutingState, LoopRecord
+from maf.state.contracts import (
+    ArtifactRef,
+    RagHitMaf,
+    RagHits,
+    UIUXPack,
+    DevPlan,
+    RoutingState,
+    LoopRecord,
+    CanonicalRoleState,
+    RunState,
+)
 
 from maf.state.threads import append_message, load_thread
-
 from maf.state.hashing import (
-
     compute_workflow_version as _compute_workflow_version,
-
     compute_prompts_version as _compute_prompts_version,
-
     compute_rules_version as _compute_rules_version,
-
 )
 
 from maf.workflow import (
-
     NODE_A,
-
     NODE_B,
-
     DDA_PREPARE,
-
     RAG_SEARCH,
-
     SYSTEM_ANALYZE,
-
     BUSINESS_ANALYZE,
-
     UIUX_DESIGN,
-
     LEADDEV_PLAN,
-
     VALIDATE,
-
     GAP_APPLY,
-
     COMPOSE,
-
     get_workflow_descriptor,
-
     new_state,
-
     node_a,
-
     node_b,
-
-    RunState,
-
 )
 
 
-
-# Ordered step sequence used for progress calculation in debug state events.
-
-_STEP_SEQUENCE = [
-
-    NODE_A, NODE_B, DDA_PREPARE, RAG_SEARCH,
-
-    SYSTEM_ANALYZE, BUSINESS_ANALYZE, UIUX_DESIGN,
-
-    LEADDEV_PLAN, VALIDATE, GAP_APPLY, COMPOSE,
-
-]
-
-_TOTAL_STEPS = len(_STEP_SEQUENCE)
-
-
-
-# Human-readable task hints per node — piggybacked into ui.node.progress trace events.
-
 _UI_NODE_MESSAGES: dict[str, str] = {
-
-    NODE_A:           "Parsing brief and extracting structured intent…",
-
-    NODE_B:           "Resolving domain context and setting scope…",
-
-    DDA_PREPARE:      "Running domain-driven analysis and story extraction…",
-
-    RAG_SEARCH:       "Grounding requirements with 14+ regulatory patterns…",
-
-    SYSTEM_ANALYZE:   "Deriving system constraints, NFRs, and data models…",
-
-    BUSINESS_ANALYZE: "Mapping business journeys, actors, and acceptance rules…",
-
-    UIUX_DESIGN:      "Building navigation map + screen acceptance contracts…",
-
-    LEADDEV_PLAN:     "Inferring API endpoints, auth roles, and validations…",
-
-    VALIDATE:         "Scoring stories against INVEST + ISO 25010 criteria…",
-
-    GAP_APPLY:        "Applying gap corrections from validation feedback…",
-
-    COMPOSE:          "Assembling final requirements bundle and artefacts…",
-
+    NODE_A:            "Initializing run metadata and deterministic state…",
+    NODE_B:            "Preparing core workflow context…",
+    DDA_PREPARE:       "Running domain-driven analysis and story extraction…",
+    RAG_SEARCH:        "Gathering relevant knowledge context…",
+    SYSTEM_ANALYZE:    "Analyzing system scope, constraints, and journeys…",
+    BUSINESS_ANALYZE:  "Mapping business journeys, actors, and acceptance rules…",
+    UIUX_DESIGN:       "Designing UI flows, screens, and interaction contracts…",
+    LEADDEV_PLAN:      "Drafting architecture, endpoints, and implementation plan…",
+    VALIDATE:          "Scoring stories against INVEST + ISO 25010 criteria…",
+    GAP_APPLY:         "Applying gap corrections from validation feedback…",
+    COMPOSE:           "Assembling final requirements bundle and artefacts…",
 }
 
 
-
-
-
 try:
-
     from db.session import SessionLocal  # type: ignore
-
 except Exception:  # pragma: no cover
-
     SessionLocal = None  # type: ignore
 
 
-
-
-
-# ---------------------------------------------------------------------------
-
-# Provenance helpers
-
-# ---------------------------------------------------------------------------
-
-
-
 def _stamp_provenance_pins(state: RunState, db: Any, run_id: str) -> RunState:
-
     """Compute and stamp workflow/prompts/rules_version onto state.pins.
 
-
-
     Safe: any individual hash failure is silently swallowed so it never blocks
-
-    agent execution.  Idempotent: already-set fields are left unchanged.
-
+    agent execution. Idempotent: already-set fields are left unchanged.
     """
-
     from pathlib import Path as _Path
 
-
-
     pins = state.pins
-
     updates: dict[str, str] = {}
 
-
-
-    # workflow_version — pure function of the static graph descriptor
-
     if pins.workflow_version is None:
-
         try:
-
             updates["workflow_version"] = _compute_workflow_version(get_workflow_descriptor())
-
         except Exception:
-
             pass
-
-
-
-    # prompts_version — hash of all prompt files under apps/api/prompts/v1
 
     if pins.prompts_version is None:
-
         try:
-
             _api_root = _Path(__file__).resolve().parent.parent
-
             updates["prompts_version"] = _compute_prompts_version(_api_root / "prompts" / "v1")
-
         except Exception:
-
             pass
-
-
-
-    # rules_version — hash of RULES.md + validation sources + thresholds
 
     if pins.rules_version is None:
-
         try:
-
             _repo_root = _Path(__file__).resolve().parents[3]
-
             _api_root = _Path(__file__).resolve().parent.parent
-
             _run_record = db.get(RunDB, run_id) if hasattr(db, "get") else None
-
             _cfg = (getattr(_run_record, "config_json", None) or {}) if _run_record else {}
-
             _thresholds = _cfg.get("thresholds") if isinstance(_cfg, dict) and isinstance(_cfg.get("thresholds"), dict) else {}
-
             updates["rules_version"] = _compute_rules_version(
-
                 _repo_root / "RULES.md",
-
                 thresholds=_thresholds,
-
                 domain_catalogs={
-
                     "validate_ambiguity_py": _api_root / "validate" / "ambiguity.py",
-
                     "validate_rules_py": _api_root / "validate" / "rules.py",
-
                 },
-
             )
-
         except Exception:
-
             pass
 
-
-
     if not updates:
-
         return state
-
     return state.model_copy(update={"pins": pins.model_copy(update=updates)})
-
-
-
 
 
 def _af_tools_enabled() -> bool:
@@ -380,175 +266,93 @@ async def _af_shadow_compare(
     """Emit an af.shadow_compare trace event comparing native vs AF output hashes."""
 
     try:
-
         from maf.agents._schema_guard import sha256_of_obj
 
-
-
         native_h = sha256_of_obj(native_v)
-
         af_h = sha256_of_obj(af_v)
-
         await emit_trace(
-
             db=db,
-
             session_id=session_id,
-
             run_id=run_id,
-
             agent="af",
-
             type="af.shadow_compare",
-
             data={
-
                 "node_id": node_id,
-
                 "native_sha256": native_h,
-
                 "af_sha256": af_h,
-
                 "equal": native_h == af_h,
-
             },
-
             node_id=node_id,
-
         )
-
     except Exception:
-
         pass
 
 
-
-
-
 async def tool_dda_prepare(
-
     *,
-
     db: Any,
-
     session_id: str,
-
     run_id: str,
-
     node_id: str,
-
     brief: dict[str, Any],
-
+    role_state: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-
     if _af_tools_enabled():
-
         from af.tools.dda_tools import tool_dda_prepare as _af_tool_dda_prepare
 
-
-
         return await _af_tool_dda_prepare(
-
             db=db,
-
             session_id=session_id,
-
             run_id=run_id,
-
             node_id=node_id,
-
             brief=brief,
-
+            role_state=role_state,
         )
 
-
-
     return await _maf_tool_dda_prepare(
-
         db=db,
-
         session_id=session_id,
-
         run_id=run_id,
-
         node_id=node_id,
-
         brief=brief,
-
+        role_state=role_state,
     )
 
 
-
-
-
 async def tool_rag_search(
-
     *,
-
     db: Any,
-
     session_id: str,
-
     run_id: str,
-
     node_id: str,
-
     domain: str,
-
     query: str,
-
     k: int,
-
     pinned_manifest_hash: str | None = None,
-
 ) -> dict[str, Any]:
-
     if _af_tools_enabled():
-
         from af.tools.rag_tools import tool_rag_search as _af_tool_rag_search
 
-
-
         return await _af_tool_rag_search(
-
             db=db,
-
             session_id=session_id,
-
             run_id=run_id,
-
             node_id=node_id,
-
             domain=domain,
-
             query=query,
-
             k=k,
-
             pinned_manifest_hash=pinned_manifest_hash,
-
         )
 
-
-
     return await _maf_tool_rag_search(
-
         db=db,
-
         session_id=session_id,
-
         run_id=run_id,
-
         node_id=node_id,
-
         domain=domain,
-
         query=query,
-
         k=k,
-
         pinned_manifest_hash=pinned_manifest_hash,
-
     )
 
 
@@ -1437,6 +1241,7 @@ async def run_with_maf(
 
     rich_brief: dict[str, Any] | None = None,
 
+    role_state: dict[str, Any] | None = None,
 ) -> MafRunResult:
 
     """
@@ -1641,130 +1446,75 @@ async def run_with_maf(
 
             state = new_state(run_id=run_id, session_id=session_id, brief=brief)
 
-            # ── Inject V2 rich_brief fields into initial state ────────────────
-
-            # NOTE: RunState has extra="forbid", so only inject fields declared on the model.
-
-            # domain_hint is conveyed through brief["domain_hint"] (set in the router), not here.
-
+            # Inject structured V2 fields when present.
             if rich_brief and rich_brief.get("schema_version") == "v2":
-
                 _rb_patch: dict[str, Any] = {}
-
                 if rich_brief.get("roles"):
-
                     _rb_patch["rich_roles"] = list(rich_brief["roles"])
-
                 if rich_brief.get("capabilities"):
-
                     _rb_patch["rich_capabilities"] = list(rich_brief["capabilities"])
-
                 if rich_brief.get("quality_flags"):
-
                     _rb_patch["rich_quality_flags"] = dict(rich_brief["quality_flags"])
-
                 if rich_brief.get("output_pack"):
-
                     _rb_patch["output_pack"] = rich_brief["output_pack"]
-
                 if rich_brief.get("depth"):
-
                     _rb_patch["depth"] = rich_brief["depth"]
-
                 if rich_brief.get("max_stories"):
-
                     _rb_patch["max_stories"] = int(rich_brief["max_stories"])
-
                 if rich_brief.get("primary_objective"):
-
                     _rb_patch["primary_objective"] = rich_brief["primary_objective"]
-
                 _rb_patch["rich_brief_schema_version"] = rich_brief.get("schema_version", "v2")
-
                 if _rb_patch:
-
                     state = state.model_copy(update=_rb_patch)
 
-                    logger.info(
+            # Apply canonical role governance state from router.
+            if role_state:
+                _canonical_roles = list(role_state.get("canonical_roles") or [])
+                state = state.model_copy(
+                    update={
+                        "role_state": CanonicalRoleState(**role_state),
+                        "allowed_roles": _canonical_roles,
+                    }
+                )
+                if _canonical_roles:
+                    state = state.model_copy(update={"rich_roles": _canonical_roles})
 
-                        "Injected V2 rich_brief into run state: domain=%s roles=%d caps=%d",
-
-                        rich_brief.get("domain", ""),
-
-                        len(_rb_patch.get("rich_roles", [])),
-
-                        len(_rb_patch.get("rich_capabilities", [])),
-
-                    )
-
-            latest_node_id: str | None = None
+            latest_node_id = None
 
         else:
 
             loaded_state = load_state_from_checkpoint(latest)
-
             if "session_id" not in loaded_state:
-
                 loaded_state["session_id"] = session_id
-
             state = RunState.model_validate(loaded_state)
 
-
-
-            # For older checkpoints (Phase 3), ensure a usable brief exists.
-
+            # For older checkpoints, ensure a usable brief exists.
             if state.brief is None:
-
                 state = state.model_copy(update={"brief": brief})
-
-
 
             latest_node_id = latest.node_id
 
-
-
             # Phase 7: load threads for audit on resume.
-
             _resumed_threads: dict[str, int] = {}
-
             try:
-
                 from maf.workflow import WORKFLOW_NODES
-
                 for _agent in WORKFLOW_NODES:
-
                     _thr = load_thread(db, run_id=run_id, agent_name=_agent)
-
                     if _thr:
-
                         _resumed_threads[_agent] = len(_thr)
-
             except Exception:
-
                 pass
 
-
-
             _thread_log(
-
                 agent_name="runner",
-
                 role="system",
-
                 content="resumed_from_checkpoint",
-
                 content_json={
-
                     "latest_node_id": latest_node_id,
-
                     "latest_idx": latest.idx,
-
                     "state_sha256": latest.state_sha256 or latest.state_hash,
-
                     "threads_loaded": _resumed_threads,
-
                 },
-
             )
 
 
@@ -2043,111 +1793,33 @@ async def run_with_maf(
 
                         brief=dict(state.brief or brief),
 
+                        role_state=(state.role_state.model_dump() if state.role_state else None),
+
                     )
 
                     state = state.model_copy(
-
                         update={
-
                             "domain_pack": out.get("domain_pack"),
-
                             "agent_kit": out.get("agent_kit"),
-
+                            "rich_roles": out.get("rich_roles") or state.rich_roles,
                         }
-
                     )
 
 
 
-                    # ── Inject V2 rich_roles into agent_kit ──────────────────────────────
 
-                    # If user explicitly selected actors/roles via the intake UI, they are
-
-                    # stored in state.rich_roles but the DDA factory never sees them.
-
-                    # Add any missing user roles as agent entries so SA, BA, and the
-
-                    # normalize_guard all use the user's intended personas.
-
-                    _rich_roles = list(state.rich_roles or [])
-
-                    if _rich_roles and state.agent_kit:
-
-                        _ak = dict(state.agent_kit)
-
-                        _dom_id = (
-
-                            (state.domain_pack or {}).get("ontology_ref", "generic-v1")
-
-                            .split("-v")[0]
-
+                    _dda_roles = sorted(
+                        str(a.get("role") or "")
+                        for a in ((state.agent_kit or {}).get("agents") or [])
+                        if str(a.get("role") or "").strip()
+                    )
+                    _allowed_roles = sorted(r for r in (state.allowed_roles or []) if str(r).strip())
+                    if _allowed_roles and _dda_roles != _allowed_roles:
+                        logger.warning(
+                            "dda_agent_roles_not_equal_to_canonical_roles: dda=%s allowed=%s",
+                            _dda_roles,
+                            _allowed_roles,
                         )
-
-                        _existing_lower = {
-
-                            str(a.get("role", "")).lower()
-
-                            for a in (_ak.get("agents") or [])
-
-                        }
-
-                        _injected: list[dict[str, Any]] = []
-
-                        for _r in _rich_roles:
-
-                            _rn = _r.strip()
-
-                            if _rn.lower() not in _existing_lower:
-
-                                _injected.append({
-
-                                    "id": f"dda:{_dom_id}:{_rn.lower().replace(' ', '_')}:v1",
-
-                                    "role": _rn,
-
-                                    "persona": (
-
-                                        f"Represents a {_rn} interacting with the "
-
-                                        f"{_dom_id} system."
-
-                                    ),
-
-                                    "goals": [
-
-                                        f"Perform {_rn} responsibilities in the "
-
-                                        f"{_dom_id} domain."
-
-                                    ],
-
-                                    "guardrails": [],
-
-                                    "kp_ids": [],
-
-                                    "tools": ["rag.search"],
-
-                                    "triggers": ["after_domain_detection"],
-
-                                    "version": 1,
-
-                                })
-
-                        if _injected:
-
-                            _ak["agents"] = list(_ak.get("agents") or []) + _injected
-
-                            state = state.model_copy(update={"agent_kit": _ak})
-
-                            logger.info(
-
-                                "Injected %d user role(s) into agent_kit from rich_roles: %s",
-
-                                len(_injected),
-
-                                [a["role"] for a in _injected],
-
-                            )
 
 
 
@@ -2327,7 +1999,7 @@ async def run_with_maf(
 
                         from maf.agents.system_analyst import canonicalize_journeys as _canon_j
 
-                        from maf.agents.normalize_guard import _resolve_persona, CANONICAL_PERSONAS
+                        from maf.agents.normalize_guard import _resolve_persona
 
                         _af_cj = list(context_pack.get("core_journeys") or [])
 
@@ -2339,13 +2011,23 @@ async def run_with_maf(
 
                         if _af_kp:
 
+                            _allowed_persona_map = {
+
+                                str(r).strip().lower(): str(r).strip()
+
+                                for r in (state.rich_roles or [])
+
+                                if str(r).strip()
+
+                            } or None
+
                             _seen_p: set[str] = set()
 
                             _clean_p: list[str] = []
 
                             for _rp in _af_kp:
 
-                                _cp, _ = _resolve_persona(_rp.strip())
+                                _cp, _ = _resolve_persona(_rp.strip(), allowed_personas=_allowed_persona_map)
 
                                 if _cp.lower() not in _seen_p:
 
@@ -3007,6 +2689,47 @@ async def run_with_maf(
 
                         uiux_pack = dict(af_res["output"])
 
+                    # Canonicalize UI permission roles to brief-governed canonical roles.
+                    _allowed_permission_map = {
+                        str(r).strip().lower(): str(r).strip()
+                        for r in (state.rich_roles or [])
+                        if str(r).strip()
+                    }
+                    if _allowed_permission_map and isinstance(uiux_pack, dict):
+                        from maf.agents.normalize_guard import _resolve_persona
+
+                        _screens_tmp = uiux_pack.get("screens") or []
+                        for _sc in _screens_tmp:
+                            if not isinstance(_sc, dict):
+                                continue
+                            _raw_permissions = list(_sc.get("permissions_required") or [])
+                            if not _raw_permissions:
+                                continue
+                            _clean_permissions: list[str] = []
+                            _seen_permissions: set[str] = set()
+                            for _raw_role in _raw_permissions:
+                                _role_text = str(_raw_role or "").strip()
+                                if not _role_text:
+                                    continue
+                                _canon_role, _ = _resolve_persona(
+                                    _role_text,
+                                    allowed_personas=_allowed_permission_map,
+                                )
+                                _canon_key = _canon_role.strip().lower()
+                                if _canon_key not in _allowed_permission_map:
+                                    logger.warning(
+                                        "uiux_permission_role_dropped_not_allowed: screen=%s role=%s",
+                                        _sc.get("screen_id"),
+                                        _role_text,
+                                    )
+                                    continue
+                                _canon_display = _allowed_permission_map[_canon_key]
+                                if _canon_key in _seen_permissions:
+                                    continue
+                                _seen_permissions.add(_canon_key)
+                                _clean_permissions.append(_canon_display)
+                            _sc["permissions_required"] = _clean_permissions
+
 
 
                     # ── Rebuild top-level ui_acceptance_criteria from screens if empty ────────
@@ -3311,6 +3034,62 @@ async def run_with_maf(
 
                         dev_plan = dict(af_res["output"])
 
+                        # Canonicalize endpoint authz roles to brief-governed canonical roles.
+                        _allowed_authz_map = {
+                            str(r).strip().lower(): str(r).strip()
+                            for r in (state.rich_roles or [])
+                            if str(r).strip()
+                        }
+                        if _allowed_authz_map:
+                            from maf.agents.normalize_guard import _resolve_persona
+
+                            _pseudo_auth_tokens = {
+                                "authenticated",
+                                "authenticated_user",
+                                "logged_in",
+                                "any_authenticated",
+                                "public",
+                                "anonymous",
+                                "unauthenticated",
+                                "guest",
+                            }
+
+                            def _clean_endpoint_authz(_ep: dict[str, Any]) -> None:
+                                _raw_roles = list(_ep.get("authz") or _ep.get("authz_roles") or [])
+                                if not _raw_roles:
+                                    return
+                                _clean_roles: list[str] = []
+                                _seen_roles: set[str] = set()
+                                for _raw_role in _raw_roles:
+                                    _role_text = str(_raw_role or "").strip()
+                                    if not _role_text:
+                                        continue
+                                    _low = _role_text.lower()
+                                    if _low in _pseudo_auth_tokens:
+                                        continue
+                                    _canon, _ = _resolve_persona(_role_text, allowed_personas=_allowed_authz_map)
+                                    _ck = _canon.strip().lower()
+                                    if _ck not in _allowed_authz_map:
+                                        logger.warning(
+                                            "leaddev_endpoint_authz_role_dropped_not_allowed: endpoint=%s role=%s",
+                                            _ep.get("endpoint_id") or _ep.get("id"),
+                                            _role_text,
+                                        )
+                                        continue
+                                    _display = _allowed_authz_map[_ck]
+                                    if _ck in _seen_roles:
+                                        continue
+                                    _seen_roles.add(_ck)
+                                    _clean_roles.append(_display)
+                                _ep["authz"] = _clean_roles
+
+                            for _ep in (dev_plan.get("endpoints") or []):
+                                if isinstance(_ep, dict):
+                                    _clean_endpoint_authz(_ep)
+                            for _ep in (dev_plan.get("api_endpoints") or []):
+                                if isinstance(_ep, dict):
+                                    _clean_endpoint_authz(_ep)
+
                         # Safety net: if the LLM didn't generate ui_contracts (e.g. schema
 
                         # non-compliance on first run), fall back to the native plan's contracts
@@ -3320,6 +3099,63 @@ async def run_with_maf(
                         if not dev_plan.get("ui_contracts"):
 
                             dev_plan["ui_contracts"] = native_dev_plan.get("ui_contracts", [])
+
+                    # Canonicalize endpoint authz roles for both native and AF-active plans.
+                    _allowed_authz_map_all = {
+                        str(r).strip().lower(): str(r).strip()
+                        for r in (state.rich_roles or [])
+                        if str(r).strip()
+                    }
+                    if _allowed_authz_map_all:
+                        from maf.agents.normalize_guard import _resolve_persona
+
+                        _pseudo_auth_tokens_all = {
+                            "authenticated",
+                            "authenticated_user",
+                            "logged_in",
+                            "any_authenticated",
+                            "public",
+                            "anonymous",
+                            "unauthenticated",
+                            "guest",
+                            "system",
+                        }
+
+                        def _clean_endpoint_authz_all(_ep: dict[str, Any]) -> None:
+                            _raw_roles = list(_ep.get("authz") or _ep.get("authz_roles") or [])
+                            if not _raw_roles:
+                                return
+                            _clean_roles: list[str] = []
+                            _seen_roles: set[str] = set()
+                            for _raw_role in _raw_roles:
+                                _role_text = str(_raw_role or "").strip()
+                                if not _role_text:
+                                    continue
+                                _low = _role_text.lower()
+                                if _low in _pseudo_auth_tokens_all:
+                                    continue
+                                _canon, _ = _resolve_persona(_role_text, allowed_personas=_allowed_authz_map_all)
+                                _ck = _canon.strip().lower()
+                                if _ck not in _allowed_authz_map_all:
+                                    logger.warning(
+                                        "leaddev_endpoint_authz_role_dropped_not_allowed: endpoint=%s role=%s",
+                                        _ep.get("endpoint_id") or _ep.get("id"),
+                                        _role_text,
+                                    )
+                                    continue
+                                _display = _allowed_authz_map_all[_ck]
+                                if _ck in _seen_roles:
+                                    continue
+                                _seen_roles.add(_ck)
+                                _clean_roles.append(_display)
+                            _ep["authz"] = _clean_roles
+
+                        for _ep in (dev_plan.get("endpoints") or []):
+                            if isinstance(_ep, dict):
+                                _clean_endpoint_authz_all(_ep)
+                        for _ep in (dev_plan.get("api_endpoints") or []):
+                            if isinstance(_ep, dict):
+                                _clean_endpoint_authz_all(_ep)
 
 
 
@@ -3698,24 +3534,31 @@ async def run_with_maf(
 
 
                     state = state.model_copy(
-
                         update={
-
                             "stories": deduped_stories,
-
                             "quality_report": quality_report,
-
                             "gap_report": gap_report,
-
                             "quality_score_prev": prev_score,
-
                             "quality_score": score,
-
                             "routing": (state.routing or None),
-
                         }
-
                     )
+
+                    _allowed_set = set(state.allowed_roles or [])
+                    if _allowed_set:
+                        from validate.cross_checks import run_governance_checks
+
+                        _gov = run_governance_checks(
+                            state_dict=state.model_dump(),
+                            stories=list(state.stories or []),
+                            uiux_pack=(state.uiux_pack.model_dump() if state.uiux_pack else None),
+                            dev_plan=(state.dev_plan.model_dump() if state.dev_plan else None),
+                            allowed_roles=_allowed_set,
+                        )
+                        if _gov:
+                            _high = [v for v in _gov if (v.get("severity") == "high")]
+                            if _high:
+                                logger.warning("governance_hard_gate: %d high violations", len(_high))
 
 
 
@@ -4001,7 +3844,38 @@ async def run_with_maf(
 
                             # Accept AF stories — count meets the dynamic baseline floor.
 
-                            new_stories = list(s)
+                            _af_gap_stories = list(s)
+                            from maf.agents.normalize_guard import normalize_ba_output
+
+                            _gap_cp = state.context_pack or {}
+                            _norm_allowed = list(
+                                dict.fromkeys(
+                                    [p for p in list((_gap_cp.get("key_personas") or [])) if p]
+                                    + [r for r in list(state.rich_roles or []) if r]
+                                )
+                            )
+                            _gap_norm = normalize_ba_output(
+                                _af_gap_stories,
+                                allowed_personas=_norm_allowed or None,
+                            )
+                            new_stories = _gap_norm.stories
+
+                            _allowed_set = {
+                                str(r).strip() for r in (state.rich_roles or []) if str(r).strip()
+                            }
+                            if _allowed_set:
+                                _filtered_stories: list[dict[str, Any]] = []
+                                for _st in new_stories:
+                                    _persona = str((_st.get("persona") or "")).strip()
+                                    if _persona and _persona not in _allowed_set:
+                                        logger.warning(
+                                            "gap_apply_story_dropped_not_allowed_persona: story=%s persona=%s",
+                                            _st.get("id"),
+                                            _persona,
+                                        )
+                                        continue
+                                    _filtered_stories.append(_st)
+                                new_stories = _filtered_stories
 
                         elif isinstance(s, list):
 

@@ -163,6 +163,7 @@ def validate_outputs(
         domain=domain,
         ontology_ref=ontology_ref,
         expected_journeys=core_journeys or None,
+        expected_roles=key_personas or None,
     )
 
     # ── Downgrade global_summary.status if high-severity coverage gaps exist ──
@@ -207,7 +208,7 @@ def validate_outputs(
     _total_artifacts = max(
         len(((_uiux_dict or {}).get("screens") or []))
         + len(((_uiux_dict or {}).get("ui_contracts") or []))
-        + len(((_devplan_dict or {}).get("endpoints") or []))
+        + len(((_devplan_dict or {}).get("api_endpoints") or ((_devplan_dict or {}).get("endpoints") or [])))
         + len(stories or []),
         1,
     )

@@ -58,6 +58,7 @@ ROLE_ALIAS_MAP: dict[str, str] = {
     "compliance officer":     "Auditor",
     "it admin":               "Admin",
     "it administrator":       "Admin",
+    "system":                 "Admin",
     # lab / clinical specialties → explicit roles when in brief, otherwise map to Staff
     "lab technician":         "Staff",
     "pharmacist":             "Staff",
@@ -141,6 +142,7 @@ _PERSONA_SYNONYMS: dict[str, str] = {
     "it administrator":        "admin",
 
     "operations manager":      "admin",
+    "system":                  "admin",
 
     # clerk drift
 
@@ -199,6 +201,9 @@ _PERSONA_SYNONYMS: dict[str, str] = {
     "accountant":              "billing operator",
 
     "accounts clerk":          "billing operator",
+    "healthcare staff":        "admin",
+    "staff member":            "admin",
+    "hospital staff":          "admin",
 
     # generic user → keep as-is; domain fallback handles mapping
 
@@ -440,6 +445,14 @@ def _resolve_persona(
 
         return result, result != raw.strip()
 
+    # 1b. Authoritative role alias map fallback.
+    role_alias = ROLE_ALIAS_MAP.get(low)
+    if role_alias:
+        role_alias_key = role_alias.strip().lower()
+        if role_alias_key in _allowed:
+            logger.info("persona_role_alias_applied: '%s' -> '%s'", raw, _allowed[role_alias_key])
+            return _allowed[role_alias_key], True
+
 
 
     # 2. Synonym map → allowed list
@@ -451,6 +464,24 @@ def _resolve_persona(
         logger.info("persona_synonym_applied: '%s' -> '%s'", raw, _allowed[canon_key])
 
         return _allowed[canon_key], True
+
+    if canon_key:
+        # If a synonym points to a persona that's not in the current allowed set,
+        # attempt one more remap through ROLE_ALIAS_MAP (e.g. billing operator -> admin).
+        for candidate in (canon_key, CANONICAL_PERSONAS.get(canon_key, "").strip().lower()):
+            if not candidate:
+                continue
+            role_alias = ROLE_ALIAS_MAP.get(candidate)
+            if not role_alias:
+                continue
+            role_alias_key = role_alias.strip().lower()
+            if role_alias_key in _allowed:
+                logger.info(
+                    "persona_synonym_then_role_alias_applied: '%s' -> '%s'",
+                    raw,
+                    _allowed[role_alias_key],
+                )
+                return _allowed[role_alias_key], True
 
 
 

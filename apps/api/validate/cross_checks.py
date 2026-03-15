@@ -17,6 +17,12 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
+def _devplan_endpoints(dev_plan: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Return endpoint list from either canonical or legacy dev-plan keys."""
+    dp = dev_plan or {}
+    return (dp.get("api_endpoints") or dp.get("endpoints") or [])
+
+
 # ── 1. Tasks with empty story_ids ────────────────────────────────────────────
 
 # Categories that represent NFR-driven cross-cutting infrastructure.
@@ -298,7 +304,7 @@ def run_cross_artifact_checks(
     """Run all cross-artifact orphan checks and return a structured report."""
     screens: list[dict[str, Any]] = (uiux_pack or {}).get("screens") or []
     ui_contracts: list[dict[str, Any]] = (uiux_pack or {}).get("ui_contracts") or []
-    endpoints: list[dict[str, Any]] = (dev_plan or {}).get("endpoints") or []
+    endpoints: list[dict[str, Any]] = _devplan_endpoints(dev_plan)
 
     issues: list[TraceabilityIssue] = []
     issues.extend(check_orphan_stories(stories, screens, endpoints))
@@ -363,9 +369,24 @@ def check_endpoint_roles(
     allowed_roles: set[str],
 ) -> list[dict[str, Any]]:
     """Return violations for endpoint authz roles not in the canonical allowed set."""
+    system_auth_scopes = {
+        "authenticated",
+        "authenticated_user",
+        "logged_in",
+        "any_authenticated",
+        "public",
+        "service",
+        "system",
+        "anonymous",
+        "guest",
+        "unauthenticated",
+    }
     violations: list[dict[str, Any]] = []
-    for ep in ((dev_plan or {}).get("endpoints") or []):
+    for ep in _devplan_endpoints(dev_plan):
         for role in (ep.get("authz") or ep.get("authz_roles") or []):
+            role_l = str(role or "").strip().lower()
+            if role in allowed_roles or role_l in system_auth_scopes:
+                continue
             if role not in allowed_roles:
                 violations.append({
                     "rule": "endpoint_authz_role_not_allowed",

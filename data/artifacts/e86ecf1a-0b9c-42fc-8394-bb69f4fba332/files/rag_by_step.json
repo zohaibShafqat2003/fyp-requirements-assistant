@@ -1,0 +1,470 @@
+{
+  "Business_Analyze":{
+    "hits":[
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2342",
+        "journey":null,
+        "persona":null,
+        "score":0.4969314932823181,
+        "source":"",
+        "title":"View and update personal care information"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2347",
+        "journey":null,
+        "persona":null,
+        "score":0.47871893644332886,
+        "source":"",
+        "title":"Access and update patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2366",
+        "journey":null,
+        "persona":null,
+        "score":0.47777920961380005,
+        "source":"",
+        "title":"View and update health data to reduce errors"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2355",
+        "journey":null,
+        "persona":null,
+        "score":0.4743610620498657,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2345",
+        "journey":null,
+        "persona":null,
+        "score":0.46859249472618103,
+        "source":"",
+        "title":"Manage patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2346",
+        "journey":null,
+        "persona":null,
+        "score":0.4551483392715454,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2351",
+        "journey":null,
+        "persona":null,
+        "score":0.4460751414299011,
+        "source":"",
+        "title":"Review and update patient care information"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2373",
+        "journey":null,
+        "persona":null,
+        "score":0.4402179718017578,
+        "source":"",
+        "title":"View and update health data to reduce errors"
+      }
+    ],
+    "k":8,
+    "query":"Hospital Management Healthsynch — Telehealth & Remote Patient Monitoring To provide a comprehensive telehealth platform that enables secure remote patient monitoring, seamless video consultations, and real-time vital tracking to improve chronic care management and reduce hospital readmissions., enables Admin, Auditor, Care Coordinator, Doctor, IoT Device Technician, Nurse, and Patient to perform core workflows, with support for Telemedicine, EHR / Patient Records, Appointments, Billing & Claims, and Remote IoT Device Management. healthcare user stories acceptance criteria roles flows"
+  },
+  "Gap_Apply":{
+    "hits":[
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2347",
+        "journey":null,
+        "persona":null,
+        "score":0.5421644449234009,
+        "source":"",
+        "title":"Access and update patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2355",
+        "journey":null,
+        "persona":null,
+        "score":0.5205222368240356,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2366",
+        "journey":null,
+        "persona":null,
+        "score":0.5201425552368164,
+        "source":"",
+        "title":"View and update health data to reduce errors"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2342",
+        "journey":null,
+        "persona":null,
+        "score":0.5086300373077393,
+        "source":"",
+        "title":"View and update personal care information"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2346",
+        "journey":null,
+        "persona":null,
+        "score":0.5032923817634583,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2345",
+        "journey":null,
+        "persona":null,
+        "score":0.4870964586734772,
+        "source":"",
+        "title":"Manage patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2373",
+        "journey":null,
+        "persona":null,
+        "score":0.4829328656196594,
+        "source":"",
+        "title":"View and update health data to reduce errors"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2374",
+        "journey":null,
+        "persona":null,
+        "score":0.4771558344364166,
+        "source":"",
+        "title":"Review and update health data to enhance safety"
+      }
+    ],
+    "k":8,
+    "query":"Hospital Management Healthsynch — Telehealth & Remote Patient Monitoring To provide a comprehensive telehealth platform that enables secure remote patient monitoring, seamless video consultations, and real-time vital tracking to improve chronic care management and reduce hospital readmissions., enables Admin, Auditor, Care Coordinator, Doctor, IoT Device Technician, Nurse, and Patient to perform core workflows, with support for Telemedicine, EHR / Patient Records, Appointments, Billing & Claims, and Remote IoT Device Management. healthcare gap remediation patch actions coverage"
+  },
+  "LeadDev_Plan":{
+    "hits":[
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2347",
+        "journey":null,
+        "persona":null,
+        "score":0.5577288866043091,
+        "source":"",
+        "title":"Access and update patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2355",
+        "journey":null,
+        "persona":null,
+        "score":0.5561099052429199,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2366",
+        "journey":null,
+        "persona":null,
+        "score":0.5490099191665649,
+        "source":"",
+        "title":"View and update health data to reduce errors"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2345",
+        "journey":null,
+        "persona":null,
+        "score":0.5473525524139404,
+        "source":"",
+        "title":"Manage patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2346",
+        "journey":null,
+        "persona":null,
+        "score":0.5402691960334778,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2342",
+        "journey":null,
+        "persona":null,
+        "score":0.5363340377807617,
+        "source":"",
+        "title":"View and update personal care information"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2373",
+        "journey":null,
+        "persona":null,
+        "score":0.529352605342865,
+        "source":"",
+        "title":"View and update health data to reduce errors"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2374",
+        "journey":null,
+        "persona":null,
+        "score":0.5118854641914368,
+        "source":"",
+        "title":"Review and update health data to enhance safety"
+      }
+    ],
+    "k":8,
+    "query":"Hospital Management Healthsynch — Telehealth & Remote Patient Monitoring To provide a comprehensive telehealth platform that enables secure remote patient monitoring, seamless video consultations, and real-time vital tracking to improve chronic care management and reduce hospital readmissions., enables Admin, Auditor, Care Coordinator, Doctor, IoT Device Technician, Nurse, and Patient to perform core workflows, with support for Telemedicine, EHR / Patient Records, Appointments, Billing & Claims, and Remote IoT Device Management. healthcare api endpoints database schema rbac services"
+  },
+  "System_Analyze":{
+    "hits":[
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2342",
+        "journey":null,
+        "persona":null,
+        "score":0.5206630229949951,
+        "source":"",
+        "title":"View and update personal care information"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2347",
+        "journey":null,
+        "persona":null,
+        "score":0.5121870636940002,
+        "source":"",
+        "title":"Access and update patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2366",
+        "journey":null,
+        "persona":null,
+        "score":0.5121602416038513,
+        "source":"",
+        "title":"View and update health data to reduce errors"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2355",
+        "journey":null,
+        "persona":null,
+        "score":0.5103071928024292,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2346",
+        "journey":null,
+        "persona":null,
+        "score":0.4976379871368408,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2345",
+        "journey":null,
+        "persona":null,
+        "score":0.49631935358047485,
+        "source":"",
+        "title":"Manage patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2373",
+        "journey":null,
+        "persona":null,
+        "score":0.4821945130825043,
+        "source":"",
+        "title":"View and update health data to reduce errors"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2374",
+        "journey":null,
+        "persona":null,
+        "score":0.47280246019363403,
+        "source":"",
+        "title":"Review and update health data to enhance safety"
+      }
+    ],
+    "k":8,
+    "query":"Hospital Management Healthsynch — Telehealth & Remote Patient Monitoring To provide a comprehensive telehealth platform that enables secure remote patient monitoring, seamless video consultations, and real-time vital tracking to improve chronic care management and reduce hospital readmissions., enables Admin, Auditor, Care Coordinator, Doctor, IoT Device Technician, Nurse, and Patient to perform core workflows, with support for Telemedicine, EHR / Patient Records, Appointments, Billing & Claims, and Remote IoT Device Management. healthcare requirements domain glossary workflows"
+  },
+  "UIUX_Design":{
+    "hits":[
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2342",
+        "journey":null,
+        "persona":null,
+        "score":0.538215160369873,
+        "source":"",
+        "title":"View and update personal care information"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2366",
+        "journey":null,
+        "persona":null,
+        "score":0.5189939141273499,
+        "source":"",
+        "title":"View and update health data to reduce errors"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2347",
+        "journey":null,
+        "persona":null,
+        "score":0.5098623037338257,
+        "source":"",
+        "title":"Access and update patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2355",
+        "journey":null,
+        "persona":null,
+        "score":0.5032536387443542,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2345",
+        "journey":null,
+        "persona":null,
+        "score":0.4981815814971924,
+        "source":"",
+        "title":"Manage patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2373",
+        "journey":null,
+        "persona":null,
+        "score":0.4949730932712555,
+        "source":"",
+        "title":"View and update health data to reduce errors"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2346",
+        "journey":null,
+        "persona":null,
+        "score":0.48568370938301086,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2374",
+        "journey":null,
+        "persona":null,
+        "score":0.4856199324131012,
+        "source":"",
+        "title":"Review and update health data to enhance safety"
+      }
+    ],
+    "k":8,
+    "query":"Hospital Management Healthsynch — Telehealth & Remote Patient Monitoring To provide a comprehensive telehealth platform that enables secure remote patient monitoring, seamless video consultations, and real-time vital tracking to improve chronic care management and reduce hospital readmissions., enables Admin, Auditor, Care Coordinator, Doctor, IoT Device Technician, Nurse, and Patient to perform core workflows, with support for Telemedicine, EHR / Patient Records, Appointments, Billing & Claims, and Remote IoT Device Management. healthcare ui ux guidelines screens forms validation patterns"
+  },
+  "Validate":{
+    "hits":[
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2347",
+        "journey":null,
+        "persona":null,
+        "score":0.5109841823577881,
+        "source":"",
+        "title":"Access and update patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2366",
+        "journey":null,
+        "persona":null,
+        "score":0.5061591267585754,
+        "source":"",
+        "title":"View and update health data to reduce errors"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2342",
+        "journey":null,
+        "persona":null,
+        "score":0.5046005249023438,
+        "source":"",
+        "title":"View and update personal care information"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2355",
+        "journey":null,
+        "persona":null,
+        "score":0.49886393547058105,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2346",
+        "journey":null,
+        "persona":null,
+        "score":0.4903099536895752,
+        "source":"",
+        "title":"Access and update patient health data efficiently"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2351",
+        "journey":null,
+        "persona":null,
+        "score":0.48760393261909485,
+        "source":"",
+        "title":"Review and update patient care information"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2345",
+        "journey":null,
+        "persona":null,
+        "score":0.48571470379829407,
+        "source":"",
+        "title":"Manage patient health data"
+      },
+      {
+        "domain":"hospital",
+        "id":"hospital#hosp-story-2374",
+        "journey":null,
+        "persona":null,
+        "score":0.48425963521003723,
+        "source":"",
+        "title":"Review and update health data to enhance safety"
+      }
+    ],
+    "k":8,
+    "query":"Hospital Management Healthsynch — Telehealth & Remote Patient Monitoring To provide a comprehensive telehealth platform that enables secure remote patient monitoring, seamless video consultations, and real-time vital tracking to improve chronic care management and reduce hospital readmissions., enables Admin, Auditor, Care Coordinator, Doctor, IoT Device Technician, Nurse, and Patient to perform core workflows, with support for Telemedicine, EHR / Patient Records, Appointments, Billing & Claims, and Remote IoT Device Management. healthcare quality checklist coverage gaps duplicates"
+  }
+}

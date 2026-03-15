@@ -55,19 +55,42 @@ def _validate_endpoint_roles(
 ) -> list[str]:
     """Phase 6: Filter endpoint authz roles against the canonical allowed set.
 
-    Roles not in `allowed` AND not in ROLE_ALIAS_MAP are dropped with a warning.
-    Returns the cleaned authz list (never empty — falls back to ["authenticated"]).
+    Roles not in `allowed` AND not in ROLE_ALIAS_MAP are dropped.
+    Pseudo auth markers (e.g. 'authenticated') are silently removed.
+    Returns the cleaned authz list (never empty — falls back to one canonical role).
     """
     if not allowed:
         return authz
-    bad = [r for r in authz if r not in allowed and r.lower() not in ROLE_ALIAS_MAP]
+    _pseudo_tokens = {
+        "authenticated",
+        "authenticated_user",
+        "logged_in",
+        "any_authenticated",
+        "public",
+        "anonymous",
+        "unauthenticated",
+        "guest",
+        "system",
+    }
+
+    bad = [
+        r for r in authz
+        if r not in allowed and r.lower() not in ROLE_ALIAS_MAP and r.lower() not in _pseudo_tokens
+    ]
     if bad:
         logger.warning(
             "endpoint_authz_role_not_allowed: endpoint=%s roles=%s",
             endpoint_id, bad,
         )
-    clean = [r for r in authz if r not in bad]
-    return clean if clean else ["authenticated"]
+    clean = [
+        r for r in authz
+        if r not in bad and r.lower() not in _pseudo_tokens
+    ]
+    if clean:
+        return clean
+    # Never emit pseudo roles into governance; pick a stable canonical fallback.
+    fallback = "Admin" if "Admin" in allowed else sorted(allowed)[0]
+    return [fallback]
 
 
 # ── Standard fields every entity gets ─────────────────────────────────────────

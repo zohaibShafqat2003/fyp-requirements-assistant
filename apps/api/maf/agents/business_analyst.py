@@ -42,6 +42,78 @@ JOURNEY_PERSONA_MAP: dict[str, list[str]] = {
 }
 
 
+def _canonical_brief_role(
+    raw_role: str,
+    brief_roles: set[str],
+    alias_map: dict[str, str],
+) -> str | None:
+    """Resolve a role string to a canonical role present in brief_roles."""
+    role = str(raw_role or "").strip()
+    if not role:
+        return None
+    if role in brief_roles:
+        return role
+
+    # Case-insensitive exact match to preserve brief display casing.
+    low = role.lower()
+    for br in brief_roles:
+        if br.lower() == low:
+            return br
+
+    aliased = alias_map.get(low)
+    if aliased and aliased in brief_roles:
+        return aliased
+    return None
+
+
+def _journey_allowed_personas(
+    journey: str,
+    brief_roles: set[str],
+    alias_map: dict[str, str],
+) -> list[str]:
+    """Build a journey-specific allowlist projected onto canonical brief roles."""
+    projected: list[str] = []
+    seen: set[str] = set()
+
+    def _add(candidate: str) -> None:
+        resolved = _canonical_brief_role(candidate, brief_roles, alias_map)
+        if not resolved:
+            return
+        key = resolved.lower()
+        if key in seen:
+            return
+        seen.add(key)
+        projected.append(resolved)
+
+    for p in JOURNEY_PERSONA_MAP.get(journey, []):
+        _add(p)
+
+    low_journey = str(journey or "").lower()
+    if "appointment" in low_journey:
+        for p in ["Patient", "Doctor", "Nurse", "Care Coordinator", "Admin", "Clerk"]:
+            _add(p)
+    if "audit" in low_journey or "compliance" in low_journey:
+        for p in ["Auditor", "Admin", "Compliance Officer"]:
+            _add(p)
+    if "clinical" in low_journey:
+        for p in ["Doctor", "Nurse", "Lab Technician"]:
+            _add(p)
+    if "lab" in low_journey:
+        for p in ["Lab Technician", "Doctor", "Nurse"]:
+            _add(p)
+    if "prescription" in low_journey or "pharmacy" in low_journey:
+        for p in ["Pharmacist", "Doctor", "Nurse"]:
+            _add(p)
+    if any(tok in low_journey for tok in ["iot", "device", "remote", "telemedicine"]):
+        for p in ["IoT Device Technician", "Care Coordinator", "Doctor", "Nurse", "Patient", "Admin"]:
+            _add(p)
+
+    # If no journey-specific projection exists, defer to all canonical brief roles.
+    if not projected:
+        return sorted(brief_roles)
+    return projected
+
+
 def _validate_story_persona(
     story: dict,
     brief_roles: set[str],
@@ -77,7 +149,7 @@ def _validate_story_persona(
 
     # Contradiction check (non-blocking)
     journey = str(story.get("journey") or "").strip()
-    journey_allowed = JOURNEY_PERSONA_MAP.get(journey)
+    journey_allowed = _journey_allowed_personas(journey, brief_roles, alias_map)
     if journey_allowed and resolved not in journey_allowed:
         logger.warning(
             "story_journey_persona_conflict: journey=%s persona=%s allowed=%s",
@@ -227,14 +299,16 @@ def generate_stories(
     """
     domain = str((context_pack or {}).get("domain") or "generic")
     roles = _roles_from_agent_kit(agent_kit) or ["User"]
+    role_set = set(roles)
     journeys = _journeys(context_pack)[:MAX_JOURNEYS]
     rag_ids = list(rag_hit_ids or (context_pack or {}).get("rag_hit_ids") or [])
 
     stories: list[dict[str, Any]] = []
     for j_idx, journey in enumerate(journeys):
+        journey_roles = _journey_allowed_personas(journey, role_set, ROLE_ALIAS_MAP) or roles
         for slot in range(STORIES_PER_JOURNEY):
-            # Cycle through the roles list deterministically.
-            role = roles[(j_idx * STORIES_PER_JOURNEY + slot) % len(roles)]
+            # Cycle through journey-constrained roles deterministically.
+            role = journey_roles[(j_idx + slot) % len(journey_roles)]
             stories.append(
                 _story_for_journey_role(
                     journey=journey,
@@ -257,7 +331,8 @@ def generate_stories(
     for journey in journeys:
         if len(stories) >= _target:
             break
-        for role in roles:
+        _journey_roles = _journey_allowed_personas(journey, role_set, ROLE_ALIAS_MAP) or roles
+        for role in _journey_roles:
             if len(stories) >= _target:
                 break
             if (journey, role) in _used_pairs:

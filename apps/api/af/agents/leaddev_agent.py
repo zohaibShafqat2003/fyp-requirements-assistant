@@ -121,6 +121,12 @@ async def run_leaddev_agent_af(
 ) -> AgentResult:
     brief_d = dict(brief or {})
     stories_d = list(stories or [])
+    _allowed_roles = sorted({
+        str(r).strip()
+        for r in list((context_pack or {}).get("key_personas") or [])
+        if str(r).strip()
+    })
+    _allowed_roles_text = ", ".join(_allowed_roles) if _allowed_roles else "(none provided)"
 
     if af_mock_mode():
         # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
@@ -165,6 +171,11 @@ async def run_leaddev_agent_af(
         "You are the Lead Developer Agent.\n"
         "Return ONLY valid JSON matching this exact JSON Schema. "
         "No prose, no markdown, no code fences.\n\n"
+        "## ROLE GOVERNANCE (MANDATORY)\n"
+        f"Allowed roles for this run: [{_allowed_roles_text}]\n"
+        "  - Use ONLY roles from Allowed roles in api_endpoints[].authz and ui_contracts[].permissions_required.\n"
+        "  - Do NOT invent new roles.\n"
+        "  - FORBIDDEN authz tokens: authenticated, authenticated_user, logged_in, any_authenticated, public, anonymous, unauthenticated, guest, system.\n\n"
         "## ARCHITECTURE CONSTRAINT (MANDATORY)\n"
         "Architecture MUST be **modular monolith** (single FastAPI service, domain modules). "
         "Do NOT use microservices. deployment_notes MUST say 'modular monolith'.\n\n"
@@ -178,11 +189,10 @@ async def run_leaddev_agent_af(
         "  - MUST include DELETE endpoints (soft-delete, sets deleted_at)\n"
         "  - GET list endpoints MUST include cursor-based pagination params (page, limit, cursor, sort, filter)\n"
         "  - No endpoint without versioning prefix consideration (v1)\n"
-        "  - MUST include GET /audit-logs/verify (authz: [Admin, Compliance Officer], params: from/to datetime, returns: integrity_status + first_broken_index)\n"
+        "  - MUST include GET /audit-logs/verify (authz roles must come from Allowed roles, params: from/to datetime, returns: integrity_status + first_broken_index)\n"
         "  - POST endpoints for payment, billing, booking, appointment, invoice, or integration resources MUST include idempotency_key in request_schema\n"
         "  - GET endpoints for sensitive/PHI resources (patient, medical, prescription, lab, billing, appointment, invoice) MUST include access_reason in request_schema\n"
-        "  - For healthcare domains: Pharmacist role MUST appear in authz for prescription-related GET endpoints (read-only)\n"
-        "  - For healthcare domains: Compliance Officer role MUST appear in authz for audit-logs endpoints\n"
+        "  - For healthcare domains: prefer the closest roles from Allowed roles for prescription and audit endpoints; do not invent Pharmacist/Compliance Officer unless they are explicitly in Allowed roles\n"
         "  - Use plural kebab-case for audit resource: /audit-logs (NOT /audit_log or /audit-log)\n\n"
         "data_models[]:\n"
         "  - MUST include .fields[] with {name, type, constraints}\n"

@@ -92,6 +92,53 @@ def _normalize_domain_hint(hint: str | None) -> str | None:
     return _UI_TO_CANONICAL.get(hint.strip().lower(), hint.strip().lower())
 
 
+# ── Role governance ────────────────────────────────────────────────────────────
+# Maps ontology-style legacy role names → canonical brief-friendly equivalents.
+# Only applied when the brief does NOT already contain the target role.
+_ROLE_ALIAS_MAP: dict[str, str] = {
+    "compliance officer": "Auditor",
+    "billing operator":   "Admin",
+    "billing staff":      "Admin",
+    "clerk":              "Admin",
+    "staff":              "Admin",
+    "it admin":           "Admin",
+    "it administrator":   "Admin",
+}
+
+
+def _canonicalize_roles(raw_roles: list) -> dict:
+    """Normalize, alias-map and deduplicate roles from the brief payload.
+
+    Returns a dict matching CanonicalRoleState fields.
+    """
+    seen: set[str] = set()
+    canonical: list[str] = []
+    alias_used: dict[str, str] = {}
+
+    for raw in (raw_roles or []):
+        role = " ".join(str(raw or "").strip().split())
+        if not role:
+            continue
+        low = role.lower()
+        mapped = _ROLE_ALIAS_MAP.get(low, role)
+        if mapped != role:
+            alias_used[role] = mapped
+        if mapped not in seen:
+            seen.add(mapped)
+            canonical.append(mapped)
+
+    source = (
+        "brief+alias" if alias_used
+        else ("brief" if canonical else "ontology_fallback")
+    )
+    return {
+        "requested_roles": list(raw_roles or []),
+        "canonical_roles": canonical,
+        "alias_map_used":  alias_used,
+        "source":          source,
+    }
+
+
 router = APIRouter()
 
 
@@ -200,6 +247,11 @@ async def maf_phase3_hello(req: MafHelloRequest | None = Body(default=None)):
                 rich_brief.get("domain") or rich_brief.get("domain_hint")
             ),
 
+            # Brief-first: preserve actor roles and capabilities
+            "roles":        list(rich_brief.get("roles") or []),
+
+            "capabilities": list(rich_brief.get("capabilities") or []),
+
         }
 
         logger.info(
@@ -228,11 +280,15 @@ async def maf_phase3_hello(req: MafHelloRequest | None = Body(default=None)):
 
                 brief = {k: v for k, v in extra.items() if k not in ("run_id", "session_id", "rich_brief")}
 
+                # Brief-first: ensure roles always survive the V1 flat path
+                brief.setdefault("roles", list(extra.get("roles") or []))
+                brief.setdefault("capabilities", list(extra.get("capabilities") or []))
+
                 logger.info(
 
                     "Auto-detected flat brief format (no 'brief' wrapper). "
 
-                    "Extracted title=%s", brief["title"],
+                    "Extracted title=%s roles=%d", brief["title"], len(brief.get("roles", [])),
 
                 )
 
@@ -301,6 +357,8 @@ async def maf_phase3_hello(req: MafHelloRequest | None = Body(default=None)):
                 brief=brief,
 
                 rich_brief=rich_brief,
+
+                role_state=_canonicalize_roles(brief.get("roles") if brief else []),
 
                 settings=settings,
 

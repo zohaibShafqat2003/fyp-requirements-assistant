@@ -50,6 +50,12 @@ def _normalize(val: Any) -> str:
     return str(val)
 
 
+def _devplan_endpoints(dev_plan: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Return endpoint list from either canonical or legacy dev-plan keys."""
+    dp = dev_plan or {}
+    return (dp.get("api_endpoints") or dp.get("endpoints") or [])
+
+
 def _build_traceability_rows(
     story_set: StorySet,
     uiux_pack: dict[str, Any] | None,
@@ -64,7 +70,7 @@ def _build_traceability_rows(
     """
     _screens: list[dict] = (uiux_pack or {}).get("screens") or []
     _contracts: list[dict] = (uiux_pack or {}).get("ui_contracts") or []
-    _endpoints: list[dict] = (dev_plan or {}).get("endpoints") or []
+    _endpoints: list[dict] = _devplan_endpoints(dev_plan)
     _tasks: list[dict] = (dev_plan or {}).get("tasks") or []
 
     # Phase 8: Build story → screens/contracts/endpoints look-up maps with normalized keys
@@ -194,7 +200,7 @@ def build_traceability_summary(
         "coverage_pct": coverage_pct,
         "screens": len((uiux_pack or {}).get("screens") or []),
         "contracts": len((uiux_pack or {}).get("ui_contracts") or []),
-        "endpoints": len((dev_plan or {}).get("endpoints") or []),
+        "endpoints": len(_devplan_endpoints(dev_plan)),
         "tasks": len((dev_plan or {}).get("tasks") or []),
     }
 
@@ -217,7 +223,7 @@ def assert_trace_health(
     _ENDPOINT_COL = 10  # endpoint_id column index
     _STORY_COL = 0  # story_id column index
 
-    endpoints = (dev_plan or {}).get("endpoints") or []
+    endpoints = _devplan_endpoints(dev_plan)
     linked_ep = [r for r in trace_rows if r[_ENDPOINT_COL]]
     if endpoints and not linked_ep:
         msg = "traceability_zero_endpoint_links_despite_endpoints_present"

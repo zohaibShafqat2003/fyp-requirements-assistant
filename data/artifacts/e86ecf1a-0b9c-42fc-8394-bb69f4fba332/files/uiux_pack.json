@@ -1,0 +1,1064 @@
+{
+  "design_tokens":{
+    "colors":[
+      "#007bff",
+      "#28a745",
+      "#dc3545",
+      "#ffc107",
+      "#ffffff",
+      "#f8f9fa",
+      "#343a40",
+      "#6c757d",
+      "#0056b3",
+      "#1e7e34",
+      "#bd2130",
+      "#e0a800"
+    ],
+    "spacing":[
+      "4px",
+      "8px",
+      "12px",
+      "16px",
+      "24px",
+      "32px"
+    ],
+    "typography":[
+      "font-family: 'Roboto', sans-serif; font-size: 14px; line-height: 20px;",
+      "font-family: 'Open Sans', sans-serif; font-size: 16px; font-weight: bold;",
+      "font-family: 'Lato', sans-serif; font-size: 12px; color: #6c757d;"
+    ]
+  },
+  "information_architecture":{
+    "navigation":[
+      "Admin System Configuration",
+      "Care Coordinator Patient List",
+      "Clinical Recording - Vitals Input",
+      "Telemedicine Consultation",
+      "Doctor Patient Record Management",
+      "Admin User Roles Configuration",
+      "IoT Device Technician Device Monitoring",
+      "Nurse Appointment Management",
+      "Patient Profile Management",
+      "Patient View Medical Records",
+      "Doctor Prescription Management",
+      "Auditor Log Review"
+    ],
+    "sections":[
+      {
+        "name":"System Configuration",
+        "purpose":"Manage platform-wide settings and parameters."
+      },
+      {
+        "name":"Patient Management",
+        "purpose":"Oversee patient assignments, care plans, and records."
+      },
+      {
+        "name":"Clinical Workflow",
+        "purpose":"Tools for recording patient data and conducting consultations."
+      },
+      {
+        "name":"Telemedicine",
+        "purpose":"Features related to remote video consultations."
+      },
+      {
+        "name":"Patient Records",
+        "purpose":"Access and management of patient medical histories."
+      },
+      {
+        "name":"Identity and Access",
+        "purpose":"User roles, permissions, and security settings."
+      },
+      {
+        "name":"IoT Device Management",
+        "purpose":"Setup, monitoring, and troubleshooting of remote devices."
+      },
+      {
+        "name":"Appointments",
+        "purpose":"Scheduling, managing, and viewing appointments."
+      },
+      {
+        "name":"Patient Portal",
+        "purpose":"Features for patients to manage their profile and view records."
+      },
+      {
+        "name":"Prescriptions",
+        "purpose":"Management of patient medication orders."
+      },
+      {
+        "name":"Auditing",
+        "purpose":"Review of system logs and compliance."
+      }
+    ]
+  },
+  "risks":[
+    "Data breaches and unauthorized access to sensitive health information.",
+    "System downtime affecting patient care and consultations.",
+    "Non-compliance with HIPAA and other healthcare regulations.",
+    "Interoperability issues with existing healthcare systems.",
+    "Poor user adoption due to complexity or lack of training.",
+    "Inaccurate patient data leading to incorrect diagnoses or treatments.",
+    "Failure to meet performance targets under peak load.",
+    "Inadequate disaster recovery capabilities."
+  ],
+  "screens":[
+    {
+      "components":[
+        "Form",
+        "Input Fields",
+        "Save Button",
+        "Cancel Button"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_40290333"
+      ],
+      "journey":"admin_configure_system",
+      "linked_entity_hints":[],
+      "name":"Admin System Configuration Screen",
+      "permissions_required":[
+        "Admin"
+      ],
+      "priority":"medium",
+      "purpose":"Allows administrators to configure various system settings.",
+      "screen_id":"scr_a1b2c3d4e5",
+      "states":{
+        "empty":"No configuration options available to display.",
+        "error":"Error message indicating failed to load configuration settings.",
+        "loading":"Skeleton placeholders for configuration fields while data loads.",
+        "success":"Configuration form with pre-filled values, ready for editing."
+      },
+      "ui_acceptance_criteria":[
+        "All mandatory system fields are validated before saving with clear error messages.",
+        "Only Admin role users can access and modify system configuration parameters.",
+        "Configuration changes are logged with actor ID and UTC timestamp.",
+        "User can only save changes if all required fields are filled.",
+        "An error message is displayed if invalid data is entered into a field.",
+        "The system prevents saving if critical configuration options are left blank.",
+        "User actions are restricted based on their assigned role (Admin only)."
+      ]
+    },
+    {
+      "components":[
+        "Search Bar",
+        "Data Table",
+        "Pagination Controls",
+        "Patient Details View"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_65df5550"
+      ],
+      "journey":"care_coordinator_manage_patients",
+      "linked_entity_hints":[],
+      "name":"Care Coordinator Patient List Screen",
+      "permissions_required":[
+        "Care Coordinator"
+      ],
+      "priority":"medium",
+      "purpose":"Displays a list of patients assigned to the logged-in Care Coordinator.",
+      "screen_id":"scr_f6e7d8c9b0",
+      "states":{
+        "empty":"A message indicating 'No patients assigned to you.'",
+        "error":"Error message indicating failed to load patient list.",
+        "loading":"Skeleton rows for the patient data table.",
+        "success":"A table displaying assigned patients with sortable columns."
+      },
+      "ui_acceptance_criteria":[
+        "Patient list is validated to show only assigned patients for the logged-in user.",
+        "Only Care Coordinator role users can view their assigned patient list.",
+        "Patient list data is returned within 2 seconds at P95 under normal load.",
+        "Each patient entry in the table displays name, ID, and assigned provider.",
+        "The search bar allows filtering patients by name or ID.",
+        "Users can navigate through paginated results if the list is extensive.",
+        "Attempting to access this screen as a non-Care Coordinator user redirects to an unauthorized page."
+      ]
+    },
+    {
+      "components":[
+        "Form",
+        "Input Fields",
+        "Unit Selectors",
+        "Timestamp Display",
+        "Save Button"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_3a532365"
+      ],
+      "journey":"clinical_recording",
+      "linked_entity_hints":[],
+      "name":"Clinical Recording - Vitals Input Screen",
+      "permissions_required":[
+        "Nurse"
+      ],
+      "priority":"medium",
+      "purpose":"Allows nurses to input and record patient vital signs.",
+      "screen_id":"scr_1a2b3c4d5e",
+      "states":{
+        "empty":"A form with empty fields, ready for input.",
+        "error":"Error message displayed if saving vital signs fails.",
+        "loading":"Form fields are disabled and show loading indicators.",
+        "success":"Form populated with entered vital signs, awaiting confirmation."
+      },
+      "ui_acceptance_criteria":[
+        "Vital signs data is validated for numerical range and units, showing error messages.",
+        "Only Nurse role users can record vital signs for a patient.",
+        "Vital signs entry is saved with a status change to Recorded and a timestamp.",
+        "Fields for temperature, pulse, respiration, blood pressure, and SpO2 are present.",
+        "Input fields restrict input to valid numerical formats.",
+        "The system displays real-time validation errors for out-of-range values.",
+        "Nurses can select appropriate units for measurements (e.g., C/F for temperature)."
+      ]
+    },
+    {
+      "components":[
+        "Video Player",
+        "Audio Controls",
+        "Chat Window",
+        "End Call Button",
+        "Consultation Notes Form"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_f5510348"
+      ],
+      "journey":"doctor_consult_patient_telemedicine",
+      "linked_entity_hints":[],
+      "name":"Telemedicine Consultation Screen",
+      "permissions_required":[
+        "Doctor",
+        "Patient"
+      ],
+      "priority":"medium",
+      "purpose":"Facilitates video consultations between doctors and patients.",
+      "screen_id":"scr_9f8e7d6c5b",
+      "states":{
+        "empty":"Initial state before call connects.",
+        "error":"Error message indicating connection failure or network issues.",
+        "loading":"Video feed placeholders and connection status indicator.",
+        "success":"Active video call with active controls and notes section."
+      },
+      "ui_acceptance_criteria":[
+        "Consultation notes are validated for appropriate content and length, flagging issues.",
+        "Only Doctor role users can record notes for a telemedicine consultation.",
+        "Notes are saved with a status change to Recorded and a timestamp.",
+        "Doctor and Patient video feeds are displayed clearly.",
+        "Users can mute/unmute their microphone and toggle video.",
+        "A secure chat function is available for text-based communication.",
+        "The consultation end button is clearly visible and requires confirmation.",
+        "Session automatically degrades to audio-only on low-bandwidth connections."
+      ]
+    },
+    {
+      "components":[
+        "Patient Header",
+        "Tabbed Navigation",
+        "Medical History View",
+        "Diagnosis List",
+        "Allergy List",
+        "Medication List"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_9b1811e8",
+        "story_9d951800"
+      ],
+      "journey":"doctor_manage_patient_records",
+      "linked_entity_hints":[],
+      "name":"Doctor Patient Record Management Screen",
+      "permissions_required":[
+        "Doctor"
+      ],
+      "priority":"medium",
+      "purpose":"Allows doctors to view and manage comprehensive patient medical records.",
+      "screen_id":"scr_c3d4e5f6a7",
+      "states":{
+        "empty":"Message indicating 'No medical record found for this patient.'",
+        "error":"Error message indicating failure to load patient record.",
+        "loading":"Skeleton loaders for patient header and record sections.",
+        "success":"Patient record displayed with all relevant sections populated."
+      },
+      "ui_acceptance_criteria":[
+        "All patient record updates are validated for completeness before saving, with inline error messages.",
+        "Only users with the Doctor role can add or modify patient medical record entries.",
+        "Record update is marked with a state change to Updated with UTC timestamp.",
+        "Allergy information is clearly presented and indicates the source and date of entry.",
+        "Diagnosis section allows adding new ICD-10 codes with descriptions.",
+        "The screen displays patient demographics prominently.",
+        "Users can easily navigate between different sections of the medical record via tabs.",
+        "Changes to patient records are immediately reflected upon saving."
+      ]
+    },
+    {
+      "components":[
+        "Role List",
+        "Permission Matrix",
+        "Add Role Button",
+        "Edit Role Button",
+        "Save Button"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_32b726f2"
+      ],
+      "journey":"identity_and_access_management",
+      "linked_entity_hints":[],
+      "name":"Admin User Roles Configuration Screen",
+      "permissions_required":[
+        "Admin"
+      ],
+      "priority":"medium",
+      "purpose":"Allows administrators to define and manage user roles and their associated permissions.",
+      "screen_id":"scr_e8d7c6b5a4",
+      "states":{
+        "empty":"Message indicating 'No user roles configured yet.'",
+        "error":"Error message indicating failed to load role configuration.",
+        "loading":"Skeleton rows for role list and permission matrix.",
+        "success":"Role management interface displaying roles and permissions."
+      },
+      "ui_acceptance_criteria":[
+        "New user roles are validated for unique names and valid permission assignments.",
+        "Only Admin role users can create or modify user roles and their permissions.",
+        "Role changes are saved with a status change to Updated and an audit log entry.",
+        "Users can view a list of all existing roles and their assigned permissions.",
+        "The system provides an interface to create new roles with custom names.",
+        "Permissions can be assigned to roles using checkboxes in a matrix format.",
+        "Modifying an existing role updates all users associated with that role."
+      ]
+    },
+    {
+      "components":[
+        "Device Status Dashboard",
+        "Filter Controls",
+        "Device List",
+        "Alert Indicators"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_3408b520"
+      ],
+      "journey":"iot_technician_setup_device",
+      "linked_entity_hints":[],
+      "name":"IoT Device Technician Device Monitoring Screen",
+      "permissions_required":[
+        "IoT Device Technician"
+      ],
+      "priority":"medium",
+      "purpose":"Displays the real-time operational status of all IoT devices.",
+      "screen_id":"scr_b5a4c3d2e1",
+      "states":{
+        "empty":"Message indicating 'No IoT devices currently registered.'",
+        "error":"Error message indicating failed to load device status data.",
+        "loading":"Dashboard widgets and device list show skeleton placeholders.",
+        "success":"Dashboard displaying live device status and list."
+      },
+      "ui_acceptance_criteria":[
+        "Device status data is validated for accuracy and timeliness, updating within 30 seconds.",
+        "Only IoT Device Technician role users can view device operational status.",
+        "Device status changes are logged with a timestamp and actor ID.",
+        "The dashboard shows a summary count of devices by status (e.g., Online, Offline, Alert).",
+        "Each device in the list displays its ID, assigned patient, and current status.",
+        "Visual indicators (e.g., color-coding, icons) highlight devices with issues.",
+        "Filters allow technicians to sort devices by status, patient, or location.",
+        "Technicians can click on a device to view more detailed diagnostic information."
+      ]
+    },
+    {
+      "components":[
+        "Calendar View",
+        "Appointment List",
+        "Booking Form",
+        "Reschedule Button",
+        "Cancel Button",
+        "Patient Search"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_fea99219"
+      ],
+      "journey":"nurse_manage_appointments",
+      "linked_entity_hints":[],
+      "name":"Nurse Appointment Management Screen",
+      "permissions_required":[
+        "Nurse"
+      ],
+      "priority":"medium",
+      "purpose":"Allows nurses to manage patient appointments, including booking, rescheduling, and cancellation.",
+      "screen_id":"scr_d1e2f3a4b5",
+      "states":{
+        "empty":"Message indicating 'No upcoming appointments found.'",
+        "error":"Error message indicating failed to load appointment data.",
+        "loading":"Calendar and appointment list show loading indicators.",
+        "success":"Calendar view displaying appointments and controls for management."
+      },
+      "ui_acceptance_criteria":[
+        "Appointment booking is validated against provider availability and patient eligibility.",
+        "Only users with the Nurse role can reschedule or cancel existing appointments.",
+        "Appointment status changes to Confirmed with a UTC timestamp and actor ID.",
+        "Nurses can search for patients by name or ID to book appointments.",
+        "The calendar view highlights available and booked time slots.",
+        "Users receive confirmation messages upon successful booking, rescheduling, or cancellation.",
+        "Attempting to book an appointment in a blocked or unavailable slot shows an error.",
+        "Cancelled appointments are clearly marked and removed from active schedules."
+      ]
+    },
+    {
+      "components":[
+        "Profile Header",
+        "Form",
+        "Input Fields",
+        "Save Button",
+        "Communication Preferences Section"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_231d85a3",
+        "story_66d9ec68",
+        "story_708bd586"
+      ],
+      "journey":"patient_manage_profile",
+      "linked_entity_hints":[],
+      "name":"Patient Profile Management Screen",
+      "permissions_required":[
+        "Patient"
+      ],
+      "priority":"medium",
+      "purpose":"Allows patients to view and update their personal, contact, and insurance information.",
+      "screen_id":"scr_a5b6c7d8e9",
+      "states":{
+        "empty":"Message indicating 'Profile information not available.'",
+        "error":"Error message indicating failed to load or save profile data.",
+        "loading":"Profile fields show skeleton placeholders while loading.",
+        "success":"Profile form populated with patient's current information."
+      },
+      "ui_acceptance_criteria":[
+        "All profile fields are validated for correct format before submission, showing error messages.",
+        "Only the logged-in Patient can update their own profile information.",
+        "Profile changes are saved with a status change to Modified and an audit log entry.",
+        "Communication preferences section allows selection of preferred contact methods (SMS, Email, Push).",
+        "Insurance details section includes fields for provider name, policy number, and group number.",
+        "Contact information fields (phone, address, email) are clearly labeled and validated.",
+        "A clear 'Save' button is present to persist changes.",
+        "Patients cannot access or modify other patients' profile information."
+      ]
+    },
+    {
+      "components":[
+        "Medical Record List",
+        "Lab Results View",
+        "Visit History Log",
+        "Date Filter"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_4ce1fa17",
+        "story_0f315a38",
+        "story_05bf4271"
+      ],
+      "journey":"patient_view_medical_records",
+      "linked_entity_hints":[],
+      "name":"Patient View Medical Records Screen",
+      "permissions_required":[
+        "Patient"
+      ],
+      "priority":"medium",
+      "purpose":"Enables patients to securely access and review their medical records, lab results, and visit history.",
+      "screen_id":"scr_f1e0d9c8b7",
+      "states":{
+        "empty":"Message indicating 'No medical records found.'",
+        "error":"Error message indicating failed to load medical records.",
+        "loading":"Record sections show skeleton placeholders while data loads.",
+        "success":"Medical records, lab results, and visit history are displayed."
+      },
+      "ui_acceptance_criteria":[
+        "Medical records are validated for proper authorization before display, returning a 403 error if unauthorized.",
+        "Only the authenticated Patient can view their own medical records.",
+        "Records are displayed with a status change to Accessed with a UTC timestamp.",
+        "Lab results display includes the test name, date, and status (e.g., Pending, Available).",
+        "Visit history provides a chronological list of past appointments with dates and provider names.",
+        "Date filters allow patients to narrow down records by specific timeframes.",
+        "Each record entry includes a timestamp and indicates who accessed or updated it (if applicable).",
+        "Sensitive health information is displayed in a clear and understandable format."
+      ]
+    },
+    {
+      "components":[
+        "Prescription Form",
+        "Medication Search",
+        "Dosage Input",
+        "Frequency Selector",
+        "Duration Input",
+        "Submit Prescription Button"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_773fc722"
+      ],
+      "journey":"prescription_management",
+      "linked_entity_hints":[],
+      "name":"Doctor Prescription Management Screen",
+      "permissions_required":[
+        "Doctor"
+      ],
+      "priority":"medium",
+      "purpose":"Allows doctors to create, view, and manage patient prescriptions.",
+      "screen_id":"scr_b0a1c2d3e4",
+      "states":{
+        "empty":"A blank prescription form ready for input.",
+        "error":"Error message displayed if prescription saving fails or validation errors occur.",
+        "loading":"Prescription form fields show loading indicators.",
+        "success":"Prescription form populated with details, ready for submission."
+      },
+      "ui_acceptance_criteria":[
+        "Prescriptions are validated against drug interaction databases, flagging potential issues.",
+        "Only Doctor role users can create or modify patient prescriptions.",
+        "Prescription status changes to Prescribed with a timestamp and actor ID.",
+        "The form includes fields for drug name, strength, form, quantity, and instructions.",
+        "Users can search for medications from a pre-defined formulary.",
+        "The system checks for potential drug-allergy or drug-drug interactions.",
+        "Prescriptions are electronically signed by the prescribing doctor.",
+        "Submitted prescriptions are added to the patient's medication record."
+      ]
+    },
+    {
+      "components":[
+        "Log Viewer",
+        "Search Filters",
+        "Date Range Selector",
+        "Export Button",
+        "Audit Trail Details"
+      ],
+      "derived_from_journeys":[],
+      "derived_from_personas":[],
+      "derived_from_story_ids":[
+        "story_87be569f"
+      ],
+      "journey":"audit_and_compliance",
+      "linked_entity_hints":[],
+      "name":"Auditor Log Review Screen",
+      "permissions_required":[
+        "Auditor"
+      ],
+      "priority":"medium",
+      "purpose":"Enables auditors to review system audit logs.",
+      "screen_id":"scr_1f0e9d8c7b",
+      "states":{
+        "empty":"Message indicating 'No audit logs found for the selected criteria.'",
+        "error":"Error message indicating failed to load audit logs.",
+        "loading":"Log table shows skeleton rows while data loads.",
+        "success":"Audit log viewer displaying searchable and filterable logs."
+      },
+      "ui_acceptance_criteria":[
+        "Audit logs are validated for tamper-evidence and immutability.",
+        "Only Auditor role users can access and review system audit logs.",
+        "Log entries include actor ID, action performed, timestamp, and affected resource.",
+        "Filters allow searching by user, event type, date range, and keywords.",
+        "Log data is displayed in a clear, chronological table.",
+        "An export function allows downloading logs in CSV or JSON format.",
+        "Auditors can view detailed information for each log entry.",
+        "Access to logs is restricted to authorized personnel only."
+      ]
+    }
+  ],
+  "ui_acceptance_criteria":{
+    "Admin System Configuration Screen":[
+      "All mandatory system fields are validated before saving with clear error messages.",
+      "Only Admin role users can access and modify system configuration parameters.",
+      "Configuration changes are logged with actor ID and UTC timestamp.",
+      "User can only save changes if all required fields are filled.",
+      "An error message is displayed if invalid data is entered into a field.",
+      "The system prevents saving if critical configuration options are left blank.",
+      "User actions are restricted based on their assigned role (Admin only)."
+    ],
+    "Admin User Roles Configuration Screen":[
+      "New user roles are validated for unique names and valid permission assignments.",
+      "Only Admin role users can create or modify user roles and their permissions.",
+      "Role changes are saved with a status change to Updated and an audit log entry.",
+      "Users can view a list of all existing roles and their assigned permissions.",
+      "The system provides an interface to create new roles with custom names.",
+      "Permissions can be assigned to roles using checkboxes in a matrix format.",
+      "Modifying an existing role updates all users associated with that role."
+    ],
+    "Auditor Log Review Screen":[
+      "Audit logs are validated for tamper-evidence and immutability.",
+      "Only Auditor role users can access and review system audit logs.",
+      "Log entries include actor ID, action performed, timestamp, and affected resource.",
+      "Filters allow searching by user, event type, date range, and keywords.",
+      "Log data is displayed in a clear, chronological table.",
+      "An export function allows downloading logs in CSV or JSON format.",
+      "Auditors can view detailed information for each log entry.",
+      "Access to logs is restricted to authorized personnel only."
+    ],
+    "Care Coordinator Patient List Screen":[
+      "Patient list is validated to show only assigned patients for the logged-in user.",
+      "Only Care Coordinator role users can view their assigned patient list.",
+      "Patient list data is returned within 2 seconds at P95 under normal load.",
+      "Each patient entry in the table displays name, ID, and assigned provider.",
+      "The search bar allows filtering patients by name or ID.",
+      "Users can navigate through paginated results if the list is extensive.",
+      "Attempting to access this screen as a non-Care Coordinator user redirects to an unauthorized page."
+    ],
+    "Clinical Recording - Vitals Input Screen":[
+      "Vital signs data is validated for numerical range and units, showing error messages.",
+      "Only Nurse role users can record vital signs for a patient.",
+      "Vital signs entry is saved with a status change to Recorded and a timestamp.",
+      "Fields for temperature, pulse, respiration, blood pressure, and SpO2 are present.",
+      "Input fields restrict input to valid numerical formats.",
+      "The system displays real-time validation errors for out-of-range values.",
+      "Nurses can select appropriate units for measurements (e.g., C/F for temperature)."
+    ],
+    "Doctor Patient Record Management Screen":[
+      "All patient record updates are validated for completeness before saving, with inline error messages.",
+      "Only users with the Doctor role can add or modify patient medical record entries.",
+      "Record update is marked with a state change to Updated with UTC timestamp.",
+      "Allergy information is clearly presented and indicates the source and date of entry.",
+      "Diagnosis section allows adding new ICD-10 codes with descriptions.",
+      "The screen displays patient demographics prominently.",
+      "Users can easily navigate between different sections of the medical record via tabs.",
+      "Changes to patient records are immediately reflected upon saving."
+    ],
+    "Doctor Prescription Management Screen":[
+      "Prescriptions are validated against drug interaction databases, flagging potential issues.",
+      "Only Doctor role users can create or modify patient prescriptions.",
+      "Prescription status changes to Prescribed with a timestamp and actor ID.",
+      "The form includes fields for drug name, strength, form, quantity, and instructions.",
+      "Users can search for medications from a pre-defined formulary.",
+      "The system checks for potential drug-allergy or drug-drug interactions.",
+      "Prescriptions are electronically signed by the prescribing doctor.",
+      "Submitted prescriptions are added to the patient's medication record."
+    ],
+    "IoT Device Technician Device Monitoring Screen":[
+      "Device status data is validated for accuracy and timeliness, updating within 30 seconds.",
+      "Only IoT Device Technician role users can view device operational status.",
+      "Device status changes are logged with a timestamp and actor ID.",
+      "The dashboard shows a summary count of devices by status (e.g., Online, Offline, Alert).",
+      "Each device in the list displays its ID, assigned patient, and current status.",
+      "Visual indicators (e.g., color-coding, icons) highlight devices with issues.",
+      "Filters allow technicians to sort devices by status, patient, or location.",
+      "Technicians can click on a device to view more detailed diagnostic information."
+    ],
+    "Nurse Appointment Management Screen":[
+      "Appointment booking is validated against provider availability and patient eligibility.",
+      "Only users with the Nurse role can reschedule or cancel existing appointments.",
+      "Appointment status changes to Confirmed with a UTC timestamp and actor ID.",
+      "Nurses can search for patients by name or ID to book appointments.",
+      "The calendar view highlights available and booked time slots.",
+      "Users receive confirmation messages upon successful booking, rescheduling, or cancellation.",
+      "Attempting to book an appointment in a blocked or unavailable slot shows an error.",
+      "Cancelled appointments are clearly marked and removed from active schedules."
+    ],
+    "Patient Profile Management Screen":[
+      "All profile fields are validated for correct format before submission, showing error messages.",
+      "Only the logged-in Patient can update their own profile information.",
+      "Profile changes are saved with a status change to Modified and an audit log entry.",
+      "Communication preferences section allows selection of preferred contact methods (SMS, Email, Push).",
+      "Insurance details section includes fields for provider name, policy number, and group number.",
+      "Contact information fields (phone, address, email) are clearly labeled and validated.",
+      "A clear 'Save' button is present to persist changes.",
+      "Patients cannot access or modify other patients' profile information."
+    ],
+    "Patient View Medical Records Screen":[
+      "Medical records are validated for proper authorization before display, returning a 403 error if unauthorized.",
+      "Only the authenticated Patient can view their own medical records.",
+      "Records are displayed with a status change to Accessed with a UTC timestamp.",
+      "Lab results display includes the test name, date, and status (e.g., Pending, Available).",
+      "Visit history provides a chronological list of past appointments with dates and provider names.",
+      "Date filters allow patients to narrow down records by specific timeframes.",
+      "Each record entry includes a timestamp and indicates who accessed or updated it (if applicable).",
+      "Sensitive health information is displayed in a clear and understandable format."
+    ],
+    "Telemedicine Consultation Screen":[
+      "Consultation notes are validated for appropriate content and length, flagging issues.",
+      "Only Doctor role users can record notes for a telemedicine consultation.",
+      "Notes are saved with a status change to Recorded and a timestamp.",
+      "Doctor and Patient video feeds are displayed clearly.",
+      "Users can mute/unmute their microphone and toggle video.",
+      "A secure chat function is available for text-based communication.",
+      "The consultation end button is clearly visible and requires confirmation.",
+      "Session automatically degrades to audio-only on low-bandwidth connections."
+    ]
+  },
+  "ui_contracts":[
+    {
+      "api_calls":[
+        {
+          "method":"GET",
+          "path":"/api/v1/system/config",
+          "purpose":"Fetch current system configuration settings."
+        },
+        {
+          "method":"PUT",
+          "path":"/api/v1/system/config",
+          "purpose":"Update system configuration settings."
+        }
+      ],
+      "audit_events_emitted":[
+        "system_config_viewed",
+        "system_config_updated"
+      ],
+      "contract_id":"ctr_a1b2c3d4e5",
+      "derived_from_story_ids":[
+        "story_40290333"
+      ],
+      "permissions_required":[
+        "Admin"
+      ],
+      "screen_id":"",
+      "screen_name":"Admin System Configuration Screen"
+    },
+    {
+      "api_calls":[
+        {
+          "method":"GET",
+          "path":"/api/v1/care-coordinator/patients",
+          "purpose":"Fetch list of patients assigned to the care coordinator."
+        },
+        {
+          "method":"GET",
+          "path":"/api/v1/patients?search=<query>",
+          "purpose":"Search for patients by name or ID."
+        }
+      ],
+      "audit_events_emitted":[
+        "patient_list_viewed",
+        "patient_search_performed"
+      ],
+      "contract_id":"ctr_f6e7d8c9b0",
+      "derived_from_story_ids":[
+        "story_65df5550"
+      ],
+      "permissions_required":[
+        "Care Coordinator"
+      ],
+      "screen_id":"",
+      "screen_name":"Care Coordinator Patient List Screen"
+    },
+    {
+      "api_calls":[
+        {
+          "method":"POST",
+          "path":"/api/v1/patients/{patientId}/vitals",
+          "purpose":"Record patient vital signs."
+        },
+        {
+          "method":"GET",
+          "path":"/api/v1/patients/{patientId}/vitals/schema",
+          "purpose":"Fetch schema for vital signs input fields and validation rules."
+        }
+      ],
+      "audit_events_emitted":[
+        "patient_vitals_recorded"
+      ],
+      "contract_id":"ctr_1a2b3c4d5e",
+      "derived_from_story_ids":[
+        "story_3a532365"
+      ],
+      "permissions_required":[
+        "Nurse"
+      ],
+      "screen_id":"",
+      "screen_name":"Clinical Recording - Vitals Input Screen"
+    },
+    {
+      "api_calls":[
+        {
+          "method":"POST",
+          "path":"/api/v1/telemedicine/consultations/{consultationId}/notes",
+          "purpose":"Save consultation notes for a telemedicine session."
+        },
+        {
+          "method":"POST",
+          "path":"/api/v1/telemedicine/consultations/{consultationId}/end",
+          "purpose":"End a telemedicine consultation."
+        }
+      ],
+      "audit_events_emitted":[
+        "telemedicine_consultation_notes_saved",
+        "telemedicine_consultation_ended"
+      ],
+      "contract_id":"ctr_9f8e7d6c5b",
+      "derived_from_story_ids":[
+        "story_f5510348"
+      ],
+      "permissions_required":[
+        "Doctor",
+        "Patient"
+      ],
+      "screen_id":"",
+      "screen_name":"Telemedicine Consultation Screen"
+    },
+    {
+      "api_calls":[
+        {
+          "method":"GET",
+          "path":"/api/v1/patients/{patientId}/records",
+          "purpose":"Fetch patient's complete medical record."
+        },
+        {
+          "method":"PUT",
+          "path":"/api/v1/patients/{patientId}/records",
+          "purpose":"Update patient's medical record entries (diagnoses, notes, etc.)."
+        },
+        {
+          "method":"POST",
+          "path":"/api/v1/patients/{patientId}/allergies",
+          "purpose":"Add a new allergy for the patient."
+        }
+      ],
+      "audit_events_emitted":[
+        "patient_record_viewed",
+        "patient_record_updated",
+        "patient_allergy_added"
+      ],
+      "contract_id":"ctr_c3d4e5f6a7",
+      "derived_from_story_ids":[
+        "story_9b1811e8",
+        "story_9d951800"
+      ],
+      "permissions_required":[
+        "Doctor"
+      ],
+      "screen_id":"",
+      "screen_name":"Doctor Patient Record Management Screen"
+    },
+    {
+      "api_calls":[
+        {
+          "method":"GET",
+          "path":"/api/v1/admin/roles",
+          "purpose":"Fetch all user roles and their permissions."
+        },
+        {
+          "method":"POST",
+          "path":"/api/v1/admin/roles",
+          "purpose":"Create a new user role."
+        },
+        {
+          "method":"PUT",
+          "path":"/api/v1/admin/roles/{roleId}",
+          "purpose":"Update an existing user role and its permissions."
+        }
+      ],
+      "audit_events_emitted":[
+        "user_role_viewed",
+        "user_role_created",
+        "user_role_updated"
+      ],
+      "contract_id":"ctr_e8d7c6b5a4",
+      "derived_from_story_ids":[
+        "story_32b726f2"
+      ],
+      "permissions_required":[
+        "Admin"
+      ],
+      "screen_id":"",
+      "screen_name":"Admin User Roles Configuration Screen"
+    },
+    {
+      "api_calls":[
+        {
+          "method":"GET",
+          "path":"/api/v1/iot/devices/status",
+          "purpose":"Retrieve real-time status of all IoT devices."
+        },
+        {
+          "method":"GET",
+          "path":"/api/v1/iot/devices?filter=<criteria>",
+          "purpose":"Filter and search IoT devices based on various criteria."
+        }
+      ],
+      "audit_events_emitted":[
+        "iot_device_status_viewed",
+        "iot_device_filtered"
+      ],
+      "contract_id":"ctr_b5a4c3d2e1",
+      "derived_from_story_ids":[
+        "story_3408b520"
+      ],
+      "permissions_required":[
+        "IoT Device Technician"
+      ],
+      "screen_id":"",
+      "screen_name":"IoT Device Technician Device Monitoring Screen"
+    },
+    {
+      "api_calls":[
+        {
+          "method":"POST",
+          "path":"/api/v1/appointments",
+          "purpose":"Book a new patient appointment."
+        },
+        {
+          "method":"PUT",
+          "path":"/api/v1/appointments/{appointmentId}",
+          "purpose":"Reschedule or update an existing appointment."
+        },
+        {
+          "method":"DELETE",
+          "path":"/api/v1/appointments/{appointmentId}",
+          "purpose":"Cancel an existing appointment."
+        },
+        {
+          "method":"GET",
+          "path":"/api/v1/patients?search=<query>",
+          "purpose":"Search for patients by name or ID."
+        }
+      ],
+      "audit_events_emitted":[
+        "appointment_booked",
+        "appointment_rescheduled",
+        "appointment_cancelled"
+      ],
+      "contract_id":"ctr_d1e2f3a4b5",
+      "derived_from_story_ids":[
+        "story_fea99219"
+      ],
+      "permissions_required":[
+        "Nurse"
+      ],
+      "screen_id":"",
+      "screen_name":"Nurse Appointment Management Screen"
+    },
+    {
+      "api_calls":[
+        {
+          "method":"GET",
+          "path":"/api/v1/patients/{patientId}/profile",
+          "purpose":"Fetch patient's profile information."
+        },
+        {
+          "method":"PUT",
+          "path":"/api/v1/patients/{patientId}/profile",
+          "purpose":"Update patient's profile information (contact, insurance)."
+        },
+        {
+          "method":"PUT",
+          "path":"/api/v1/patients/{patientId}/preferences",
+          "purpose":"Update patient's communication preferences."
+        }
+      ],
+      "audit_events_emitted":[
+        "patient_profile_viewed",
+        "patient_profile_updated",
+        "patient_preferences_updated"
+      ],
+      "contract_id":"ctr_a5b6c7d8e9",
+      "derived_from_story_ids":[
+        "story_231d85a3",
+        "story_66d9ec68",
+        "story_708bd586"
+      ],
+      "permissions_required":[
+        "Patient"
+      ],
+      "screen_id":"",
+      "screen_name":"Patient Profile Management Screen"
+    },
+    {
+      "api_calls":[
+        {
+          "method":"GET",
+          "path":"/api/v1/patients/{patientId}/medical-records",
+          "purpose":"Fetch patient's medical records."
+        },
+        {
+          "method":"GET",
+          "path":"/api/v1/patients/{patientId}/lab-results",
+          "purpose":"Fetch patient's lab results."
+        },
+        {
+          "method":"GET",
+          "path":"/api/v1/patients/{patientId}/visit-history",
+          "purpose":"Fetch patient's visit history."
+        }
+      ],
+      "audit_events_emitted":[
+        "patient_medical_records_viewed",
+        "patient_lab_results_viewed",
+        "patient_visit_history_viewed"
+      ],
+      "contract_id":"ctr_f1e0d9c8b7",
+      "derived_from_story_ids":[
+        "story_4ce1fa17",
+        "story_0f315a38",
+        "story_05bf4271"
+      ],
+      "permissions_required":[
+        "Patient"
+      ],
+      "screen_id":"",
+      "screen_name":"Patient View Medical Records Screen"
+    },
+    {
+      "api_calls":[
+        {
+          "method":"POST",
+          "path":"/api/v1/patients/{patientId}/prescriptions",
+          "purpose":"Create a new prescription for a patient."
+        },
+        {
+          "method":"GET",
+          "path":"/api/v1/patients/{patientId}/prescriptions",
+          "purpose":"Fetch patient's prescription history."
+        },
+        {
+          "method":"GET",
+          "path":"/api/v1/medications?search=<query>",
+          "purpose":"Search for available medications."
+        }
+      ],
+      "audit_events_emitted":[
+        "patient_prescription_created",
+        "patient_prescription_history_viewed",
+        "medication_searched"
+      ],
+      "contract_id":"ctr_b0a1c2d3e4",
+      "derived_from_story_ids":[
+        "story_773fc722"
+      ],
+      "permissions_required":[
+        "Doctor"
+      ],
+      "screen_id":"",
+      "screen_name":"Doctor Prescription Management Screen"
+    },
+    {
+      "api_calls":[
+        {
+          "method":"GET",
+          "path":"/api/v1/auditor/logs",
+          "purpose":"Retrieve audit logs with filtering options."
+        },
+        {
+          "method":"GET",
+          "path":"/api/v1/auditor/logs/export",
+          "purpose":"Export audit logs in a specified format."
+        }
+      ],
+      "audit_events_emitted":[
+        "audit_logs_viewed",
+        "audit_logs_exported"
+      ],
+      "contract_id":"ctr_1f0e9d8c7b",
+      "derived_from_story_ids":[
+        "story_87be569f"
+      ],
+      "permissions_required":[
+        "Auditor"
+      ],
+      "screen_id":"",
+      "screen_name":"Auditor Log Review Screen"
+    }
+  ]
+}

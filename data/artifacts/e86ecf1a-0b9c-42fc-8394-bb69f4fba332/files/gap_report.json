@@ -1,0 +1,169 @@
+{
+  "coverage":{
+    "gaps":[
+      {
+        "id":"appointment_management",
+        "message":"Journey 'appointment_management' is defined in the domain catalog but has no corresponding user story.",
+        "severity":"low",
+        "type":"journey"
+      },
+      {
+        "id":"auditor_review_logs",
+        "message":"Journey 'auditor_review_logs' is defined in the domain catalog but has no corresponding user story.",
+        "severity":"low",
+        "type":"journey"
+      },
+      {
+        "id":"billing_generate_invoice",
+        "message":"Journey 'billing_generate_invoice' is defined in the domain catalog but has no corresponding user story.",
+        "severity":"low",
+        "type":"journey"
+      },
+      {
+        "id":"patient_onboarding",
+        "message":"Journey 'patient_onboarding' is defined in the domain catalog but has no corresponding user story.",
+        "severity":"low",
+        "type":"journey"
+      },
+      {
+        "id":"record_management",
+        "message":"Journey 'record_management' is defined in the domain catalog but has no corresponding user story.",
+        "severity":"low",
+        "type":"journey"
+      },
+      {
+        "id":"reporting_analytics",
+        "message":"Journey 'reporting_analytics' is defined in the domain catalog but has no corresponding user story.",
+        "severity":"low",
+        "type":"journey"
+      },
+      {
+        "id":"third_party_integration",
+        "message":"Journey 'third_party_integration' is defined in the domain catalog but has no corresponding user story.",
+        "severity":"low",
+        "type":"journey"
+      },
+      {
+        "id":"billing_operator",
+        "message":"Role 'billing_operator' appears in the ontology but is not represented in any user story persona.",
+        "severity":"high",
+        "type":"role"
+      },
+      {
+        "id":"clerk",
+        "message":"Role 'clerk' appears in the ontology but is not represented in any user story persona.",
+        "severity":"high",
+        "type":"role"
+      },
+      {
+        "id":"lab_technician",
+        "message":"Role 'lab_technician' appears in the ontology but is not represented in any user story persona.",
+        "severity":"high",
+        "type":"role"
+      },
+      {
+        "id":"staff",
+        "message":"Role 'staff' appears in the ontology but is not represented in any user story persona.",
+        "severity":"high",
+        "type":"role"
+      },
+      {
+        "id":"reliability",
+        "message":"NFR category 'reliability' is not covered by any story tags.",
+        "severity":"medium",
+        "type":"nfr_category"
+      },
+      {
+        "id":"usability",
+        "message":"NFR category 'usability' is not covered by any story tags.",
+        "severity":"medium",
+        "type":"nfr_category"
+      },
+      {
+        "id":"story_e5c56332:story_ee6f4279",
+        "message":"Possible duplicate: 'story_e5c56332' and 'story_ee6f4279' share journey='admin configure system', persona='admin' and 71% title overlap.",
+        "severity":"medium",
+        "type":"duplicate"
+      },
+      {
+        "id":"story_16924e92:story_65b26925",
+        "message":"Possible duplicate: 'story_16924e92' and 'story_65b26925' share journey='care coordinator manage patients', persona='care coordinator' and 71% title overlap.",
+        "severity":"medium",
+        "type":"duplicate"
+      }
+    ],
+    "summary":{
+      "journeys_covered":[
+        "admin_configure_system",
+        "audit_and_compliance",
+        "billing_process_payment",
+        "care_coordinator_manage_patients",
+        "care_coordinator_schedule_appointments",
+        "clinical_recording",
+        "doctor_consult_patient_telemedicine",
+        "doctor_manage_patient_records",
+        "identity_and_access_management",
+        "iot_technician_setup_device",
+        "iot_technician_troubleshoot_device",
+        "nurse_manage_appointments",
+        "nurse_monitor_patient_vitals",
+        "patient_book_appointment",
+        "patient_manage_profile",
+        "patient_monitoring",
+        "patient_participate_telemedicine_session",
+        "patient_view_medical_records",
+        "prescription_management",
+        "scalability_and_resilience",
+        "transaction_processing"
+      ],
+      "journeys_missing":[
+        "appointment_management",
+        "auditor_review_logs",
+        "billing_generate_invoice",
+        "patient_onboarding",
+        "record_management",
+        "reporting_analytics",
+        "third_party_integration"
+      ],
+      "nfr_categories_covered":[
+        "availability",
+        "performance",
+        "scalability",
+        "security"
+      ],
+      "nfr_categories_missing":[
+        "reliability",
+        "usability"
+      ],
+      "roles_covered":[
+        "doctor",
+        "patient"
+      ],
+      "roles_missing":[
+        "billing_operator",
+        "clerk",
+        "lab_technician",
+        "staff"
+      ]
+    }
+  },
+  "dedupe":{
+    "clusters":[
+      {
+        "avg_score":0.9014,
+        "member_ids":[
+          "story_e5c56332"
+        ],
+        "representative_id":"story_45ef0bfc"
+      }
+    ],
+    "merges":[
+      {
+        "drop_id":"story_e5c56332",
+        "keep_id":"story_45ef0bfc",
+        "score":0.9014,
+        "strength":"candidate"
+      }
+    ]
+  }
+}
