@@ -1,4 +1,5 @@
-"""AF (Microsoft Agentic Framework) adapter boundary — Phase E.
+# -*- coding: utf-8 -*-
+"""AF (Microsoft Agentic Framework) adapter boundary - Phase E.
 
 Phase E: full runtime swap.  All workflow nodes can run through AF.
 Modes controlled by AF_ENABLED + AF_AGENTS_MODE (native|shadow|active).

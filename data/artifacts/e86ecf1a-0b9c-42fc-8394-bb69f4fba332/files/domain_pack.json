@@ -1,0 +1,17 @@
+{
+  "confidence":0.9,
+  "domain":"Hospital Management",
+  "domain_id":"hospital",
+  "evidence":[
+    "patient",
+    "doctor",
+    "nurse",
+    "hospital",
+    "lab",
+    "appointment"
+  ],
+  "journey":"billing",
+  "ontology_ref":"hospital-v1",
+  "rationale":"Domain selected using domain_hint='healthcare'.",
+  "version":1
+}

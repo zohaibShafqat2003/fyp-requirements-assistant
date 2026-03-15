@@ -1,0 +1,163 @@
+{
+  "capabilities":[
+    {
+      "custom_flows":[],
+      "edge_cases":"",
+      "entities":[
+        "Appointment",
+        "Slot",
+        "Provider",
+        "Location"
+      ],
+      "integrations":[],
+      "label":"Appointments",
+      "module_id":"appointments",
+      "selected_flows":[
+        "book",
+        "cancel",
+        "reschedule",
+        "send_reminder"
+      ]
+    },
+    {
+      "custom_flows":[],
+      "edge_cases":"",
+      "entities":[
+        "Invoice",
+        "Claim",
+        "InsurancePolicy",
+        "Payment"
+      ],
+      "integrations":[
+        "insurance_gateway",
+        "payment_provider"
+      ],
+      "label":"Billing & Claims",
+      "module_id":"billing",
+      "selected_flows":[
+        "generate_invoice",
+        "process_payment"
+      ]
+    },
+    {
+      "custom_flows":[],
+      "edge_cases":"",
+      "entities":[],
+      "integrations":[],
+      "label":"Remote IoT Device Management",
+      "module_id":"custom:remote_iot_device_management",
+      "selected_flows":[]
+    },
+    {
+      "custom_flows":[
+        "sync_remote_device_data"
+      ],
+      "edge_cases":"",
+      "entities":[
+        "Patient",
+        "Encounter",
+        "MedicalRecord",
+        "Diagnosis",
+        "Allergy"
+      ],
+      "integrations":[
+        "hl7_fhir_gateway"
+      ],
+      "label":"EHR / Patient Records",
+      "module_id":"ehr",
+      "selected_flows":[
+        "create_patient",
+        "update_record",
+        "view_record"
+      ]
+    },
+    {
+      "custom_flows":[
+        "generate_ai_session_summary",
+        "record_patient_vitals_remotely"
+      ],
+      "edge_cases":"Must handle graceful degradation from video to audio-only automatically on low-bandwidth connections.\n",
+      "entities":[
+        "VideoSession",
+        "ChatThread",
+        "SharedDocument"
+      ],
+      "integrations":[
+        "apple_healthkit",
+        "google_fit",
+        "secure_messaging",
+        "twilio_video",
+        "video_provider"
+      ],
+      "label":"Telemedicine",
+      "module_id":"telemedicine",
+      "selected_flows":[
+        "join_session",
+        "schedule_video",
+        "send_message"
+      ]
+    }
+  ],
+  "compiler_version":"v2",
+  "constraints":[
+    "All critical operations must be audit-logged with tamper-evident, non-repudiable records.",
+    "Health data must be handled with strict confidentiality, role-based access controls, and access logging.",
+    "System must comply with applicable federal and state-level privacy regulations in the United States.",
+    "System must enforce API rate limiting and brute-force protections on all endpoints.",
+    "System must enforce role-based access control with least-privilege principles.",
+    "System must have a tested Disaster Recovery plan with defined RPO and RTO.",
+    "System must implement caching strategies to meet performance targets under peak load.",
+    "System must implement real-time monitoring, alerting, and incident response procedures.",
+    "System must integrate SMS/email notification services with delivery confirmation and opt-out support.",
+    "System must integrate payment processing via a PCI-compliant gateway; card data must not be stored.",
+    "System must integrate with external APIs via versioned, documented, and secure endpoints.",
+    "System must maintain 24×7 availability with automated failover and defined recovery capabilities.",
+    "System must meet strict regulatory compliance requirements with documented evidence of conformance.",
+    "System must perform automated backups with verified restore testing on a regular schedule.",
+    "System must require multi-factor authentication for all privileged accounts.",
+    "System must respond within 200ms under normal load conditions.",
+    "System must support at least 1500 concurrent users without performance degradation."
+  ],
+  "depth":"detailed",
+  "domain":"healthcare",
+  "domain_config_version":"2026-03-04",
+  "domain_hint":"healthcare",
+  "max_stories":30,
+  "output_pack":"build",
+  "primary_objective":"To provide a comprehensive telehealth platform that enables secure remote patient monitoring, seamless video consultations, and real-time vital tracking to improve chronic care management and reduce hospital readmissions.",
+  "quality_flags":{
+    "audit_logs":true,
+    "availability":"24x7",
+    "backups":true,
+    "caching":true,
+    "compliance_level":"strict",
+    "concurrent_users":1500,
+    "dr":true,
+    "external_api":true,
+    "latency_ms":200,
+    "mfa":true,
+    "monitoring":true,
+    "payment_provider":true,
+    "rate_limits":true,
+    "rbac":true,
+    "sms_email":true
+  },
+  "region":"usa",
+  "roles":[
+    "Admin",
+    "Auditor",
+    "Care Coordinator",
+    "Doctor",
+    "IoT Device Technician",
+    "Nurse",
+    "Patient"
+  ],
+  "schema_version":"v2",
+  "scope":"To provide a comprehensive telehealth platform that enables secure remote patient monitoring, seamless video consultations, and real-time vital tracking to improve chronic care management and reduce hospital readmissions., enables Admin, Auditor, Care Coordinator, Doctor, IoT Device Technician, Nurse, and Patient to perform core workflows, with support for Telemedicine, EHR / Patient Records, Appointments, Billing & Claims, and Remote IoT Device Management.",
+  "success_metrics":[
+    "95% patient onboarding completion rate",
+    "99.9% uptime for core monitoring services",
+    "Reduce hospital readmissions by 15%"
+  ],
+  "title":"Healthsynch — Telehealth & Remote Patient Monitoring"
+}

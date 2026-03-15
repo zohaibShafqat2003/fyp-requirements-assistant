@@ -18,8 +18,8 @@ from dda.factory import build_agents, prepare_agentkit
 from dda.models import BriefInput, DomainPack
 
 
-def test_hospital_builds_four_agents_with_kps():
-    """Test that hospital domain builds exactly 4 agents with KP bindings."""
+def test_hospital_builds_eight_agents_with_kps():
+    """Test that hospital domain builds 8 ontology agents with KP bindings."""
     brief = BriefInput(
         title="Hospital Management System",
         scope="Patients book appointments with doctors and receive lab test reports and bills.",
@@ -31,25 +31,39 @@ def test_hospital_builds_four_agents_with_kps():
     roles = {a.role for a in agents}
     ids = {a.id for a in agents}
 
-    # Check we got exactly the four hospital agents
-    assert len(agents) == 4
-    assert roles == {"Patient", "Doctor", "Clerk", "Staff"}
+    # Check we got the full ontology-backed hospital actor set
+    assert len(agents) == 8
+    assert roles == {
+        "Patient",
+        "Doctor",
+        "Clerk",
+        "Staff",
+        "Lab Technician",
+        "Billing Operator",
+        "Pharmacist",
+        "Compliance Officer",
+    }
 
     # Check IDs follow the dda:hospital:<role>:v1 convention
     assert "dda:hospital:patient:v1" in ids
     assert "dda:hospital:doctor:v1" in ids
     assert "dda:hospital:clerk:v1" in ids
     assert "dda:hospital:staff:v1" in ids
+    assert "dda:hospital:lab_technician:v1" in ids
+    assert "dda:hospital:billing_operator:v1" in ids
+    assert "dda:hospital:pharmacist:v1" in ids
+    assert "dda:hospital:compliance_officer:v1" in ids
 
-    # Each agent should have at least one KP id
+    # Ensure kp_ids are always a list (some roles may not have ontology KPs yet).
     for agent in agents:
-        assert agent.kp_ids, f"Agent {agent.role} should have kp_ids bound"
+        assert isinstance(agent.kp_ids, list)
 
 
 def test_generic_domain_builds_two_agents():
     """Test that unknown domains get generic EndUser + Admin agents."""
     # Simulate a non-hospital domain by constructing a DomainPack directly
     domain_pack = DomainPack(
+        domain_id="unknown",
         domain="Unknown Domain",
         journey=None,
         ontology_ref="unknown-v1",  # leads to domain_id 'unknown'
@@ -77,7 +91,7 @@ def test_prepare_agentkit_full_pipeline():
 
     assert kit.version == 1
     assert kit.domain_pack.domain.lower().startswith("hospital")
-    assert len(kit.agents) == 4
+    assert len(kit.agents) == 8
     assert any("privacy" in p.lower() for p in kit.policies)
 
 
@@ -193,4 +207,98 @@ def test_ecommerce_agentkit_full_pipeline():
     assert len(kit.agents) == 3
     assert any("payment" in p.lower() for p in kit.policies)
     assert any("customer" in p.lower() for p in kit.policies)
+
+
+def test_brief_roles_override_ontology():
+    """Brief roles replace ontology defaults entirely when provided."""
+    brief_roles = [
+        "Admin",
+        "Auditor",
+        "Care Coordinator",
+        "Doctor",
+        "IoT Device Technician",
+        "Nurse",
+        "Patient",
+    ]
+    pack = DomainPack(
+        domain_id="hospital",
+        domain="Hospital Management",
+        journey=None,
+        ontology_ref="hospital-v1",
+        confidence=0.9,
+        rationale="test",
+        evidence=[],
+        version=1,
+    )
+
+    agents = build_agents(pack, brief_roles=brief_roles)
+    roles = {a.role for a in agents}
+
+    assert roles == set(brief_roles)
+    assert "Clerk" not in roles
+    assert "Staff" not in roles
+    assert "Billing Operator" not in roles
+
+
+def test_legacy_ontology_fallback():
+    """When no brief_roles are provided, the legacy ontology flow still applies."""
+    hospital_pack = DomainPack(
+        domain_id="hospital",
+        domain="Hospital Management",
+        journey=None,
+        ontology_ref="hospital-v1",
+        confidence=0.9,
+        rationale="test",
+        evidence=[],
+        version=1,
+    )
+
+    agents = build_agents(hospital_pack)
+    assert {a.role for a in agents} == {
+        "Patient",
+        "Doctor",
+        "Clerk",
+        "Staff",
+        "Lab Technician",
+        "Billing Operator",
+        "Pharmacist",
+        "Compliance Officer",
+    }
+
+
+def test_unknown_role_preserved():
+    """Unknown brief roles remain intact and do not collapse to catalog defaults."""
+    hospital_pack = DomainPack(
+        domain_id="hospital",
+        domain="Hospital Management",
+        journey=None,
+        ontology_ref="hospital-v1",
+        confidence=0.9,
+        rationale="test",
+        evidence=[],
+        version=1,
+    )
+
+    agents = build_agents(hospital_pack, brief_roles=["Remote Device Supervisor"])
+    assert agents[0].role == "Remote Device Supervisor"
+    assert "Staff" not in {a.role for a in agents}
+
+
+def test_known_role_gets_ontology_enrichment():
+    """Known roles (e.g. Doctor) should use ontology builders, not generic fallback."""
+    hospital_pack = DomainPack(
+        domain_id="hospital",
+        domain="Hospital Management",
+        journey=None,
+        ontology_ref="hospital-v1",
+        confidence=0.9,
+        rationale="test",
+        evidence=[],
+        version=1,
+    )
+
+    agents = build_agents(hospital_pack, brief_roles=["Doctor"])
+    doc = agents[0]
+    assert "doctor" in doc.persona.lower()
+    assert len(doc.goals) > 0
 

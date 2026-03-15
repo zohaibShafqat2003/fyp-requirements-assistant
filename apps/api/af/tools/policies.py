@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -31,7 +32,7 @@ def assert_tool_allowed(tool_name: str) -> None:
         raise AfToolPolicyError(f"AF tool not allowlisted: {tool_name}")
 
 
-# Phase E: per-role allowlists — hard gate before every agent run
+# Phase E: per-role allowlists - hard gate before every agent run
 ROLE_ALLOWLISTS: dict[str, set[str]] = {
     "System_Analyze": {"tool_rag_search"},
     "Business_Analyze": {"tool_rag_search"},
@@ -54,7 +55,7 @@ def _tool_name(tool: Any) -> str:
 def enforce_allowlist(tools: Sequence[Any], allowlist: set[str]) -> None:
     """Raise AfToolPolicyError if any tool is not in the allowlist.
 
-    Phase E hard gate — called at the top of every agent run.
+    Phase E hard gate - called at the top of every agent run.
     """
     for t in tools:
         name = _tool_name(t)

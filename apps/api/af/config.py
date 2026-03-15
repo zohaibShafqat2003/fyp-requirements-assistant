@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -23,7 +24,7 @@ def _env_int(name: str, default: int) -> int:
 
 @dataclass(frozen=True)
 class AfSettings:
-    """AF settings — Phase E: full runtime swap."""
+    """AF settings - Phase E: full runtime swap."""
 
     # Core feature flags
     AF_ENABLED: bool = False
@@ -43,7 +44,7 @@ class AfSettings:
     # fail_hard on schema parse failure prevents silent drift
     AF_FAIL_ON_SCHEMA_ERROR: bool = True
 
-    # Phase F — replay / crash-recovery locks
+    # Phase F - replay / crash-recovery locks
     REPLAY_MODE: bool = False  # REPLAY_MODE=1 blocks all AF agent calls
 
 

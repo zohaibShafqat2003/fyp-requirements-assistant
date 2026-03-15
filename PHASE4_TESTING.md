@@ -6,7 +6,8 @@ Make sure both servers are running:
 ### Terminal 1 - API Server
 ```bash
 cd apps/api
-.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
+.venv\Scripts\activate
+python -m uvicorn main:app --reload --port 8000
 ```
 
 ### Terminal 2 - UI Server (optional, for visual testing)

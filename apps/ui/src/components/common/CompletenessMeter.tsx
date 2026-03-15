@@ -36,7 +36,7 @@ export function CompletenessMeter({ score, label = "Completeness", sections, com
   if (compact) {
     return (
       <div className="flex items-center gap-2">
-        <div className="flex-1 relative h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "var(--bar-track)" }}>
+        <div className="flex-1 relative h-1.5 rounded-full overflow-hidden bg-bar-track">
           <motion.div
             className="absolute left-0 top-0 h-full rounded-full"
             animate={{ width: `${score}%` }}
@@ -54,14 +54,14 @@ export function CompletenessMeter({ score, label = "Completeness", sections, com
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold" style={{ color: "var(--text-2)" }}>{label}</span>
+        <span className="text-xs font-semibold text-text-2">{label}</span>
         <div className="flex items-center gap-2">
-          <span className="text-[11px]" style={{ color: "var(--text-4)" }}>{scoreLabel(score)}</span>
+          <span className="text-[11px] text-text-4">{scoreLabel(score)}</span>
           <span className="text-xs font-mono font-semibold tabular-nums" style={{ color }}>{score}%</span>
         </div>
       </div>
 
-      <div className="relative h-2 rounded-full overflow-hidden" style={{ backgroundColor: "var(--bar-track)" }}>
+      <div className="relative h-2 rounded-full overflow-hidden bg-bar-track">
         <motion.div
           className="absolute left-0 top-0 h-full rounded-full"
           animate={{ width: `${score}%` }}
@@ -77,9 +77,9 @@ export function CompletenessMeter({ score, label = "Completeness", sections, com
         <div className="grid grid-cols-2 gap-x-4 gap-y-1 pt-0.5">
           {sections.map(sec => (
             <div key={sec.label} className="flex items-center justify-between gap-2">
-              <span className="text-[11px] truncate" style={{ color: "var(--text-4)" }}>{sec.label}</span>
+              <span className="text-[11px] truncate text-text-4">{sec.label}</span>
               <div className="flex items-center gap-1.5 shrink-0">
-                <div className="w-12 h-1 rounded-full overflow-hidden" style={{ backgroundColor: "var(--bar-track)" }}>
+                <div className="w-12 h-1 rounded-full overflow-hidden bg-bar-track">
                   <div
                     className="h-full rounded-full transition-all duration-500"
                     style={{ width: `${sec.pct}%`, backgroundColor: scoreColor(sec.pct) }}

@@ -1,5 +1,7 @@
+# -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import logging
 from time import perf_counter
 from typing import Any
 
@@ -7,6 +9,10 @@ from orchestrator.trace import emit_trace
 
 from maf.state.contracts import UIUXPack, InformationArchitecture, IASection, ScreenSpec, DesignTokens, UIContract
 from maf.agents.story_selector import select_screens_round_robin, UIUX_MAX_SCREENS
+from maf.agents._schema_guard import stable_screen_id, stable_contract_id
+from maf.agents.normalize_guard import ROLE_ALIAS_MAP
+
+logger = logging.getLogger(__name__)
 
 
 def _stable_unique(items: list[str]) -> list[str]:
@@ -63,13 +69,24 @@ def _screens_from_stories(stories: list[dict[str, Any]]) -> list[ScreenSpec]:
                 if len(ui_acs) >= 8:
                     break
 
+        # Phase 2 — stable screen_id + derived dimension lists
+        sc_id = stable_screen_id(title, journey or "", [story_id] if story_id else [])
+        entity_hints = list(s.get("entities") or [])
+        if not entity_hints:
+            entity_hints = list((s.get("trace_hints") or {}).get("entity_hints") or [])
+
         raw.append(
             ScreenSpec(
                 name=title,
                 purpose=str(s.get("objective") or s.get("story") or f"Screen for {title}")[:200],
                 journey=journey,
-                components=["Header", "Content", "Primary Action"],
+                screen_id=sc_id,
                 derived_from_story_ids=[story_id] if story_id else [],
+                derived_from_journeys=[journey] if journey else [],
+                derived_from_personas=[persona],
+                linked_entity_hints=entity_hints,
+                priority="medium",
+                components=["Header", "Content", "Primary Action"],
                 ui_acceptance_criteria=ui_acs,
                 states={
                     "loading": f"Skeleton placeholder shown while {jn} data loads.",
@@ -134,8 +151,12 @@ def _build_ui_contracts(screens: list[ScreenSpec]) -> list[UIContract]:
             f"{resource}.created",
             f"{resource}.updated",
         ]
+        # Phase 2 — stamp stable contract_id and screen_id
+        ctr_id = stable_contract_id(sc.screen_id, list(sc.derived_from_story_ids or []))
         contracts.append(UIContract(
             screen_name=sc.name,
+            contract_id=ctr_id,
+            screen_id=sc.screen_id,
             derived_from_story_ids=list(sc.derived_from_story_ids or []),
             api_calls=api_calls,
             permissions_required=list(sc.permissions_required or []),
@@ -190,6 +211,17 @@ def build_uiux_pack(
     ]
 
     ui_contracts = _build_ui_contracts(screens)
+
+    # Phase 5: validate screen permissions_required against context_pack.key_personas + ROLE_ALIAS_MAP
+    _allowed_roles: set[str] = set((context_pack or {}).get("key_personas") or [])
+    if _allowed_roles:
+        for sc in screens:
+            for perm_role in (sc.permissions_required or []):
+                if perm_role not in _allowed_roles and perm_role.lower() not in ROLE_ALIAS_MAP:
+                    logger.warning(
+                        "uiux_invalid_permission_role: screen=%s role=%s allowed=%s",
+                        sc.screen_id, perm_role, sorted(_allowed_roles),
+                    )
 
     pack = UIUXPack(
         information_architecture=InformationArchitecture(sections=sections, navigation=nav),
