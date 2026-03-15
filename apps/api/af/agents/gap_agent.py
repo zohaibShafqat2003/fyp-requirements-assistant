@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 import copy
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class GapAgentOut(BaseModel):
-    """AF gap agent returns patch *actions* — not a full story list.
+    """AF gap agent returns patch *actions* - not a full story list.
 
     The LLM only emits small action objects (add_story, update_story, add_tag).
     Post-processing applies them deterministically to the original story list
@@ -76,7 +77,7 @@ def _apply_af_gap_actions(
 
     Returns (patched_stories, action_meta).
     action_meta contains telemetry: unknown_story_ids, blocked_updates,
-    invalid_actions — useful for debugging "Gap ran but didn't help" scenarios.
+    invalid_actions - useful for debugging "Gap ran but didn't help" scenarios.
 
     canonicalize_stories enforces stable ordering, deduplication, and stable
     IDs. max_stories is a true upper cap (never a floor).
@@ -90,7 +91,7 @@ def _apply_af_gap_actions(
     invalid_actions: list[dict[str, Any]] = []
 
     for action in actions:
-        # Pre-validate before dispatching — catches missing keys, wrong types
+        # Pre-validate before dispatching - catches missing keys, wrong types
         err = _validate_action(action)
         if err:
             invalid_actions.append({"action": action, "error": err})
@@ -113,7 +114,7 @@ def _apply_af_gap_actions(
             if not sid or sid not in index:
                 if sid:
                     unknown_ids.append(sid)
-                    logger.warning("AF gap update_story: story_id %r not found — skipped", sid)
+                    logger.warning("AF gap update_story: story_id %r not found - skipped", sid)
                 continue
             target = index[sid]
             safe = {k: v for k, v in fields.items() if k in _SAFE_UPDATE_FIELDS}
@@ -131,7 +132,7 @@ def _apply_af_gap_actions(
             if not sid or sid not in index:
                 if sid:
                     unknown_ids.append(sid)
-                    logger.warning("AF gap add_tag: story_id %r not found — skipped", sid)
+                    logger.warning("AF gap add_tag: story_id %r not found - skipped", sid)
                 continue
             target = index[sid]
             tags = list(target.get("tags") or [])
@@ -149,7 +150,7 @@ def _apply_af_gap_actions(
 
     # canonicalize_stories: stable IDs (hash-based), field normalization,
     # AC clamping, stable sort (journey, persona, title, id), deduplication.
-    # max_stories is a hard cap — never allows unbounded growth.
+    # max_stories is a hard cap - never allows unbounded growth.
     patched = canonicalize_stories(result, max_stories=max_stories)
     return patched, action_meta
 
@@ -188,7 +189,7 @@ class GapAFAgent(BaseAFAgent):
         model_config: dict[str, Any],
     ) -> str | None:
         """Mock-mode: emit actions format so the same _apply_af_gap_actions
-        post-processor is exercised — identical path to real LLM mode."""
+        post-processor is exercised - identical path to real LLM mode."""
         _ = messages, model_config
         payload = context_items[0] if context_items else {}
         gap_report = payload.get("gap_report")
@@ -201,7 +202,7 @@ class GapAFAgent(BaseAFAgent):
             {"op": "add_story", "story": _make_story_for_gap(gap=g, domain=domain)}
             for g in gaps
         ]
-        # Return actions format — BaseAFAgent parses this as GapAgentOut,
+        # Return actions format - BaseAFAgent parses this as GapAgentOut,
         # then run_gap_agent_af calls _apply_af_gap_actions (same path as real LLM).
         out = {"actions": actions, "patch": {}}
         return json.dumps(out, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
@@ -222,10 +223,13 @@ async def run_gap_agent_af(
     max_stories: int = 50,
     rag_hits: list[dict[str, Any]] | None,
     rag_manifest_hash: str | None,
+    rich_roles: list[str] | None = None,
 ) -> AgentResult:
     brief_d = dict(brief or {})
 
     _stories_d = list(stories or [])
+    _allowed_roles = sorted({str(r).strip() for r in list(rich_roles or []) if str(r).strip()})
+    _allowed_roles_text = ", ".join(_allowed_roles) if _allowed_roles else "(none provided)"
 
     if af_mock_mode():
         # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
@@ -263,7 +267,7 @@ async def run_gap_agent_af(
 
         # Apply the same post-processing as the real LLM path so mock mode
         # exercises _apply_af_gap_actions (allowlist, telemetry, canonicalize).
-        # _forced_response_text returns {"actions": [...], "patch": {}} — NOT
+        # _forced_response_text returns {"actions": [...], "patch": {}} - NOT
         # the final {"stories": ..., "patch": ...} shape the runner expects.
         mock_output = mock_result.output if isinstance(mock_result.output, dict) else {}
         mock_actions = list(mock_output.get("actions") or [])
@@ -279,23 +283,27 @@ async def run_gap_agent_af(
             raw=mock_result.raw,
         )
 
-    # ── Phase E path: run_with_schema ────────────────────────────────────────────
+    # ?? Phase E path: run_with_schema ????????????????????????????????????????????
     _schema_json = json.dumps(GapAgentOut.model_json_schema(), ensure_ascii=False)
     instructions = (
         "You are the Gap Remediation Agent.\n"
         "Return ONLY valid JSON matching this exact JSON Schema. "
         "No prose, no markdown, no code fences.\n"
+        "## ROLE GOVERNANCE (MANDATORY)\n"
+        f"Allowed personas for this run: [{_allowed_roles_text}]\n"
+        "  - In add_story and update_story actions, persona MUST be one of Allowed personas.\n"
+        "  - Do NOT emit legacy ontology personas (e.g. Lab Technician, Billing Operator, Clerk, Staff) unless they are explicitly in Allowed personas.\n\n"
         f"Schema: {_schema_json}\n\n"
         "## OUTPUT FORMAT: PATCH ACTIONS (not a full story list)\n"
         "Do NOT return the full story list.  Instead return an \"actions\" array.\n"
         "Each action is a small object with an \"op\" key:\n\n"
         "  {\"op\": \"add_story\", \"story\": { ...full new story object... }}\n"
-        "    → Creates a brand-new story to fill a coverage gap.\n\n"
+        "    -> Creates a brand-new story to fill a coverage gap.\n\n"
         "  {\"op\": \"update_story\", \"story_id\": \"<existing id>\", "
         "\"fields\": {\"acceptance_criteria\": [...], ...}}\n"
-        "    → Merges the given fields into the existing story.\n\n"
+        "    -> Merges the given fields into the existing story.\n\n"
         "  {\"op\": \"add_tag\", \"story_id\": \"<existing id>\", \"tag\": \"security\"}\n"
-        "    → Appends a tag to an existing story.\n\n"
+        "    -> Appends a tag to an existing story.\n\n"
         f"Max {int(max_patches)} actions.  Only emit actions for gaps that need fixing.\n"
         f"TARGET: after applying all actions the total story count should reach approximately 20.\n"
         f"Add new stories via 'add_story' actions to fill any remaining gap up to 20.\n\n"
@@ -315,12 +323,12 @@ async def run_gap_agent_af(
         "  - Every AC must be at least 8 words long.\n"
         "  - Each AC must include a measurable condition: timestamp, role, status change, "
         "error message, P95, RBAC, validated, rejected, blocked, 403, within, seconds.\n"
-        "  - ACs must be UNIQUE to the specific gap — NEVER reuse the same AC text across patches.\n"
+        "  - ACs must be UNIQUE to the specific gap - NEVER reuse the same AC text across patches.\n"
         "  - Journey gaps: include field validation, state transitions, audit logging with actor ID.\n"
         "  - Role gaps: include RBAC enforcement, role-specific audit events, 403 error handling.\n"
         "  - NFR gaps: include measurable thresholds (response times, uptime %, error rates).\n"
         "FORBIDDEN: generic ACs like 'The system supports the described journey end-to-end.' "
-        "or 'Validation errors are shown with actionable messages.' — these are too vague.\n"
+        "or 'Validation errors are shown with actionable messages.' - these are too vague.\n"
     )
     messages = [
         {"role": "system", "content": instructions},
@@ -358,7 +366,7 @@ async def run_gap_agent_af(
             node_id=node_id,
         )
 
-    # ── Post-processing: apply actions to input stories ───────────────────────
+    # ?? Post-processing: apply actions to input stories ???????????????????????
     # The LLM returns small patch *actions*; we apply them deterministically
     # and surface the familiar {"stories": [...], "patch": {...}} to the runner.
     if result.value is not None:

@@ -3,7 +3,7 @@
 > **Layer**: L2 — Retrieval-Augmented Generation  
 > **Status**: ✅ Complete  
 > **Location**: `apps/api/rag/`  
-> **Last Updated**: 2026-02-25
+> **Last Updated**: 2026-03-11
 
 ---
 
@@ -131,7 +131,9 @@ class StoryDocRaw(BaseModel):
     updated_at: Optional[datetime]
 ```
 
-### `StoryDocIndexed` — Row stored in `meta.parquet`
+### `StoryDocIndexed` — Row stored in `chunks.parquet` (legacy ingest)
+
+Used by the **legacy `ingest.py`** pipeline. Saved to `build/chunks.parquet`.
 
 ```python
 class StoryDocIndexed(BaseModel):
@@ -153,6 +155,8 @@ class StoryDocIndexed(BaseModel):
     updated_at: Optional[datetime]
     policy_flags: Dict[str, Any]   # e.g. {"phi_redacted": True}
 ```
+
+> ⚠️ **v2 builder note**: The v2 `FaissIndexBuilder` does **not** use `StoryDocIndexed`. It writes a slimmer `meta.parquet` directly from `ChunkInput` dicts — see §13 for exact columns.
 
 ### `RagSearchFilters` — Search filter parameters
 
@@ -382,20 +386,23 @@ print(f"Pin hash: {manifest_hash}")
 ### Build Steps (inside `FaissIndexBuilder.build(chunks)`)
 
 ```
-1. Validate no existing index at output path (immutability)
+1. Validate no existing index at output path (immutability) → _validate_not_exists()
 2. Create output dir: build/<domain>/<glossary_version>/<index_version>/
 3. Sort chunks by chunk_id                  ← determinism
-4. Embed all texts with SentenceTransformer ← batch_size=64
-5. L2-normalize embeddings
+4. Embed all texts with SentenceTransformer ← batch_size=64, show_progress_bar=True
+5. L2-normalize embeddings (_build_faiss_index)
 6. Build FAISS index (FlatIP by default)
 7. Write vectors.faiss
-8. Write meta.parquet (chunk_id, title, domain, journey, persona, tags,
-                       content_hash, embedding_model, embedding_dim)
+8. Write meta.parquet with columns:
+     chunk_id, title, domain, journey, persona, tags,
+     content_hash, embedding_model, embedding_dim
+   (note: body/text, source, glossary_version NOT stored in v2 meta.parquet;
+    the loader falls back to empty string for snippet construction)
 9. Compute SHA-256 of vectors.faiss and meta.parquet
-10. Build manifest.json (schema below) and write it
-11. Compute manifest_hash = SHA-256(manifest.json)
+10. Build manifest.json (without manifest.json self-entry) and write it
+11. Compute manifest_hash = SHA-256 of written manifest.json file
 12. Add self-reference to manifest.files["manifest.json"] and re-write
-13. Recompute final manifest_hash (this is the pin hash)
+13. Recompute final manifest_hash from the rewritten file (this is the pin hash)
 14. Write manifest.sha256: "<hash>  manifest.json"
 15. Return manifest_hash (use this for runs.rag_manifest_hash)
 ```
@@ -501,7 +508,23 @@ Returned by `GET /rag/ready` for health checks and observability.
 
 ```python
 def search(self, query: str, filters: RagSearchFilters, k: int = 10) -> Tuple[List[RagHit], Dict]:
-    # 1. Normalize query text
+    # 0. Resolve domain aliases (DDA may return "healthcare", "finance", etc.)
+    _DOMAIN_ALIASES = {
+        "healthcare": "hospital",
+        "health": "hospital",
+        "hospital_management": "hospital",
+        "finance": "hospital",   # fallback until a finance index is built
+        "ecommerce": "hospital",
+        "e-commerce": "hospital",
+        "generic": "hospital",
+    }
+    domain = filters.domain
+    if domain not in glossary.list_domains():
+        domain = _DOMAIN_ALIASES.get(domain.lower(), domain)
+    if domain not in glossary.list_domains():
+        raise ValueError(f"Unknown domain: {domain}")
+
+    # 1. Normalize query text using resolved domain
     norm_query, normalized_terms = normalize_text(query, domain, glossary)
 
     # 2. Encode query
@@ -513,12 +536,18 @@ def search(self, query: str, filters: RagSearchFilters, k: int = 10) -> Tuple[Li
     distances, indices = index.search(q_emb.astype("float32"), search_k)
 
     # 4. Apply filters (domain, journey, persona, tags, since/until)
+    #    Note: _passes_filters checks row["domain"] against filters.domain (original)
     hits = []
     for score, idx in zip(distances[0], indices[0]):
         row = chunks_df.iloc[idx]
-        if not _passes_filters(row, filters):
+        if not _passes_filters(row, filters):  # compares row.domain vs filters.domain
             continue
-        hits.append(RagHit(...))
+        # Handle both legacy (body) and versioned (text) column names
+        body = row.get("body") or row.get("text", "")
+        snippet = body[:260] if body else ""
+        # id: legacy uses "id", v2 builder uses "chunk_id"
+        hit = RagHit(id=row.get("id") or row.get("chunk_id", ""), ...)
+        hits.append(hit)
         if len(hits) >= k:
             break
 
@@ -526,6 +555,8 @@ def search(self, query: str, filters: RagSearchFilters, k: int = 10) -> Tuple[Li
 ```
 
 **Over-fetch ratio**: `search_k = k * 3` to ensure enough candidates remain after filtering.
+
+> ⚠️ **Domain alias note**: The alias resolution inside `search()` remaps DDA domain names (e.g. `"healthcare"`) to the index domain (e.g. `"hospital"`). However `_passes_filters` compares `row["domain"]` against `filters.domain` (the **original** value), not the resolved alias. This can cause all hits to be filtered out when the DDA domain value differs from what was indexed. Workaround: the MAF layer always passes domain through `inject_rag` which gets `domain_id` from `DDA_Prepare` output.
 
 ---
 
@@ -658,8 +689,12 @@ search_with_pinned_index(query, filters, k, pinned_manifest_hash) → (hits, man
 
 # Health
 is_ready() → bool
+    # Calls _get_global_loader().load(); returns False on any exception
+    # Does NOT call load_artifacts() — that legacy function also delegates to _get_global_loader()
 get_index_identity() → Optional[Dict]
+    # Returns IndexIdentity.to_dict() or None
 get_manifest_hash() → Optional[str]  # used by /rag/ready endpoint
+load_artifacts() → None              # legacy alias — calls _get_global_loader().load()
 ```
 
 ---
@@ -689,20 +724,27 @@ get_manifest_hash() → Optional[str]  # used by /rag/ready endpoint
 
 Parallel array to FAISS index — row `i` in parquet corresponds to vector `i` in the FAISS index.
 
-| Column | Type | Description |
-|--------|------|-------------|
-| `chunk_id` | str | `{domain}#{story_id}` |
-| `title` | str | Story title |
-| `domain` | str | Domain key |
-| `journey` | str | Journey key |
-| `persona` | str | Persona key |
-| `tags` | list[str] | Domain tags |
-| `content_hash` | str | SHA-256 of story content |
-| `embedding_model` | str | Model name at index time |
-| `embedding_dim` | int | 384 |
-| `text` / `body` | str | Normalized story text (snippet source) |
+**v2 Builder `meta.parquet`** (produced by `FaissIndexBuilder.build()`):
 
-> **Dual column names**: The loader handles both `body` (legacy ingest) and `text` (v2 builder) via `row.get("body") or row.get("text", "")`.
+| Column | Type | Present in v2? | Description |
+|--------|------|--------------|-------------|
+| `chunk_id` | str | ✅ | `{domain}#{story_id}` |
+| `title` | str | ✅ | Story title |
+| `domain` | str | ✅ | Domain key |
+| `journey` | str | ✅ | Journey key |
+| `persona` | str | ✅ | Persona key |
+| `tags` | list[str] | ✅ | Domain tags |
+| `content_hash` | str | ✅ | SHA-256 of story content |
+| `embedding_model` | str | ✅ | Model name at index time |
+| `embedding_dim` | int | ✅ | 384 |
+| `body` / `text` | str | ❌ *missing* | v2 builder does **not** write a body/text column — snippet will be empty string |
+| `source` | str | ❌ *missing* | Not written by v2 builder |
+| `glossary_version` | str | ❌ *missing* | Not written by v2 builder |
+| `id` | str | ❌ *missing* | Uses `chunk_id`; loader reads via `row.get("id") or row.get("chunk_id", "")` |
+
+**Legacy `chunks.parquet`** (produced by `ingest.py`) includes all `StoryDocIndexed` fields including `id`, `body`, `source`, `glossary_version`.
+
+> **Column fallbacks in loader**: `row.get("body") or row.get("text", "")` for snippet; `row.get("id") or row.get("chunk_id", "")` for hit id.
 
 ---
 
@@ -710,9 +752,20 @@ Parallel array to FAISS index — row `i` in parquet corresponds to vector `i` i
 
 All served from `routers/rag.py`, mounted at `/rag`.
 
+> ⚠️ **Manifest schema compatibility note**: `POST /rag/search` reads `corpus_version`, `faiss_type`, and `faiss_params` from the manifest. These keys exist in the **legacy manifest** (produced by `ingest.py`/`manifest.py`). The **v2 manifest** uses different keys (`faiss.index_type`, `faiss.params`, no `corpus_version`). When using a v2 index, the router will raise a `KeyError` — this is a known compatibility gap. The safe path is to use the legacy ingest pipeline for the active index until the router is updated to handle both schemas.
+
 ### `GET /rag/ready`
 
 Check if the RAG index is loaded and return its identity.
+
+**Actual handler** (`routers/rag.py::rag_ready`):
+```python
+if not is_ready():
+    raise HTTPException(status_code=503, ...)
+identity = get_index_identity()   # → IndexIdentity.to_dict()
+manifest_hash = get_manifest_hash()
+return {"ok": True, "data": {"ready": True, "rag_manifest_hash": manifest_hash, "identity": identity}}
+```
 
 **Response `200 OK`:**
 ```json
@@ -977,10 +1030,10 @@ inject_rag(node_id="Business_Analyze", ...)
 
 **`rag_search` Trace Event emitted by `inject_rag`:**
 
+The `data` dict passed to `emit_trace_fn` (actual implementation):
+
 ```json
 {
-  "agent": "maf",
-  "type": "rag_search",
   "node_id": "Business_Analyze",
   "rag_mode": "per_step",
   "query_hash": "a3f9c12d...",
@@ -989,32 +1042,44 @@ inject_rag(node_id="Business_Analyze", ...)
   "hits_count": 8,
   "top_scores": [0.91, 0.87, 0.83],
   "rag_manifest_hash": "ac7db3bc...",
-  "source_counts": {"hospital-corpus-v1": 8},
-  "latency_ms": 42
+  "source_counts": {"unknown": 8}
 }
 ```
 
-> Note: **no raw story text is logged** — only scores, counts, and hashes. This is intentional for privacy and trace compactness.
+Additional top-level kwargs passed separately to `emit_trace_fn`:
+- `agent="maf"`, `type="rag_search"`, `latency_ms=<int>`, `node_id=<str>`
+
+> **`source_counts` values**: `h.source` comes from the slim hit dict returned by `_rag_search_impl`. In the v2 index, the `source` column is not stored in `meta.parquet`, so `h.source` will be `None` or empty — causing all source_counts to be keyed as `"unknown"`.
+
+> **On manifest mismatch**: `inject_rag` emits a separate trace with `"manifest_mismatch": True` and `"expected_manifest_hash"` before raising `RuntimeError`.
+
+> Note: **no raw story text is logged** — only scores, counts, and hashes.
 
 ---
 
 ### 16.2 `RagHitMaf` & `RagHits` — MAF State Contracts
 
-The MAF layer uses its own slim hit contract (not `rag.models.RagHit`), to minimize state size:
+Defined in `maf/state/contracts.py`. MAF uses its own slim hit contract (not `rag.models.RagHit`):
 
 ```python
 class RagHitMaf(BaseModel):
-    id: str      # story id
-    score: float # cosine similarity
-    title: Optional[str]
-    domain: str
-    source: Optional[str]
+    model_config = {"extra": "forbid"}
+    id: str               # story id
+    score: float          # cosine similarity
+    title: str | None = None
+    domain: str | None = None   # set to domain_id by inject_rag (not from index row)
+    journey: str | None = None  # NOT populated by inject_rag (always None currently)
+    persona: str | None = None  # NOT populated by inject_rag (always None currently)
+    source: str | None = None
 
 class RagHits(BaseModel):
-    query: str             # raw query string (for audit)
+    model_config = {"extra": "forbid"}
+    query: str             # raw (un-normalized) query string (for audit)
     k: int                 # requested k
-    hits: List[RagHitMaf]  # sorted (-score, id)
+    hits: list[RagHitMaf]  # sorted (-score, id), Field(default_factory=list)
 ```
+
+> **Note**: `journey` and `persona` are present on the model but `inject_rag` does **not** populate them — they remain `None`. `domain` is set to `domain_id` passed to `inject_rag` (from DDA output), not read from the index row.
 
 Stored in `RunState` at:
 - `state.rag_hits` — latest injection (overwritten each node)
@@ -1147,22 +1212,42 @@ async def tool_rag_search(
 
 ---
 
-### 17.2 Tool Policy — ROLE_ALLOWLISTS
+### 17.2 Tool Policy — ROLE_ALLOWLISTS & AfToolPolicies
 
-`af/tools/policies.py` controls which tools each agent role can call:
+`af/tools/policies.py` has two layers of access control:
+
+**Layer 1 — Global allowlist** (`AfToolPolicies.allowed_tools`): Gates whether a tool is exposed to AF at all.
 
 ```python
-ROLE_ALLOWLISTS = {
-    "system_analyst":   ["tool_rag_search", "tool_dda_prepare"],
-    "business_analyst": ["tool_rag_search"],
-    "uiux":             ["tool_rag_search"],
-    "leaddev":          ["tool_rag_search"],
-    "validator":        ["tool_rag_search", "tool_validate"],
-    "gap":              ["tool_rag_search", "tool_gap_apply"],
+@dataclass(frozen=True)
+class AfToolPolicies:
+    allowed_tools: frozenset[str] = frozenset({
+        "tool_dda_prepare",
+        "tool_rag_search",
+        "tool_compose_bundle",
+        "tool_validate_quality",  # future AF agent use
+    })
+
+def assert_tool_allowed(tool_name: str) -> None:
+    # Raises AfToolPolicyError (RuntimeError subclass) if not in global allowlist
+```
+
+**Layer 2 — Per-node allowlist** (`ROLE_ALLOWLISTS`): Keyed by **workflow node ID** (not role name).
+
+```python
+ROLE_ALLOWLISTS: dict[str, set[str]] = {
+    "System_Analyze":   {"tool_rag_search"},
+    "Business_Analyze": {"tool_rag_search"},
+    "UIUX_Design":      {"tool_rag_search"},
+    "LeadDev_Plan":     {"tool_rag_search"},
+    "Validate":         {"tool_validate_quality"},
+    "Gap_Apply":        set(),                     # no AF tools; patches applied directly
+    "Compose":          {"tool_compose_bundle"},
+    "DDA_Prepare":      {"tool_dda_prepare"},
 }
 ```
 
-`assert_tool_allowed(tool_name)` checks the current agent role against this list and raises `PermissionError` if the tool is not in the allowlist. This prevents agents from accidentally calling tools outside their responsibility.
+`enforce_allowlist(tools, allowlist)` raises `AfToolPolicyError` if any tool is not in the node's allowlist. `assert_tool_allowed` in `af/tools/rag_tools.py` only checks the global allowlist (Layer 1); the per-node check (`enforce_allowlist`) is called separately by the AF runner.
 
 ---
 
@@ -1250,24 +1335,32 @@ POST /maf/hello
 
 ### RunState RAG Fields
 
+Defined in `maf/state/contracts.py`:
+
 ```python
 class RunState(BaseModel):
+    model_config = {"extra": "forbid"}
+
     # ... other fields ...
 
-    rag_hits: Optional[RagHits] = None
+    rag_hits: RagHits | None = None
     # Latest injection — overwritten each node. Fed into agent system prompt.
 
-    rag_by_step: dict[str, RagHits] = {}
+    rag_by_step: dict[str, RagHits] = Field(default_factory=dict)
     # Audit log of every injection keyed by node_id (or phase key).
     # Persisted in run_checkpoints.state JSONB.
     # Re-used on replay to avoid re-fetching FAISS.
 
-    class PinsModel(BaseModel):
-        rag_manifest_hash: Optional[str] = None
-        # Pinned on first RAG call. Enforced for all subsequent calls.
-        # Stored in runs.rag_manifest_hash (DB) and bundle manifest.json.
+    pins: PinnedVersions = Field(default_factory=PinnedVersions)
+    # PinnedVersions is a standalone model, NOT a nested class:
 
-    pins: PinsModel = PinsModel()
+class PinnedVersions(BaseModel):
+    rag_manifest_hash: str | None = Field(None, pattern=r"^[a-f0-9]{64}$")
+    workflow_version:  str | None = Field(None, pattern=r"^[a-f0-9]{64}$")
+    prompts_version:   str | None = Field(None, pattern=r"^[a-f0-9]{64}$")
+    rules_version:     str | None = Field(None, pattern=r"^[a-f0-9]{64}$")
+    # Pattern enforces 64-char hex — Pydantic validates on assignment.
+    # Only rag_manifest_hash is populated by the RAG pipeline.
 ```
 
 ### RAG Environment Variables
@@ -1381,23 +1474,40 @@ python -m rag.builder --domain hospital
 
 | File | Lines | Purpose |
 |------|-------|---------|
-| `rag/models.py` | 84 | All Pydantic data contracts |
-| `rag/glossary.py` | 73 | Synonym normalization + stop-term removal |
-| `rag/embeddings.py` | 19 | `@lru_cache` embedding model singleton |
-| `rag/ingest.py` | 145 | Legacy v1 flat build (no versioning) |
-| `rag/builder.py` | 544 | v2 versioned offline build pipeline |
-| `rag/index.py` | 585 | `RagIndexLoader` + global/pinned cache |
-| `rag/manifest.py` | ~50 | Legacy manifest writer (used by ingest.py) |
-| `rag/check_health.py` | ~50 | CLI health checker |
-| `routers/rag.py` | 96 | FastAPI router (`/rag/ready`, `/search`, `/glossary/{domain}`) |
-| `maf/tools/rag.py` | 95 | MAF `tool_rag_search` + `_rag_search_impl` |
+| `rag/models.py` | 84 | All Pydantic data contracts (`StoryDocRaw`, `StoryDocIndexed`, `RagHit`, `RagSearchFilters`, `RagSearchRequest`, `RagSearchResponse`) |
+| `rag/glossary.py` | 73 | `DomainGlossary` class, `normalize_text()`, `load_hospital_glossary()` |
+| `rag/embeddings.py` | 19 | `get_embed_model()` — `@lru_cache` singleton for `all-MiniLM-L6-v2` |
+| `rag/ingest.py` | 145 | Legacy v1 flat build — writes `build/chunks.parquet` + `build/vectors.faiss` (no versioning) |
+| `rag/builder.py` | 544 | v2 `FaissIndexBuilder` + `build_index_offline()` + `load_stories_as_chunks()` |
+| `rag/index.py` | 600 | `RagIndexLoader` + global/pinned cache + `search_with_pinned_index()` + domain alias map |
+| `rag/manifest.py` | 43 | Legacy manifest writer (used by `ingest.py` only) — different schema from v2 |
+| `rag/check_health.py` | ~90 | CLI health checker |
+| `routers/rag.py` | 96 | FastAPI router (`/rag/ready`, `/search`, `/glossary/{domain}`) — reads legacy manifest keys |
+| `maf/tools/rag.py` | 95 | MAF `tool_rag_search` + `_rag_search_impl` + `tool_trace` wrapping |
 | `maf/providers/rag_provider.py` | 202 | `inject_rag()` — query build, hit inject, pin, trace emit |
-| `maf/providers/rag_query.py` | 82 | `build_query_for_step()`, per-node hints, `normalize_query()` |
-| `af/tools/rag_tools.py` | 64 | AF `@ai_function` wrapper + policy check + `af_tool_trace` |
+| `maf/providers/rag_query.py` | 82 | `build_query_for_step()`, `_STEP_HINTS`, `normalize_query()` |
+| `af/tools/rag_tools.py` | 64 | AF `@ai_function` wrapper + `assert_tool_allowed()` + `af_tool_trace` |
+| `af/tools/policies.py` | 65 | `AfToolPolicies`, `ROLE_ALLOWLISTS` (keyed by node_id), `enforce_allowlist()` |
+| `maf/state/contracts.py` | ~700 | `RunState`, `RagHitMaf`, `RagHits`, `PinnedVersions` + all other state models |
 | `rag/data/hospital/stories.jsonl` | 34 stories | Source corpus |
 | `rag/data/hospital/domain-glossary.yaml` | — | Synonyms, stop-terms, entities |
 
 ---
 
-*AIMARES RAG Subsystem — L2 Implementation Reference. Last updated 2026-02-25.*
+## 21. Known Mismatches & Compatibility Gaps
+
+These are real differences between the implementation and original design that require attention:
+
+| Issue | Location | Impact | Fix |
+|-------|----------|--------|-----|
+| **v2 meta.parquet missing `body`/`source`/`glossary_version`** | `builder.py` → `index.py` | Snippets will be empty for v2-built indexes | Add these columns to `FaissIndexBuilder.build()` |
+| **Router assumes legacy manifest schema** | `routers/rag.py` lines 65-67 | `KeyError` if v2 manifest is loaded | Update router to handle both schemas |
+| **`_passes_filters` uses `filters.domain` not resolved alias** | `index.py::_passes_filters` | Hits filtered out when DDA returns `"healthcare"` | Pass resolved domain to `_passes_filters` |
+| **`ROLE_ALLOWLISTS` keyed by node_id not role name** | `af/tools/policies.py` | Allowlist key must match workflow node constants exactly | Keep node_id keys consistent with `maf/workflow.py` constants |
+| **`source_counts` always `"unknown"` for v2 index** | `rag_provider.py` + `builder.py` | Trace data not useful for diagnosing corpus coverage | Store `source` column in v2 `meta.parquet` |
+| **`compute_content_hash` in `builder.py` uses `story.domain or domain`** | `builder.py::load_stories_as_chunks` | Slightly different hash from `ingest.py::compute_content_hash` (which uses `story.domain` directly) | Normalize before hashing |
+
+---
+
+*AIMARES RAG Subsystem — L2 Implementation Reference. Last updated 2026-03-11.*
 

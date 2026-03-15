@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 import hashlib
@@ -98,6 +99,20 @@ def canonicalize_story_dict(
         out["links"] = {}
     if "linked_nfr_ids" not in out or out.get("linked_nfr_ids") is None:
         out["linked_nfr_ids"] = []
+
+    # ── Phase 1 traceability fields — safe defaults ──────────────────────────
+    if "trace_hints" not in out or not isinstance(out.get("trace_hints"), dict):
+        out["trace_hints"] = {}
+    th = out["trace_hints"]
+    for k in ("screen_hints", "api_hints", "entity_hints", "nfr_hint_ids"):
+        if not isinstance(th.get(k), list):
+            th[k] = []
+    for k in ("primary_action", "business_value"):
+        if not isinstance(out.get(k), str):
+            out[k] = ""
+    for k in ("preconditions", "postconditions", "entities"):
+        if not isinstance(out.get(k), list):
+            out[k] = []
 
     # Strip whitespace for key strings.
     for k in ["journey", "persona", "title", "story", "objective"]:
@@ -242,3 +257,30 @@ def auto_link_nfr_ids(stories: list[dict[str, Any]]) -> list[dict[str, Any]]:
         s["linked_nfr_ids"] = sorted(matched_nfrs)
 
     return stories
+
+
+# ============================================================================
+# Phase 2+3 — Stable deterministic IDs for UIUX and LeadDev artifacts
+# ============================================================================
+
+def normalize_resource_name(path: str) -> str:
+    """Normalise /patient_registration and /patient-registration to the same key."""
+    return path.lower().strip("/").replace("-", "_")
+
+
+def stable_screen_id(screen_name: str, journey: str, story_ids: list[str]) -> str:
+    """Deterministic screen ID: scr_<10hex>."""
+    payload = {"name": screen_name, "journey": journey, "stories": sorted(story_ids)}
+    return "scr_" + sha256_of_obj(payload)[:10]
+
+
+def stable_contract_id(screen_id: str, story_ids: list[str]) -> str:
+    """Deterministic contract ID: ctr_<10hex>."""
+    payload = {"screen_id": screen_id, "stories": sorted(story_ids)}
+    return "ctr_" + sha256_of_obj(payload)[:10]
+
+
+def stable_endpoint_id(method: str, path: str) -> str:
+    """Deterministic endpoint ID: ep_<10hex>."""
+    payload = {"method": method.upper(), "path": normalize_resource_name(path)}
+    return "ep_" + sha256_of_obj(payload)[:10]

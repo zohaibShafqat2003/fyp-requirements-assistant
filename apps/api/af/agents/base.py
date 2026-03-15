@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -16,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Phase E — environment helpers
+# Phase E - environment helpers
 # ---------------------------------------------------------------------------
 
 def af_mock_mode() -> bool:
@@ -38,7 +39,7 @@ def replay_mode() -> bool:
 
 
 def stable_json(obj: Any) -> str:
-    """Deterministic JSON serialization — safe for AF message construction."""
+    """Deterministic JSON serialization - safe for AF message construction."""
     if hasattr(obj, "model_dump"):
         obj = obj.model_dump()
     return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -81,7 +82,7 @@ class AgentResult:
 
 
 # ---------------------------------------------------------------------------
-# Phase E — run_with_schema (single source of truth, lives here)
+# Phase E - run_with_schema (single source of truth, lives here)
 # ---------------------------------------------------------------------------
 
 def _extract_json_text(raw: str) -> str:
@@ -96,8 +97,8 @@ def _extract_json_text(raw: str) -> str:
 
     Strategy:
       1. Clean markdown fences, find first { or [
-      2. Try json.JSONDecoder.raw_decode() — handles trailing garbage.
-      3. On failure, try json_repair.repair_json() — fixes missing commas,
+      2. Try json.JSONDecoder.raw_decode() - handles trailing garbage.
+      3. On failure, try json_repair.repair_json() - fixes missing commas,
          colons, unclosed strings/brackets that LLMs produce in long outputs.
       4. Final fallback: return cleaned text and let Pydantic report the error.
     """
@@ -115,7 +116,7 @@ def _extract_json_text(raw: str) -> str:
             start = i
             break
     if start == -1:
-        # No JSON structure found — return as-is and let Pydantic report the error
+        # No JSON structure found - return as-is and let Pydantic report the error
         return cleaned
 
     candidate = cleaned[start:]
@@ -135,7 +136,7 @@ def _extract_json_text(raw: str) -> str:
         repaired = repair_json(candidate, return_objects=False)
         if isinstance(repaired, str) and repaired.strip():
             # Re-parse and re-serialise via json.dumps to produce clean canonical
-            # JSON — Pydantic's Rust-based model_validate_json is stricter than
+            # JSON - Pydantic's Rust-based model_validate_json is stricter than
             # Python's json.loads and rejects some repaired-but-non-canonical forms.
             repaired_obj = json.loads(repaired)
             clean = json.dumps(repaired_obj, ensure_ascii=False, separators=(",", ":"))
@@ -152,7 +153,7 @@ def _extract_json_text(raw: str) -> str:
     close_ch = "}" if open_ch == "{" else "]"
     if candidate.rstrip()[-1:] != close_ch:
         logger.warning(
-            "JSON appears truncated (%d chars, last=%r) — will fail parse",
+            "JSON appears truncated (%d chars, last=%r) - will fail parse",
             len(candidate), candidate[-20:],
         )
 
@@ -252,13 +253,13 @@ async def run_with_schema(
                 kw in err for kw in ("EOF", "truncat", "Unterminated", "Expecting", "Invalid JSON")
             )
             if _is_truncation:
-                # EOF / truncation — ask for shorter output on retry
+                # EOF / truncation - ask for shorter output on retry
                 repair_hint = (
                     f"Your previous response was TRUNCATED (parse error: {err[:120]}).\n"
                     "On this retry you MUST produce SHORTER output:\n"
-                    "- Max 4 acceptance criteria per story (each ≤ 12 words).\n"
-                    "- Max 3 flow steps per story (each ≤ 12 words).\n"
-                    "- Objective ≤ 1 short sentence.\n"
+                    "- Max 4 acceptance criteria per story (each ? 12 words).\n"
+                    "- Max 3 flow steps per story (each ? 12 words).\n"
+                    "- Objective ? 1 short sentence.\n"
                     "- Omit optional fields. Return ONLY valid JSON. No prose."
                 )
             else:

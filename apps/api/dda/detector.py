@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
 L1 DDA Detector – rules-first domain and journey detection with keyword scoring.
 
@@ -204,6 +205,20 @@ def detect_journey(domain_id: str, text: str) -> Optional[str]:
     return journey_id
 
 
+# ── Domain governance constants ──────────────────────────────────────────────
+KNOWN_DOMAIN_IDS: frozenset[str] = frozenset({"hospital", "school", "ecommerce", "finance"})
+
+# Map UI/alias hints → canonical domain slugs
+UI_DOMAIN_ALIAS: dict[str, str] = {
+    "healthcare":   "hospital",
+    "health":       "hospital",
+    "e-commerce":   "ecommerce",
+    "e_commerce":   "ecommerce",
+    "shop":         "ecommerce",
+    "education":    "school",
+}
+
+
 def detect_domain(brief: BriefInput) -> DomainPack:
     """
     Rules-first domain + journey detection with keyword scoring and overrides.
@@ -220,12 +235,17 @@ def detect_domain(brief: BriefInput) -> DomainPack:
     detection = detect_domain_from_brief(brief_text)
     catalog = _scoring_catalog()
 
-    final_domain_id = (
-        brief.domain_hint.strip().lower()
-        if isinstance(brief.domain_hint, str) and brief.domain_hint.strip()
-        else detection.domain
-    )
-    overridden = bool(brief.domain_hint)
+    # Resolve hint through alias map, then validate against known domains
+    _hint = brief.domain_hint.strip().lower() if isinstance(brief.domain_hint, str) and brief.domain_hint.strip() else None
+    if _hint:
+        _hint = UI_DOMAIN_ALIAS.get(_hint, _hint)
+        if _hint not in KNOWN_DOMAIN_IDS:
+            raise ValueError(
+                f"Unknown domain_hint '{brief.domain_hint}' (resolved to '{_hint}'). "
+                f"Must be one of {sorted(KNOWN_DOMAIN_IDS)} or a known alias."
+            )
+    final_domain_id = _hint if _hint else detection.domain
+    overridden = bool(_hint)
     domain_cfg = catalog.get(final_domain_id)
 
     domain_label = (
@@ -254,6 +274,7 @@ def detect_domain(brief: BriefInput) -> DomainPack:
     ontology_ref = f"{final_domain_id}-v1"
 
     domain_pack = DomainPack(
+        domain_id=final_domain_id,
         domain=domain_label,
         journey=journey_id,
         ontology_ref=ontology_ref,

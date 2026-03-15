@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
 Step 2: Write-through persistence for run outputs.
 

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 import json
@@ -188,7 +189,7 @@ async def run_system_analyst_agent_af(
             model_config=model_config,
         )
 
-    # ── Phase E path: run_with_schema ────────────────────────────────────────
+    # ?? Phase E path: run_with_schema ????????????????????????????????????????
     _schema_json = json.dumps(ContextPackMaf.model_json_schema(), ensure_ascii=False)
 
     # Extract roles from agent_kit so the LLM knows the full persona set
@@ -203,7 +204,7 @@ async def run_system_analyst_agent_af(
         "Return ONLY valid JSON matching this exact JSON Schema. "
         "No prose, no markdown, no code fences.\n"
         "For 'core_journeys': identify ALL distinct end-to-end user journeys needed for the system "
-        "(minimum 6). Each role typically has multiple journeys. Do NOT copy only the DDA hint — "
+        "(minimum 6). Each role typically has multiple journeys. Do NOT copy only the DDA hint - "
         "expand to cover every role's primary workflows.\n"
         f"Schema: {_schema_json}"
     )
@@ -261,7 +262,7 @@ async def run_system_analyst_agent_af(
             f"AF SystemAnalyst failed schema validation after retries: {result.parse_errors}"
         )
 
-    # ── Post-process: merge LLM journeys with deterministic expansion ─────────
+    # ?? Post-process: merge LLM journeys with deterministic expansion ?????????
     # The LLM may only return 1-2 journeys (it sees domain_pack.journey as the hint).
     # Union with role+constraint-derived journeys to guarantee comprehensive coverage.
     output = result.value.model_dump()

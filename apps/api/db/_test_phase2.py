@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
 Test Phase 2 - Database persistence
 """

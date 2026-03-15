@@ -1,4 +1,5 @@
-"""Backward-compat shim — Phase E consolidation.
+# -*- coding: utf-8 -*-
+"""Backward-compat shim - Phase E consolidation.
 
 AgentRunResult and run_with_schema now live in af.agents.base.
 Import from there directly; this module re-exports for backward compatibility.

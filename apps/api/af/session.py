@@ -1,6 +1,7 @@
-"""AF session/thread adapter — Phase F.
+# -*- coding: utf-8 -*-
+"""AF session/thread adapter - Phase F.
 
-Maps project session_id → AF session metadata (af_session_id, af_thread_id).
+Maps project session_id -> AF session metadata (af_session_id, af_thread_id).
 
 Phase F: IDs are persisted to the DB sessions table so they survive process
 restarts and are available for replay audit.  Falls back gracefully when the DB
@@ -21,7 +22,7 @@ class AfSession:
     thread_id: str | None = None
 
 
-# In-process cache: session_id → AfSession (fast path, avoids repeated DB hits)
+# In-process cache: session_id -> AfSession (fast path, avoids repeated DB hits)
 _SESSION_CACHE: dict[str, AfSession] = {}
 
 
@@ -42,8 +43,8 @@ async def get_or_create_af_session(
     """Return (or create) AF session metadata for the given session_id.
 
     Returns a dict with keys:
-        af_session_id  — a stable AF-scoped session identifier
-        af_thread_id   — a stable AF thread identifier
+        af_session_id  - a stable AF-scoped session identifier
+        af_thread_id   - a stable AF thread identifier
 
     Phase F: When *db* is provided the IDs are persisted on the sessions row
     so they survive process restarts and are available for replay/audit.
@@ -67,7 +68,7 @@ async def get_or_create_af_session(
             existing = db.get(SessionDB, session_id)
             if existing is not None:
                 if existing.af_session_id and existing.af_thread_id:
-                    # Already persisted — just cache and return.
+                    # Already persisted - just cache and return.
                     s = AfSession(
                         session_id=session_id,
                         af_session_id=existing.af_session_id,
@@ -76,7 +77,7 @@ async def get_or_create_af_session(
                     _SESSION_CACHE[session_id] = s
                     return {"af_session_id": s.af_session_id, "af_thread_id": s.af_thread_id}
 
-                # Not yet persisted — generate deterministic IDs and write back.
+                # Not yet persisted - generate deterministic IDs and write back.
                 af_session_id = f"af:{session_id}"
                 af_thread_id = f"thread:{session_id}"
                 existing.af_session_id = af_session_id
@@ -87,7 +88,7 @@ async def get_or_create_af_session(
                     db.add(existing)
                     db.commit()
                 except Exception:
-                    db.rollback()  # non-fatal — fall through to cache-only
+                    db.rollback()  # non-fatal - fall through to cache-only
 
                 s = AfSession(
                     session_id=session_id,
@@ -97,9 +98,9 @@ async def get_or_create_af_session(
                 _SESSION_CACHE[session_id] = s
                 return {"af_session_id": s.af_session_id, "af_thread_id": s.af_thread_id}
         except Exception:
-            pass  # DB unavailable — fall through to in-process only
+            pass  # DB unavailable - fall through to in-process only
 
-    # 3. Fallback: in-process only (no DB — same deterministic IDs).
+    # 3. Fallback: in-process only (no DB - same deterministic IDs).
     af_session_id = f"af:{session_id}"
     af_thread_id = f"thread:{session_id}"
     s = AfSession(

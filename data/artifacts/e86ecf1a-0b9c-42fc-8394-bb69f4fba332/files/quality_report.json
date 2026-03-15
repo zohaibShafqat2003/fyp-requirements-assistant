@@ -1,0 +1,395 @@
+{
+  "global_summary":{
+    "avg_invest":3.74,
+    "avg_iso":3.48,
+    "failed":0,
+    "passed":19,
+    "status":"pass",
+    "thresholds_met":true,
+    "total_stories":34,
+    "warned":15
+  },
+  "story_scores":[
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_03431381",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_ee6f4279",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_45ef0bfc",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_4e793667",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_afa3e55b",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_bd587a19",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_16924e92",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_65b26925",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_35084219",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_e7ab59c2",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_7a047784",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_b1a569a1",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_7a00d796",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_b8c37e2b",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_ae4cb01f",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_b3c4cb4d",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_520584a0",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_5306dbcc",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_0c084c2e",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_374a157f",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_cbed74a1",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_58b0025d",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_cf92aa9c",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_1344f438",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_b2f8a9f9",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_d3e00035",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_647c215b",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_89b5b28b",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_8800df1e",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_49132905",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.62,
+      "invest_score":3.0,
+      "iso_score":3.0,
+      "issues":[
+        "Missing mandatory system fields validation",
+        "Missing clear error messages for validation failures",
+        "Missing actor ID logging",
+        "Missing UTC timestamp logging"
+      ],
+      "status":"warn",
+      "story_id":"story_4c4d4b58",
+      "thresholds_met":false
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_6b5d3394",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_5e40f7d8",
+      "thresholds_met":true
+    },
+    {
+      "avg_score":0.88,
+      "invest_score":4.0,
+      "iso_score":4.0,
+      "issues":[],
+      "status":"pass",
+      "story_id":"story_4306cf99",
+      "thresholds_met":true
+    }
+  ]
+}

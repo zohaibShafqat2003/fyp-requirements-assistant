@@ -37,10 +37,10 @@ export function QualityPanel({ report }: { report: QualityReport }) {
           <div className="flex flex-col gap-2 items-end">
             <span
               className={`px-4 py-2 rounded-lg text-sm font-bold ${summary.status === "pass"
-                  ? "bg-green-500/30 text-green-700 dark:text-green-200 border-2 border-green-400"
-                  : summary.status === "fail"
-                    ? "bg-red-500/30 text-red-700 dark:text-red-200 border-2 border-red-400"
-                    : "bg-yellow-500/30 text-yellow-700 dark:text-yellow-200 border-2 border-yellow-400"
+                ? "bg-green-500/30 text-green-700 dark:text-green-200 border-2 border-green-400"
+                : summary.status === "fail"
+                  ? "bg-red-500/30 text-red-700 dark:text-red-200 border-2 border-red-400"
+                  : "bg-yellow-500/30 text-yellow-700 dark:text-yellow-200 border-2 border-yellow-400"
                 }`}
             >
               {summary.status.toUpperCase()}
@@ -85,20 +85,20 @@ export function QualityPanel({ report }: { report: QualityReport }) {
             <div
               key={sq.story_id}
               className={`border-2 rounded-lg p-4 ${sq.status === "pass"
-                  ? "border-green-600/60 bg-green-500/15 dark:bg-green-500/10"
-                  : sq.status === "warn"
-                    ? "border-yellow-600/60 bg-yellow-500/15 dark:bg-yellow-500/10"
-                    : "border-red-600/60 bg-red-500/15 dark:bg-red-500/10"
+                ? "border-green-600/60 bg-green-500/15 dark:bg-green-500/10"
+                : sq.status === "warn"
+                  ? "border-yellow-600/60 bg-yellow-500/15 dark:bg-yellow-500/10"
+                  : "border-red-600/60 bg-red-500/15 dark:bg-red-500/10"
                 }`}
             >
               <div className="flex items-center justify-between mb-3">
                 <p className="text-sm font-bold text-slate-900 dark:text-white">{sq.story_id}</p>
                 <span
                   className={`px-3 py-1 rounded-lg text-xs font-bold ${sq.status === "pass"
-                      ? "bg-green-500/30 text-green-700 dark:text-green-200 border-2 border-green-400"
-                      : sq.status === "warn"
-                        ? "bg-yellow-500/30 text-yellow-700 dark:text-yellow-200 border-2 border-yellow-400"
-                        : "bg-red-500/30 text-red-700 dark:text-red-200 border-2 border-red-400"
+                    ? "bg-green-500/30 text-green-700 dark:text-green-200 border-2 border-green-400"
+                    : sq.status === "warn"
+                      ? "bg-yellow-500/30 text-yellow-700 dark:text-yellow-200 border-2 border-yellow-400"
+                      : "bg-red-500/30 text-red-700 dark:text-red-200 border-2 border-red-400"
                     }`}
                 >
                   {sq.status.toUpperCase()}
@@ -115,7 +115,7 @@ export function QualityPanel({ report }: { report: QualityReport }) {
                   {/* Per-criterion breakdown if native validator data present */}
                   {sq.invest && (
                     <div className="mt-1 space-y-0.5">
-                      {(["independent","negotiable","valuable","estimable","small","testable"] as const).map((k) => (
+                      {(["independent", "negotiable", "valuable", "estimable", "small", "testable"] as const).map((k) => (
                         sq.invest![k] !== undefined && (
                           <p key={k} className="text-[10px] text-slate-500 dark:text-slate-400 flex justify-between">
                             <span className="capitalize">{k}</span>
@@ -136,7 +136,7 @@ export function QualityPanel({ report }: { report: QualityReport }) {
                   {/* Per-criterion breakdown if native validator data present */}
                   {sq.iso && (
                     <div className="mt-1 space-y-0.5">
-                      {(["necessary","unambiguous","verifiable","achievable","traceable"] as const).map((k) => (
+                      {(["necessary", "unambiguous", "verifiable", "achievable", "traceable"] as const).map((k) => (
                         sq.iso![k] !== undefined && (
                           <p key={k} className="text-[10px] text-slate-500 dark:text-slate-400 flex justify-between">
                             <span className="capitalize">{k}</span>
