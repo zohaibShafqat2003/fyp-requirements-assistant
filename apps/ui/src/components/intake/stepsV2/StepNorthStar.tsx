@@ -6,15 +6,15 @@ import { StepCard, FieldGroup } from "../ui/StepCard";
 
 const AUDIENCE_CHIPS = ["students", "staff", "customers", "admins", "regulators", "developers", "patients", "vendors"];
 const REGION_OPTIONS: { value: string; label: string }[] = [
-  { value: "pakistan",    label: "Pakistan" },
-  { value: "usa",         label: "United States" },
-  { value: "uk_eu",       label: "UK / EU" },
+  { value: "pakistan", label: "Pakistan" },
+  { value: "usa", label: "United States" },
+  { value: "uk_eu", label: "UK / EU" },
   { value: "middle_east", label: "Middle East" },
-  { value: "other",       label: "Other" },
+  { value: "other", label: "Other" },
 ];
 
 interface Props {
-  data:     NorthStar;
+  data: NorthStar;
   onChange: (patch: Partial<NorthStar>) => void;
 }
 
@@ -23,12 +23,9 @@ function Chip({ label, selected, onClick }: { label: string; selected: boolean; 
     <button
       type="button"
       onClick={onClick}
-      className="px-3 py-1 rounded-full text-xs font-medium transition-all border"
-      style={{
-        backgroundColor: selected ? "var(--accent-bg)"   : "var(--chip)",
-        borderColor:     selected ? "var(--accent)"      : "var(--border)",
-        color:           selected ? "var(--accent)"      : "var(--text-3)",
-      }}
+      className={`px-3 py-1 rounded-full text-xs font-medium transition-all border ${
+        selected ? "bg-accent-bg border-accent text-accent" : "bg-chip border-border-default/50 text-text-3 hover:bg-card-hover"
+      }`}
     >
       {label}
     </button>
@@ -71,7 +68,7 @@ export function StepNorthStar({ data, onChange }: Props) {
             placeholder="e.g. Enable clinic staff to manage patient records, appointments, and prescriptions digitally — eliminating paper-based inefficiencies and improving care coordination."
             className={textareaCls}
           />
-          <span className="text-[11px]" style={{ color: data.primary_objective.length < 30 ? "var(--text-5)" : "var(--text-4)" }}>
+          <span className={`text-[11px] ${data.primary_objective.length < 30 ? "text-text-5" : "text-text-4"}`}>
             {data.primary_objective.length} chars
             {data.primary_objective.length < 30 && data.primary_objective.length > 0 && " — be more specific"}
           </span>
@@ -141,15 +138,13 @@ function ChipInput({ values, onChange, placeholder }: {
           {values.map(v => (
             <span
               key={v}
-              className="flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full text-[11px] font-medium border"
-              style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}
+              className="flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full text-[11px] font-medium border bg-chip border-border-default text-text-2"
             >
               {v}
               <button
                 type="button"
                 onClick={() => remove(v)}
-                className="ml-0.5 rounded-full w-4 h-4 flex items-center justify-center transition-colors hover:bg-red-500/20"
-                style={{ color: "var(--text-4)" }}
+                className="ml-0.5 rounded-full w-4 h-4 flex items-center justify-center transition-colors hover:bg-danger/20 text-text-4"
               >×</button>
             </span>
           ))}
@@ -168,7 +163,7 @@ function ChipInput({ values, onChange, placeholder }: {
         }}
         onBlur={e => { if (e.target.value.trim()) { add(e.target.value); e.target.value = ""; } }}
       />
-      <p className="text-[11px]" style={{ color: "var(--text-5)" }}>Press Enter or comma to add each metric</p>
+      <p className="text-[11px] text-text-5">Press Enter or comma to add each metric</p>
     </div>
   );
 }

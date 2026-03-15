@@ -60,7 +60,7 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
       const hasCheckpoint = checkpoints.some(c => c.node_id === node.id);
       if (hasCheckpoint) loadNodeState(node.id);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nodes, checkpoints, runId, apiBase]);
 
   // When the run finishes: fetch all checkpoints in one go and load any missing states
@@ -74,36 +74,36 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
         const cps: Array<{ node_id: string }> = j.data?.checkpoints ?? [];
         for (const cp of cps) loadNodeState(cp.node_id);
       })
-      .catch(() => {});
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+      .catch(() => { });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDone, runId, apiBase]);
 
   // ── Fallback stats derived from checkpoint data (shown after SSE events stop) ──
   const fallbackStats = useMemo((): FallbackStats | null => {
-    const compose  = checkpointStates["Compose"]          as RS | undefined;
-    const validate = checkpointStates["Validate"]         as RS | undefined;
+    const compose = checkpointStates["Compose"] as RS | undefined;
+    const validate = checkpointStates["Validate"] as RS | undefined;
     const business = checkpointStates["Business_Analyze"] as RS | undefined;
-    const uiux     = checkpointStates["UIUX_Design"]      as RS | undefined;
-    const leaddev  = checkpointStates["LeadDev_Plan"]     as RS | undefined;
-    const rag      = checkpointStates["RAG_Search"]       as RS | undefined;
-    const dda      = checkpointStates["DDA_Prepare"]      as RS | undefined;
+    const uiux = checkpointStates["UIUX_Design"] as RS | undefined;
+    const leaddev = checkpointStates["LeadDev_Plan"] as RS | undefined;
+    const rag = checkpointStates["RAG_Search"] as RS | undefined;
+    const dda = checkpointStates["DDA_Prepare"] as RS | undefined;
 
     // Need at least one state to derive meaningful numbers
     if (!compose && !validate && !business) return null;
 
     const base = compose ?? validate ?? business!;
-    const stories   = Array.isArray(base.stories) ? (base.stories as unknown[]).length : 0;
-    const uiuxPack  = ((uiux?.uiux_pack ?? base.uiux_pack) as RS | undefined) ?? {};
-    const screens   = Array.isArray(uiuxPack.screens) ? (uiuxPack.screens as unknown[]).length : 0;
-    const devPlan   = ((leaddev?.dev_plan ?? base.dev_plan) as RS | undefined) ?? {};
+    const stories = Array.isArray(base.stories) ? (base.stories as unknown[]).length : 0;
+    const uiuxPack = ((uiux?.uiux_pack ?? base.uiux_pack) as RS | undefined) ?? {};
+    const screens = Array.isArray(uiuxPack.screens) ? (uiuxPack.screens as unknown[]).length : 0;
+    const devPlan = ((leaddev?.dev_plan ?? base.dev_plan) as RS | undefined) ?? {};
     const endpoints = Array.isArray(devPlan.api_endpoints) ? (devPlan.api_endpoints as unknown[]).length : 0;
-    const nfrs      = Array.isArray(devPlan.nfr_controls)  ? (devPlan.nfr_controls  as unknown[]).length : 0;
-    const ragCtx    = ((rag?.context_pack ?? base.context_pack) as RS | undefined) ?? {};
-    const ragHits   = Array.isArray(ragCtx.hits) ? (ragCtx.hits as unknown[]).length
-                    : typeof ragCtx.count === "number" ? (ragCtx.count as number) : 0;
+    const nfrs = Array.isArray(devPlan.nfr_controls) ? (devPlan.nfr_controls as unknown[]).length : 0;
+    const ragCtx = ((rag?.context_pack ?? base.context_pack) as RS | undefined) ?? {};
+    const ragHits = Array.isArray(ragCtx.hits) ? (ragCtx.hits as unknown[]).length
+      : typeof ragCtx.count === "number" ? (ragCtx.count as number) : 0;
     const loopHistory = Array.isArray(base.loop_history) ? (base.loop_history as unknown[]).length : 0;
     const ddaDomain = (dda?.domain_pack as RS | undefined)?.domain as string | undefined;
-    const domain    = ddaDomain ?? (base.domain_pack as RS | undefined)?.domain as string | undefined ?? null;
+    const domain = ddaDomain ?? (base.domain_pack as RS | undefined)?.domain as string | undefined ?? null;
 
     return { stories, ragHits, screens, endpoints, nfrs, iterNo: loopHistory, domain };
   }, [checkpointStates]);
