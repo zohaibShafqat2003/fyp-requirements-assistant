@@ -67,11 +67,10 @@ All 6 pipeline agents now run through AF `ChatAgent`:
 ```bash
 # Terminal 1: Backend
 cd apps/api
-py -3.10 -m venv .venv
-.venv\Scripts\activate
-python -m pip install --upgrade pip
-pip install -r requirements-lock.txt
-python -m uvicorn main:app --reload --port 8000
+python -m venv .venv
+.venv\Scripts\activate        # Windows
+pip install -r requirements.txt
+.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 
 # Terminal 2: Frontend
 cd apps/ui

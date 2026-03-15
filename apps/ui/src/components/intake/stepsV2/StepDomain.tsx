@@ -45,26 +45,29 @@ export function StepDomain({ value, onChange }: Props) {
                 key={domainId}
                 type="button"
                 onClick={() => onChange(domainId)}
-                className={`relative flex flex-col items-start gap-2 rounded-xl p-4 text-left transition-all duration-200 border cursor-pointer ${
-                  active
-                    ? "bg-accent-bg border-accent/60 ring-1 ring-accent/20 scale-[1.01]"
-                    : "bg-card border-border-default/40 hover:border-border-default hover:scale-[1.01] hover:bg-card-hover"
-                }`}
-                style={active ? { boxShadow: "0 0 20px rgba(88,166,255,0.08)" } : undefined}
+                className="relative flex flex-col items-start gap-2 rounded-xl p-4 text-left transition-all border-2"
+                style={{
+                  backgroundColor: active ? "var(--accent-bg)"   : "var(--card)",
+                  borderColor:     active ? "var(--accent)"      : "var(--border)",
+                  boxShadow:       active ? "0 0 0 1px var(--accent)" : undefined,
+                }}
               >
                 {active && (
-                  <span className="absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-bold bg-accent-solid text-white" style={{ boxShadow: "0 0 8px var(--btn-glow)" }}>
+                  <span
+                    className="absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                    style={{ backgroundColor: "var(--accent-solid)", color: "#fff" }}
+                  >
                     Selected
                   </span>
                 )}
                 <span className="text-2xl">{cfg.emoji}</span>
-                <span className={`text-sm font-semibold ${active ? "text-accent" : "text-text-1"}`}>
+                <span className="text-sm font-semibold" style={{ color: active ? "var(--accent)" : "var(--text-1)" }}>
                   {cfg.label}
                 </span>
-                <span className="text-[11px] leading-relaxed text-text-4">
+                <span className="text-[11px] leading-relaxed" style={{ color: "var(--text-4)" }}>
                   {detail.tagline}
                 </span>
-                <span className="text-[10px] leading-relaxed mt-1 text-text-5">
+                <span className="text-[10px] leading-relaxed mt-1" style={{ color: "var(--text-5)" }}>
                   {detail.examples}
                 </span>
               </button>
@@ -73,7 +76,7 @@ export function StepDomain({ value, onChange }: Props) {
         </div>
 
         {!value && (
-          <p className="text-xs flex items-center gap-1.5 text-warning">
+          <p className="text-xs flex items-center gap-1.5" style={{ color: "var(--warning)" }}>
             <span>⚠</span> Domain is required — the form will not change structure, but suggestions will update.
           </p>
         )}
@@ -84,27 +87,29 @@ export function StepDomain({ value, onChange }: Props) {
           hint="Once domain is selected, these capabilities and roles will be suggested in the next steps.">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <p className="text-[11px] font-semibold mb-2 text-text-3">SUGGESTED ROLES</p>
+              <p className="text-[11px] font-semibold mb-2" style={{ color: "var(--text-3)" }}>SUGGESTED ROLES</p>
               <div className="flex flex-wrap gap-1.5">
                 {DOMAIN_CONFIGS[value].suggested_roles.map(r => (
-                  <span key={r} className="px-2 py-0.5 rounded-full text-[11px] border bg-chip border-border-default text-text-2">
+                  <span key={r} className="px-2 py-0.5 rounded-full text-[11px] border"
+                    style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}>
                     {r}
                   </span>
                 ))}
               </div>
             </div>
             <div>
-              <p className="text-[11px] font-semibold mb-2 text-text-3">SUGGESTED MODULES</p>
+              <p className="text-[11px] font-semibold mb-2" style={{ color: "var(--text-3)" }}>SUGGESTED MODULES</p>
               <div className="flex flex-wrap gap-1.5">
                 {DOMAIN_CONFIGS[value].modules.map(m => (
-                  <span key={m.module_id} className="px-2 py-0.5 rounded-full text-[11px] border bg-chip border-border-default text-text-2">
+                  <span key={m.module_id} className="px-2 py-0.5 rounded-full text-[11px] border"
+                    style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}>
                     {m.label}
                   </span>
                 ))}
               </div>
             </div>
           </div>
-          <p className="text-[11px] text-text-5">
+          <p className="text-[11px]" style={{ color: "var(--text-5)" }}>
             Domain is now locked unless you explicitly return to this step to change it.
           </p>
         </StepCard>

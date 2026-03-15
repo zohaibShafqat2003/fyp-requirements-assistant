@@ -149,7 +149,7 @@ Or add to your start script:
 alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000
 
 # Local Development (Windows)
-# python -m uvicorn main:app --reload --port 8000
+# .venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 ```
 
 ### 2.6 SSE Support (Trace Streaming)

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 import json
@@ -18,7 +17,7 @@ from .base import AgentResult, BaseAFAgent, af_mock_mode, run_with_schema, stabl
 
 
 class StorySchema(BaseModel):
-    """Per-story shape Gemini must produce - mirrors StoryForValidation."""
+    """Per-story shape Gemini must produce — mirrors StoryForValidation."""
 
     id: str = Field(..., description="Stable story ID, e.g. story_a1b2c3d4")
     title: str = Field(..., min_length=3)
@@ -36,11 +35,6 @@ class StorySchema(BaseModel):
     )
     ac: list[str] = Field(default_factory=list, min_length=1, description="Acceptance criteria lines (min 1)")
     tags: list[str] = Field(default_factory=list)
-    # Phase 1 - traceability fields
-    entities: list[str] = Field(default_factory=list,
-        description="Domain entities this story reads or writes (e.g. Patient, Appointment, AuditLog)")
-    trace_hints: dict = Field(default_factory=dict,
-        description="Hints for downstream agents: {screen_hints, api_hints, entity_hints, nfr_hint_ids}")
 
 
 class StoriesBundle(BaseModel):
@@ -116,8 +110,6 @@ class BusinessAnalystAFAgent(BaseAFAgent):
                     f"Target story count: {_target}\n"
                     f"{_cap_block}\n"
                     "Return: a JSON array of stories, each with id/title/story/journey/persona/objective/flow/ac/tags."
-                    " Also include 'entities' (list of domain entity names) and 'trace_hints' "
-                    "({\"screen_hints\": [...], \"api_hints\": [...], \"entity_hints\": [...], \"nfr_hint_ids\": []})."
                 ),
             },
         ]
@@ -202,21 +194,21 @@ async def run_business_analyst_agent_af(
             model_config=model_config,
         )
 
-    # ?? Phase E path: run_with_schema ????????????????????????????????????????????
+    # ── Phase E path: run_with_schema ────────────────────────────────────────────
     _schema_json = json.dumps(StoriesBundle.model_json_schema(), ensure_ascii=False)
 
-    # ?? Coverage contract ??????????????????????????????????????????????????????
+    # ── Coverage contract ──────────────────────────────────────────────────────
     _core_journeys: list[str] = list((context_pack or {}).get("core_journeys") or [])
     _personas: list[str] = list((context_pack or {}).get("key_personas") or [])
     _rag_ids: list[str] = [str(h.get("id")) for h in (rag_hits or []) if h.get("id")]
     _n_journeys = max(len(_core_journeys), 6)
     # Cap target so LLM output fits in context window without truncation.
-    # 2 per journey, min 12, cap 30 (was 20 - raised after confirming 27-story
+    # 2 per journey, min 12, cap 30 (was 20 — raised after confirming 27-story
     # outputs parse cleanly without EOF truncation on gpt-4o).
     _target_stories = min(max(_n_journeys * 2, 12), 30)
     _dp_journey: str = str((domain_pack or {}).get("journey") or "").strip().lower()
 
-    # ?? Diagnostic trace: log exactly what BA receives (always useful) ?????????
+    # ── Diagnostic trace: log exactly what BA receives (always useful) ─────────
     await emit_trace(
         db=db,
         session_id=session_id,
@@ -244,14 +236,14 @@ async def run_business_analyst_agent_af(
         "## OUTPUT RULES\n"
         "Return ONLY valid JSON matching this exact JSON Schema. No prose, no markdown, no code fences.\n"
         f"Schema: {_schema_json}\n\n"
-        "## COVERAGE CONTRACT (MANDATORY - failure = invalid output)\n"
+        "## COVERAGE CONTRACT (MANDATORY — failure = invalid output)\n"
         f"1. Generate exactly {_target_stories} stories total.\n"
         f"2. Every story MUST have a 'journey' field set to one of the canonical journey IDs below.\n"
-        f"3. Distribute stories ACROSS ALL {_n_journeys} journeys - at most 3 stories per journey.\n"
+        f"3. Distribute stories ACROSS ALL {_n_journeys} journeys — at most 3 stories per journey.\n"
         "4. Each story MUST use a different 'persona' from the personas list where possible.\n"
-        "5. NEVER use domain_pack.journey ('labs' etc.) as the sole journey - use context_pack.core_journeys.\n"
+        "5. NEVER use domain_pack.journey ('labs' etc.) as the sole journey — use context_pack.core_journeys.\n"
         "6. The `persona` field MUST exactly match the role in 'As a <persona>, I want...' in the `story` field.\n"
-        "   e.g. story='As a Lab Technician, I want...' -> persona='Lab Technician' (not 'Doctor' or 'User').\n\n"
+        "   e.g. story='As a Lab Technician, I want...' → persona='Lab Technician' (not 'Doctor' or 'User').\n\n"
         f"## CANONICAL JOURNEY IDs (use these exact strings for 'journey' field)\n"
         + "\n".join(f"  - {j}" for j in _core_journeys) + "\n\n"
         f"## ALLOWED PERSONAS\n"
@@ -270,12 +262,12 @@ async def run_business_analyst_agent_af(
         "Each AC MUST contain at least one testable keyword from this list: "
         "validated, blocked, rejected, timestamp, audit log, role, RBAC, status change, "
         "error message, within, P95, p99, seconds, 403, encrypted, hash.\n"
-        "FORBIDDEN - NEVER write ACs matching these patterns:\n"
-        "  ? Under 8 words (e.g. 'System shows doctor availability' - TOO SHORT)\n"
-        "  ? 'System confirms successful action'  ? 'Data is displayed'\n"
-        "  ? 'Functionality works as expected'     ? 'User can view records'\n"
-        "  ? 'Information is shown'                ? 'Data is presented'\n"
-        "  ? 'Is displayed clearly'                ? 'Is shown correctly'\n"
+        "FORBIDDEN — NEVER write ACs matching these patterns:\n"
+        "  × Under 8 words (e.g. 'System shows doctor availability' — TOO SHORT)\n"
+        "  × 'System confirms successful action'  × 'Data is displayed'\n"
+        "  × 'Functionality works as expected'     × 'User can view records'\n"
+        "  × 'Information is shown'                × 'Data is presented'\n"
+        "  × 'Is displayed clearly'                × 'Is shown correctly'\n"
         "Instead write measurable outcomes with conditions, actors, and state changes.\n"
         "\n## LENGTH GUARD (CRITICAL \u2014 HARD LIMITS)\n"
         f"TOTAL JSON output MUST be under 60000 characters. Maximum {_target_stories} stories.\n"
@@ -333,7 +325,7 @@ async def run_business_analyst_agent_af(
         [s.model_dump() for s in result.value.stories] if result.value is not None else []
     )
 
-    # ?? Post-processing: canonicalize journeys + coverage enforcement ??????????
+    # ── Post-processing: canonicalize journeys + coverage enforcement ──────────
     # NOTE: Persona normalization is handled centrally by normalize_guard in the
     # runner (covers both AF and deterministic paths).  Only journey canon,
     # per-journey cap, collapse detection, and NFR linking remain here.
@@ -345,7 +337,7 @@ async def run_business_analyst_agent_af(
             _s["journey"] = canonicalize_journeys([raw_j])[0] if raw_j else _s["journey"]
 
     # Step 1b: Cap stories while preserving journey diversity.
-    # canonicalize_stories sorts alphabetically then clamps - that biases against
+    # canonicalize_stories sorts alphabetically then clamps — that biases against
     # journeys starting with letters N-Z.  Instead: cap at MAX_PER_JOURNEY per
     # journey first, then deduplicate, sort, and cap the total.
     _MAX_PER_JOURNEY = 3
@@ -358,14 +350,14 @@ async def run_business_analyst_agent_af(
         if _j_counts.get(_jk, 0) < _MAX_PER_JOURNEY:
             _capped.append(_s)
             _j_counts[_jk] = _j_counts.get(_jk, 0) + 1
-    # Stable dedup + ids (no further clamp - all journeys already capped)
+    # Stable dedup + ids (no further clamp — all journeys already capped)
     stories_list = _canonicalize_stories(_capped, max_stories=len(_capped) + 1)
 
     # Step 2: Check for coverage collapse (all stories got the same journey).
     _unique_j = {str(s.get("journey") or "") for s in stories_list}
     _collapsed = len(_unique_j) <= 1 and bool(_dp_journey) and _unique_j == {_dp_journey}
     if _collapsed and _core_journeys:
-        # LLM anchored to domain_pack.journey - redistribute round-robin across core_journeys.
+        # LLM anchored to domain_pack.journey — redistribute round-robin across core_journeys.
         await emit_trace(
             db=db,
             session_id=session_id,
@@ -402,7 +394,7 @@ async def run_business_analyst_agent_af(
             node_id=node_id,
         )
 
-    # ?? Post-processing Step 3: auto-link compliance NFRs ???????????????????
+    # ── Post-processing Step 3: auto-link compliance NFRs ───────────────────
     from validate.nfr_linker import auto_link_nfrs as _auto_link_nfrs
     _constraints = list((brief_d.get("constraints") if isinstance(brief_d.get("constraints"), list) else None) or [])
     _auto_link_nfrs(stories_list, constraints=_constraints)

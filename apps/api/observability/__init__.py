@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 L6 Step 6 — Observability Module
 

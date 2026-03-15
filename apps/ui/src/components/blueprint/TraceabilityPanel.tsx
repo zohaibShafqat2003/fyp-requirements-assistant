@@ -41,36 +41,21 @@ function buildStoryTraces(data: BlueprintData): StoryTrace[] {
     ...(data.devPlan?.ui_contracts ?? []),
     ...(data.uiuxPack?.ui_contracts ?? []),
   ];
-  const screens    = data.uiuxPack?.screens ?? [];
-  const endpoints  = data.devPlan?.api_endpoints ?? [];
+  const screens   = data.uiuxPack?.screens ?? [];
+  const endpoints = data.devPlan?.api_endpoints ?? [];
   const dataModels = data.devPlan?.data_models ?? [];
   const nfrControls = data.devPlan?.nfr_controls ?? [];
 
-  const screenByName   = new Map(screens.map(s => [norm(s.name), s]));
-  const screenById     = new Map(screens.filter(s => s.screen_id).map(s => [s.screen_id!, s]));
-  const nfrByCat       = new Map(nfrControls.map(n => [n.category.toLowerCase(), n]));
-
-  // Pre-build: journey → screens for hint-based fallback
-  const screenByJourney = new Map<string, ScreenSpec[]>();
-  for (const scr of screens) {
-    const j = norm(scr.journey ?? "");
-    if (j) { screenByJourney.set(j, [...(screenByJourney.get(j) ?? []), scr]); }
-  }
+  const screenByName = new Map(screens.map(s => [norm(s.name), s]));
+  const nfrByCat     = new Map(nfrControls.map(n => [n.category.toLowerCase(), n]));
 
   return data.stories.map(story => {
-    // ── Screens ─────────────────────────────────────────────────────────────
-    // Strategy 1: UIContract.derived_from_story_ids → screen name lookup
-    // Strategy 2: ScreenSpec.derived_from_story_ids direct match
-    // Strategy 3 (Phase 2): ScreenSpec.screen_id via UIContract.screen_id
-    // Strategy 4 (fallback): journey-name match when all IDs are empty
+    // ── Screens ────────────────────────────────────────────────────────────
     const seenScr = new Set<string>();
     const storyScreens: ScreenSpec[] = [];
-
     for (const uc of uiContracts) {
       if ((uc.derived_from_story_ids ?? []).includes(story.id)) {
-        // Phase 2: prefer screen_id join if available
-        const scr = (uc.screen_id ? screenById.get(uc.screen_id) : undefined)
-          ?? screenByName.get(norm(uc.screen_name));
+        const scr = screenByName.get(norm(uc.screen_name));
         if (scr && !seenScr.has(scr.name)) { seenScr.add(scr.name); storyScreens.push(scr); }
       }
     }
@@ -79,44 +64,22 @@ function buildStoryTraces(data: BlueprintData): StoryTrace[] {
         seenScr.add(scr.name); storyScreens.push(scr);
       }
     }
-    // Fallback: match by journey name when no ID-based link found
-    if (storyScreens.length === 0 && story.journey) {
-      const journeyScreens = screenByJourney.get(norm(story.journey)) ?? [];
-      for (const scr of journeyScreens) {
-        if (!seenScr.has(scr.name)) { seenScr.add(scr.name); storyScreens.push(scr); }
-      }
-    }
 
-    // ── APIs ─────────────────────────────────────────────────────────────────
-    // Strategy 1: screen → UIContract → api_calls → endpoint path match
-    // Strategy 2 (Phase 3): endpoint.derived_from_story_ids direct match
-    // Strategy 3 (fallback): endpoint resource matches story journey keyword
+    // ── APIs ───────────────────────────────────────────────────────────────
     const seenApi = new Set<string>();
     const storyApis: ApiEndpoint[] = [];
-
-    const addEndpoint = (ep: ApiEndpoint) => {
-      const key = `${ep.method}__${ep.path}`;
-      if (!seenApi.has(key)) { seenApi.add(key); storyApis.push(ep); }
-    };
-
     for (const scr of storyScreens) {
-      const uc = uiContracts.find(u =>
-        (u.screen_id && scr.screen_id && u.screen_id === scr.screen_id) ||
-        norm(u.screen_name) === norm(scr.name)
-      );
+      const uc = uiContracts.find(u => norm(u.screen_name) === norm(scr.name));
       for (const call of uc?.api_calls ?? []) {
-        const ep = endpoints.find(e =>
-          e.path === call.path && (!call.method || e.method === call.method.toUpperCase())
-        );
-        if (ep) addEndpoint(ep);
+        const ep = endpoints.find(e => e.path === call.path && (!call.method || e.method === call.method.toUpperCase()));
+        if (ep) {
+          const key = `${ep.method}__${ep.path}`;
+          if (!seenApi.has(key)) { seenApi.add(key); storyApis.push(ep); }
+        }
       }
     }
-    // Phase 3: direct story ID link on endpoints
-    for (const ep of endpoints) {
-      if ((ep.derived_from_story_ids ?? []).includes(story.id)) addEndpoint(ep);
-    }
 
-    // ── Data Models ──────────────────────────────────────────────────────────
+    // ── Data Models ────────────────────────────────────────────────────────
     const seenDm = new Set<string>();
     const storyModels: DataModelEntity[] = [];
     for (const ep of storyApis) {
@@ -126,7 +89,7 @@ function buildStoryTraces(data: BlueprintData): StoryTrace[] {
       }
     }
 
-    // ── NFRs ─────────────────────────────────────────────────────────────────
+    // ── NFRs ───────────────────────────────────────────────────────────────
     const storyNfrs: NfrControl[] = [];
     const seenNfr = new Set<string>();
     for (const ref of story.linked_nfr_ids ?? []) {
@@ -153,19 +116,16 @@ const METHOD_CLS: Record<string, string> = {
 
 // ── Generic artifact card ─────────────────────────────────────────────────────
 function ArtifactCard({
-  color, icon, type, title, sub, tags = [], badge,
+  color, icon, type, title, sub, tags = [],
 }: {
   color: string; icon: string; type: string;
-  title: string; sub?: string; tags?: string[]; badge?: string;
+  title: string; sub?: string; tags?: string[];
 }) {
   return (
     <div className={`rounded-xl border ${color} bg-slate-900/60 px-3.5 py-3 min-w-[180px] max-w-[220px] shrink-0`}>
       <div className="flex items-center gap-1.5 mb-1.5">
         <span className="text-sm">{icon}</span>
         <span className="text-[9px] font-bold uppercase tracking-widest text-slate-500">{type}</span>
-        {badge && (
-          <span className="ml-auto text-[8px] font-mono text-slate-600 truncate max-w-[80px]" title={badge}>{badge}</span>
-        )}
       </div>
       <p className="text-xs font-semibold text-slate-100 leading-snug line-clamp-2" title={title}>{title}</p>
       {sub && <p className="text-[10px] text-slate-500 mt-0.5 truncate">{sub}</p>}
@@ -243,7 +203,6 @@ function ChainPanel({ trace }: { trace: StoryTrace }) {
                   title={scr.name}
                   sub={scr.purpose}
                   tags={scr.permissions_required}
-                  badge={scr.screen_id}
                 />
               ))}
             </LayerRow>
@@ -260,9 +219,6 @@ function ChainPanel({ trace }: { trace: StoryTrace }) {
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${METHOD_CLS[ep.method] ?? "bg-slate-700 text-slate-200"}`}>{ep.method}</span>
                     <span className="text-[9px] font-bold uppercase tracking-widest text-slate-500">API</span>
-                    {ep.endpoint_id && (
-                      <span className="ml-auto text-[8px] font-mono text-slate-600 truncate max-w-[80px]" title={ep.endpoint_id}>{ep.endpoint_id}</span>
-                    )}
                   </div>
                   <p className="text-[11px] font-mono text-teal-300 break-all line-clamp-2" title={ep.path}>{ep.path}</p>
                   {ep.purpose && <p className="text-[10px] text-slate-500 mt-1 truncate">{ep.purpose}</p>}

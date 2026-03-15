@@ -1,5 +1,4 @@
-# -*- coding: utf-8 -*-
-"""AF agent input contracts - Phase E.
+"""AF agent input contracts — Phase E.
 
 AFNodeInput is the single, uniform input object passed to every AF agent wrapper.
 It carries all information needed to build deterministic messages and trace ids.

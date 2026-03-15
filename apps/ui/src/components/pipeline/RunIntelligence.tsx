@@ -94,18 +94,18 @@ export function RunIntelligence({
 
   // ── Live counters — use SSE events while running, checkpoint data once done ──
   const live = liveEvent?.inputs_summary ?? null;
-  const stories = live?.stories ?? fallbackStats?.stories ?? 0;
-  const ragHits = live?.rag_hits ?? fallbackStats?.ragHits ?? 0;
-  const domain = live?.domain ?? meta?.domain ?? fallbackStats?.domain ?? null;
-  const iterNo = live?.iter_no ?? fallbackStats?.iterNo ?? 0;
-  const screens = live?.screens ?? fallbackStats?.screens ?? 0;
+  const stories   = live?.stories   ?? fallbackStats?.stories   ?? 0;
+  const ragHits   = live?.rag_hits  ?? fallbackStats?.ragHits   ?? 0;
+  const domain    = live?.domain    ?? meta?.domain ?? fallbackStats?.domain ?? null;
+  const iterNo    = live?.iter_no   ?? fallbackStats?.iterNo    ?? 0;
+  const screens   = live?.screens   ?? fallbackStats?.screens   ?? 0;
   const endpoints = live?.endpoints ?? fallbackStats?.endpoints ?? 0;
-  const nfrs = live?.nfrs ?? fallbackStats?.nfrs ?? 0;
+  const nfrs      = live?.nfrs      ?? fallbackStats?.nfrs      ?? 0;
 
   // ── Active agent label + hint ─────────────────────────────────────────
   const activeMeta = activeNodeId ? NODE_META.find((m) => m.id === activeNodeId) : null;
   const agentLabel = activeMeta?.label ?? activeNodeId?.replace(/_/g, " ") ?? null;
-  const taskHint = activeNodeId ? (NODE_TASK_HINT[activeNodeId] ?? "Working…") : null;
+  const taskHint   = activeNodeId ? (NODE_TASK_HINT[activeNodeId] ?? "Working…") : null;
 
   // ── Quality ───────────────────────────────────────────────────────────
   const globalPct = quality?.globalScore != null ? Math.round(quality.globalScore * 100) : null;
@@ -194,11 +194,11 @@ export function RunIntelligence({
         {/* ── Live Counters ──────────────────────────────────────────── */}
         <Card label="Requirements Built">
           <div className="grid grid-cols-2 gap-2">
-            <Counter icon="📖" label="Stories" value={stories} />
-            <Counter icon="🔍" label="RAG Hits" value={ragHits} />
-            <Counter icon="🖥️" label="Screens" value={screens} />
+            <Counter icon="📖" label="Stories"   value={stories}   />
+            <Counter icon="🔍" label="RAG Hits"  value={ragHits}   />
+            <Counter icon="🖥️" label="Screens"   value={screens}   />
             <Counter icon="🔗" label="Endpoints" value={endpoints} />
-            <Counter icon="⚙️" label="NFRs" value={nfrs} />
+            <Counter icon="⚙️" label="NFRs"      value={nfrs}      />
             <Counter icon="🔁" label="Iteration" value={iterNo > 0 ? `#${iterNo}` : "—"} />
           </div>
         </Card>
@@ -214,8 +214,8 @@ export function RunIntelligence({
                   quality.status === "pass"
                     ? "text-emerald-400 border-emerald-700/40 bg-emerald-900/20"
                     : quality.status === "warn"
-                      ? "text-yellow-400 border-yellow-700/40 bg-yellow-900/20"
-                      : "text-red-400 border-red-700/40 bg-red-900/20",
+                    ? "text-yellow-400 border-yellow-700/40 bg-yellow-900/20"
+                    : "text-red-400 border-red-700/40 bg-red-900/20",
                 ].join(" ")}>
                   {quality.status?.toUpperCase()}
                 </span>

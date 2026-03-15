@@ -1,19 +1,14 @@
 "use client";
-// RequirementsIntakeWizard V2 — Level-Up Layout
-// • No separate header — project name + actions collapse into left rail top
-// • Center column has subtle surface lift
-// • Decorative chapter number behind step hero
-// • Rail status summary row
-// • Blur + scale step transition
+// RequirementsIntakeWizard V2 — Domain-Reactive Builder
+// Guided mode (7-step wizard) + Expert mode (split-view editor)
+// All decisions are deterministic — no LLM calls during form fill.
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  ChevronLeft, ChevronRight, Save, Trash2, Sparkles,
-  CheckCircle2, AlertCircle,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Save, Trash2, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
 
+// ── New V2 steps ──────────────────────────────────────────────────────────────
 import { StepNorthStar }          from "./stepsV2/StepNorthStar";
 import { StepDomain }             from "./stepsV2/StepDomain";
 import { StepRoles }              from "./stepsV2/StepRoles";
@@ -28,306 +23,304 @@ import { ModeToggle }                from "./ModeToggle";
 import { DraftResumeBanner }         from "./DraftResumeBanner";
 
 import {
-  DEFAULT_INTAKE_V2, IntakeV2Schema,
-  DRAFT_KEY_V2, DRAFT_TS_KEY_V2,
+  DEFAULT_INTAKE_V2,
+  IntakeV2Schema,
+  DRAFT_KEY_V2,
+  DRAFT_TS_KEY_V2,
   computeStepStatusesV2,
-  type IntakeV2, type StepStatusV2,
+  type IntakeV2,
+  type StepStatusV2,
 } from "@/lib/contracts/intakeSchemaV2";
 import type { DomainId } from "@/lib/domainConfig";
-import { DOMAIN_CONFIGS }    from "@/lib/domainConfig";
+import { DOMAIN_CONFIGS } from "@/lib/domainConfig";
 import { compileRichBrief } from "@/lib/intake/compilerV2";
-import { startMafRun }      from "@aimares/client";
-import type { RichBrief }   from "@aimares/contracts";
+import { startMafRun }       from "@aimares/client";
+import type { RichBrief }    from "@aimares/contracts";
 
-// ── Draft helpers ──────────────────────────────────────────────────────────────
-function saveDraft(i: IntakeV2) {
-  try { localStorage.setItem(DRAFT_KEY_V2, JSON.stringify(i)); localStorage.setItem(DRAFT_TS_KEY_V2, Date.now().toString()); } catch {}
+// ── Draft helpers ─────────────────────────────────────────────────────────────
+function saveDraft(intake: IntakeV2) {
+  try { localStorage.setItem(DRAFT_KEY_V2, JSON.stringify(intake)); localStorage.setItem(DRAFT_TS_KEY_V2, Date.now().toString()); } catch { }
 }
 function loadDraft(): { data: IntakeV2; savedAt: number } | null {
   try {
     const r = localStorage.getItem(DRAFT_KEY_V2);
     const t = localStorage.getItem(DRAFT_TS_KEY_V2);
     if (!r) return null;
-    const p = IntakeV2Schema.safeParse(JSON.parse(r));
-    return p.success ? { data: p.data, savedAt: t ? parseInt(t) : 0 } : null;
+    const parsed = IntakeV2Schema.safeParse(JSON.parse(r));
+    return parsed.success ? { data: parsed.data, savedAt: t ? parseInt(t) : 0 } : null;
   } catch { return null; }
 }
-function clearDraft() { try { localStorage.removeItem(DRAFT_KEY_V2); localStorage.removeItem(DRAFT_TS_KEY_V2); } catch {} }
-function formatAge(s: number) {
-  const m = Math.floor((Date.now() - s) / 60000);
+function clearDraft() { try { localStorage.removeItem(DRAFT_KEY_V2); localStorage.removeItem(DRAFT_TS_KEY_V2); } catch { } }
+function formatAge(savedAt: number): string {
+  const m = Math.floor((Date.now() - savedAt) / 60000);
   if (m < 1) return "just now"; if (m < 60) return `${m}m ago`;
   const h = Math.floor(m / 60); return h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
 }
 
-// ── Step config ────────────────────────────────────────────────────────────────
+// ── Step config ───────────────────────────────────────────────────────────────
 const STEPS = [
-  { label: "North Star",    short: "Objective", desc: "Define your project goal",        why: "A clear objective anchors every requirement that follows."         },
-  { label: "Domain",        short: "Domain",    desc: "Select your industry",            why: "Domain unlocks smart defaults for roles, modules, and compliance." },
-  { label: "Users & Roles", short: "Roles",     desc: "Who will use the system",         why: "User roles define access control, flows, and permission models."   },
-  { label: "Capabilities",  short: "Modules",   desc: "Core feature modules",            why: "Capabilities become the functional scope your team builds to."    },
-  { label: "Quality",       short: "Quality",   desc: "Security & performance targets",  why: "Quality constraints set the bar for architectural decisions."      },
-  { label: "Output Mode",   short: "Output",    desc: "Choose artifact format",          why: "Output mode controls the depth and style of generated requirements."},
-  { label: "Review",        short: "Review",    desc: "Confirm and generate",            why: "A final check before AIMARES processes your brief."               },
+  { label: "North Star",  short: "Objective", emoji: "⭐" },
+  { label: "Domain",      short: "Domain",    emoji: "🎯" },
+  { label: "Users & Roles", short: "Roles",   emoji: "👥" },
+  { label: "Capabilities", short: "Modules",  emoji: "🧩" },
+  { label: "Quality",     short: "Quality",   emoji: "🔍" },
+  { label: "Output Mode", short: "Output",    emoji: "📦" },
+  { label: "Review",      short: "Review",    emoji: "✅" },
 ];
 
-// ── Rail step item ─────────────────────────────────────────────────────────────
-function RailStep({ idx, label, desc, status, isActive, onClick }: {
-  idx: number; label: string; desc: string;
-  status: StepStatusV2; isActive: boolean; onClick: () => void;
-}) {
+// ── StepBadge ─────────────────────────────────────────────────────────────────
+function StepBadge({ status, idx, isActive }: { status: StepStatusV2; idx: number; isActive: boolean }) {
+  if (isActive) return (
+    <span className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white"
+      style={{ backgroundColor: "var(--accent-solid)", boxShadow: "0 0 10px var(--btn-glow)" }}>
+      {idx + 1}
+    </span>
+  );
+  if (status === "done")  return <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: "var(--success)" }} />;
+  if (status === "warn")  return <AlertCircle  className="h-4 w-4 shrink-0" style={{ color: "var(--warning)" }} />;
   return (
-    <button
-      type="button" onClick={onClick}
-      className={[
-        "group relative w-full flex items-start gap-3 px-3 py-2.5 rounded-lg text-left transition-all duration-150 cursor-pointer",
-        isActive
-          ? "bg-accent-bg/60 border-l-2 border-l-accent"
-          : "border-l-2 border-l-transparent hover:bg-white/[0.03] hover:border-l-border-default/40",
-      ].join(" ")}
-    >
-      <div className="mt-0.5 shrink-0">
-        {isActive ? (
-          <motion.div layoutId="rail-dot"
-            className="w-5 h-5 rounded-full flex items-center justify-center bg-accent-solid text-white text-[10px] font-bold"
-            style={{ boxShadow: "0 0 10px var(--btn-glow)" }}
-            transition={{ type: "spring", stiffness: 420, damping: 30 }}
-          >{idx + 1}</motion.div>
-        ) : status === "done" ? (
-          <div className="w-5 h-5 rounded-full flex items-center justify-center bg-success/10">
-            <CheckCircle2 className="w-3 h-3 text-success" />
-          </div>
-        ) : status === "warn" ? (
-          <div className="w-5 h-5 rounded-full flex items-center justify-center bg-warning/10">
-            <AlertCircle className="w-3 h-3 text-warning" />
-          </div>
-        ) : (
-          <div className="w-5 h-5 rounded-full flex items-center justify-center border border-border-default/40 text-text-5 text-[9px] font-semibold">
-            {idx + 1}
-          </div>
-        )}
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className={`text-[11px] font-semibold truncate ${isActive ? "text-accent" : "text-text-3 group-hover:text-text-2"}`}>{label}</p>
-        <p className={`text-[10px] truncate mt-0.5 ${isActive ? "text-text-4" : "text-text-5"}`}>{desc}</p>
-      </div>
-    </button>
+    <span className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold border"
+      style={{ borderColor: "var(--border)", color: "var(--text-5)", backgroundColor: "var(--chip)" }}>
+      {idx + 1}
+    </span>
   );
 }
 
-// ── Blur + scale step transition (premium dissolve feel) ───────────────────────
+// ── Step transition ───────────────────────────────────────────────────────────
 const stepVariants = {
-  enter:  { opacity: 0, scale: 0.985, filter: "blur(5px)" },
-  center: { opacity: 1, scale: 1,     filter: "blur(0px)" },
-  exit:   { opacity: 0, scale: 0.99,  filter: "blur(3px)" },
+  enter:  { opacity: 0, x: 14  },
+  center: { opacity: 1, x: 0   },
+  exit:   { opacity: 0, x: -10 },
 };
 
-// ── Rail height (offset = NavBar 48px only — no wizard header) ─────────────────
-const RAIL_TOP    = "top-12";
-const RAIL_HEIGHT = "h-[calc(100vh-48px)]";
-
-// ── Wizard ─────────────────────────────────────────────────────────────────────
+// ── Main wizard ───────────────────────────────────────────────────────────────
 export function RequirementsIntakeWizard() {
-  const router = useRouter();
+  const router      = useRouter();
+  const mainRef     = useRef<HTMLDivElement>(null);
 
   const [intake,       setIntake]       = useState<IntakeV2>(DEFAULT_INTAKE_V2);
   const [step,         setStep]         = useState(0);
   const [direction,    setDirection]    = useState(1);
   const [draft,        setDraft]        = useState<{ data: IntakeV2; savedAt: number } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [saved,        setSaved]        = useState(false);
 
+  // Load draft on mount
   useEffect(() => { const d = loadDraft(); if (d) setDraft(d); }, []);
+
+  // Autosave on change
   useEffect(() => { saveDraft(intake); }, [intake]);
 
-  const statuses      = computeStepStatusesV2(intake);
-  const doneCount     = statuses.filter(s => s === "done").length;
-  const warnCount     = statuses.filter(s => s === "warn").length;
-  const leftCount     = statuses.filter(s => s === "empty").length;
-  const completionPct = Math.round((doneCount / STEPS.length) * 100);
-  const isFirst       = step === 0;
-  const isLast        = step === STEPS.length - 1;
-  const domain        = intake.domain as DomainId | undefined;
-  const domainCfg     = domain ? DOMAIN_CONFIGS[domain] : null;
-  const isGuidedMode  = intake.mode === "guided";
-  const projectName   = intake.north_star.project_name.trim() || "New Requirements";
+  const statuses    = computeStepStatusesV2(intake);
+  const isFirst     = step === 0;
+  const isLast      = step === STEPS.length - 1;
+  const domain      = intake.domain as DomainId | undefined;
+  const domainCfg   = domain ? DOMAIN_CONFIGS[domain] : null;
+  const completionPct = Math.round((statuses.filter(s => s === "done").length / STEPS.length) * 100);
 
   function updateIntake(patch: Partial<IntakeV2>) {
     setIntake(prev => IntakeV2Schema.parse({ ...prev, ...patch }));
   }
+
   function goToStep(target: number) {
     setDirection(target > step ? 1 : -1);
     setStep(Math.max(0, Math.min(STEPS.length - 1, target)));
+    mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  const handleResumeDraft  = useCallback(() => { if (draft) { setIntake(draft.data); setDraft(null); } }, [draft]);
-  const handleDiscardDraft = useCallback(() => { clearDraft(); setDraft(null); }, []);
-  const handleClearAll     = useCallback(() => {
-    if (confirm("Discard all progress and start fresh?")) { clearDraft(); setIntake(DEFAULT_INTAKE_V2); setStep(0); }
+  const handleResumeDraft = useCallback(() => {
+    if (draft) { setIntake(draft.data); setDraft(null); }
+  }, [draft]);
+
+  const handleDiscardDraft = useCallback(() => {
+    clearDraft(); setDraft(null);
   }, []);
-  const handleSave = useCallback(() => { saveDraft(intake); setSaved(true); setTimeout(() => setSaved(false), 2000); }, [intake]);
+
+  const handleClearAll = useCallback(() => {
+    if (confirm("Discard all progress and start fresh?")) {
+      clearDraft();
+      setIntake(DEFAULT_INTAKE_V2);
+      setStep(0);
+    }
+  }, []);
+
+  const handleSave = useCallback(() => { saveDraft(intake); }, [intake]);
+
   const handleGenerate = useCallback(async () => {
     setIsSubmitting(true);
     try {
-      const rich = compileRichBrief(intake) as unknown as RichBrief;
+      const rich  = compileRichBrief(intake) as unknown as RichBrief;
+      console.log("[AIMARES] RichBrief v2:", rich);
       const result = await startMafRun(rich);
-      clearDraft(); router.push(`/run/${result.run_id}`);
-    } catch (err) { alert(`Generation failed: ${err instanceof Error ? err.message : String(err)}`); }
-    finally { setIsSubmitting(false); }
+      clearDraft();
+      router.push(`/run/${result.run_id}`);
+    } catch (err) {
+      console.error(err);
+      alert(`Generation failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   }, [intake, router]);
 
+  // Keyboard: Cmd+Enter advances
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isLast) { e.preventDefault(); goToStep(step + 1); }
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isLast) {
+        e.preventDefault();
+        goToStep(step + 1);
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, isLast]);
 
-  return (
-    <div className="min-h-screen bg-page">
+  const isGuidedMode = intake.mode === "guided";
 
-      {/* Draft banner — sits at page top below NavBar */}
+  return (
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: "var(--page)" }}>
+
+      {/* ── Sticky Header ──────────────────────────────────────────── */}
+      <header className="sticky top-12 z-20 border-b transition-colors"
+        style={{ backgroundColor: "var(--nav)", borderColor: "var(--border)" }}>
+        <div className="max-w-[1440px] mx-auto px-5 py-3 flex items-center gap-4">
+
+          {/* Branding */}
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0"
+              style={{ backgroundColor: "var(--accent-bg)", border: "1px solid var(--accent)" }}>
+              <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold truncate" style={{ color: "var(--text-1)" }}>
+                {intake.north_star.project_name.trim() || "New Requirements"}
+              </p>
+              <p className="text-[11px]" style={{ color: "var(--text-5)" }}>
+                {isGuidedMode ? `Step ${step + 1} of ${STEPS.length} — ${STEPS[step].label}` : "Expert Mode"}
+              </p>
+            </div>
+          </div>
+
+          {/* Domain sticky badge */}
+          {domainCfg && (
+            <div
+              className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border shrink-0"
+              style={{ backgroundColor: "var(--accent-bg)", borderColor: "var(--accent)", color: "var(--accent)" }}
+            >
+              <span>{domainCfg.emoji}</span>
+              <span>{domainCfg.label}</span>
+            </div>
+          )}
+
+          {/* Progress bar (guided only) */}
+          {isGuidedMode && (
+            <div className="hidden md:flex items-center gap-2 shrink-0">
+              <div className="relative w-28 h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "var(--bar-track)" }}>
+                <motion.div
+                  className="h-full rounded-full"
+                  animate={{ width: `${completionPct}%` }}
+                  transition={{ duration: 0.4, ease: "easeOut" }}
+                  style={{ backgroundColor: "var(--accent)", boxShadow: completionPct > 0 ? "0 0 6px var(--btn-glow)" : "none" }}
+                />
+              </div>
+              <span className="text-xs font-mono w-8 text-right tabular-nums" style={{ color: "var(--text-3)" }}>
+                {completionPct}%
+              </span>
+            </div>
+          )}
+
+          {/* Mode toggle — reset to step 0 when switching to guided */}
+          <ModeToggle
+            mode={intake.mode}
+            onChange={m => {
+              updateIntake({ mode: m });
+              if (m === "guided") setStep(0);
+            }}
+          />
+
+          {/* Actions */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button type="button" onClick={handleSave}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all hover:opacity-80"
+              style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-3)" }}>
+              <Save className="w-3.5 h-3.5" /> Save
+            </button>
+            <button type="button" onClick={handleClearAll}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all hover:opacity-80"
+              style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-3)" }}>
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Draft resume banner */}
       {draft && (
-        <div className="sticky top-12 z-30">
-          <DraftResumeBanner draftAge={formatAge(draft.savedAt)} onResume={handleResumeDraft} onDismiss={handleDiscardDraft} />
+        <DraftResumeBanner
+          draftAge={formatAge(draft.savedAt)}
+          onResume={handleResumeDraft}
+          onDismiss={handleDiscardDraft}
+        />
+      )}
+
+      {/* ── Stepper bar (guided mode only) ─────────────────────────── */}
+      {isGuidedMode && (
+        <div className="sticky top-[105px] z-10 border-b overflow-hidden"
+          style={{ backgroundColor: "var(--nav)", borderColor: "var(--border)" }}>
+          <div className="max-w-[1440px] mx-auto">
+            <div className="flex items-stretch overflow-x-auto scrollbar-none">
+              {STEPS.map((s, i) => {
+                const isActive = i === step;
+                const status   = statuses[i];
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => goToStep(i)}
+                    className="relative flex items-center gap-1.5 px-4 py-3 text-sm whitespace-nowrap border-b-2 transition-all shrink-0 group"
+                    style={{
+                      borderBottomColor: isActive ? "var(--accent)" : status === "done" ? "var(--success)" : status === "warn" ? "var(--warning)" : "transparent",
+                      color:  isActive ? "var(--text-1)" : status === "done" ? "var(--success)" : status === "warn" ? "var(--warning)" : "var(--text-5)",
+                      fontWeight: isActive ? 600 : 400,
+                    }}
+                  >
+                    <StepBadge status={status} idx={i} isActive={isActive} />
+                    <span className="hidden sm:inline text-sm">{s.short}</span>
+                    {!isActive && (
+                      <span className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                        style={{ backgroundColor: "var(--card-hover)" }} />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
-      {/* ── Full-bleed 3-column layout ────────────────────────────── */}
-      <div className="flex">
+      {/* ── Main content ───────────────────────────────────────────── */}
+      <main ref={mainRef} className="flex-1 max-w-[1440px] w-full mx-auto px-5 py-6 overflow-x-hidden">
 
-        {/* ── LEFT RAIL ─────────────────────────────────────────────── */}
-        {isGuidedMode && (
-          <aside className={`hidden lg:flex flex-col w-52 shrink-0 sticky ${RAIL_TOP} ${RAIL_HEIGHT} bg-nav border-r border-border-default/25 overflow-y-auto`}>
-
-            {/* Rail header — replaces the old wizard <header> */}
-            <div className="px-4 pt-5 pb-4 border-b border-border-default/25">
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-accent-bg border border-accent/30 shrink-0"
-                  style={{ boxShadow: "0 0 10px var(--btn-glow)" }}>
-                  <Sparkles className="w-3.5 h-3.5 text-accent" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-text-1 truncate leading-tight">{projectName}</p>
-                  {domainCfg && (
-                    <p className="text-[10px] text-accent/70 truncate">{domainCfg.emoji} {domainCfg.label}</p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Step list */}
-            <nav className="flex-1 px-2 pt-4 pb-2 space-y-0.5 overflow-y-auto">
-              <p className="text-[9px] font-bold uppercase tracking-widest text-text-5 px-3 pb-2">
-                Steps
-              </p>
-              {STEPS.map((s, i) => (
-                <RailStep key={i} idx={i} label={s.label} desc={s.desc}
-                  status={statuses[i]} isActive={i === step} onClick={() => goToStep(i)} />
-              ))}
-            </nav>
-
-            {/* Status summary row */}
-            <div className="px-4 py-2.5 border-t border-border-default/20">
-              <div className="flex items-center justify-between text-[10px] font-mono">
-                <span className="flex items-center gap-1 text-success">
-                  <CheckCircle2 className="w-3 h-3" /> {doneCount}
-                </span>
-                {warnCount > 0 && (
-                  <span className="flex items-center gap-1 text-warning">
-                    <AlertCircle className="w-3 h-3" /> {warnCount}
-                  </span>
-                )}
-                <span className="text-text-5">{leftCount} left</span>
-              </div>
-            </div>
-
-            {/* Rail footer — progress + mode + actions */}
-            <div className="px-4 pb-5 pt-3 border-t border-border-default/25 space-y-3">
-              {/* Progress bar */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-[9px] uppercase tracking-widest text-text-5 font-bold">Progress</p>
-                  <span className="text-[11px] font-mono text-accent tabular-nums">{completionPct}%</span>
-                </div>
-                <div className="h-1 rounded-full overflow-hidden bg-bar-track">
-                  <motion.div
-                    className="h-full rounded-full bg-accent-solid"
-                    animate={{ width: `${completionPct}%` }}
-                    transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                    style={{ boxShadow: completionPct > 0 ? "0 0 8px var(--btn-glow)" : "none" }}
-                  />
-                </div>
-              </div>
-
-              {/* Mode + utility actions */}
-              <div className="flex items-center gap-2">
-                <ModeToggle mode={intake.mode} onChange={m => { updateIntake({ mode: m }); if (m === "guided") setStep(0); }} />
-                <div className="flex items-center gap-1 ml-auto">
-                  <button type="button" onClick={handleSave}
-                    className="w-7 h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 hover:bg-card transition-all cursor-pointer"
-                    title="Save draft">
-                    <Save className="w-3.5 h-3.5" style={{ color: saved ? "var(--success)" : undefined }} />
-                  </button>
-                  <button type="button" onClick={handleClearAll}
-                    className="w-7 h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:bg-danger-bg hover:text-danger hover:border-danger/30 transition-all cursor-pointer"
-                    title="Clear all">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </aside>
-        )}
-
-        {/* ── CENTER — scrollable workspace ──────────────────────────── */}
-        <main className={`flex-1 overflow-y-auto ${RAIL_HEIGHT} sticky ${RAIL_TOP} min-w-0 bg-white/[0.012] border-x border-border-default/10`}>
-          <div className="max-w-[720px] mx-auto px-6 lg:px-10 py-10">
-
-            {/* Expert mode heading + controls */}
-            {!isGuidedMode && (
-              <div className="flex items-center justify-between mb-8 pb-6 border-b border-border-default/25">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-text-5">Expert Mode</p>
-                  <p className="text-lg font-bold text-text-1 mt-1">Full Intake Payload</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <ModeToggle mode={intake.mode} onChange={m => { updateIntake({ mode: m }); if (m === "guided") setStep(0); }} />
-                  <button type="button" onClick={handleSave}
-                    className="w-7 h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer">
-                    <Save className="w-3.5 h-3.5" style={{ color: saved ? "var(--success)" : undefined }} />
-                  </button>
-                  <button type="button" onClick={handleClearAll}
-                    className="w-7 h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:bg-danger-bg hover:text-danger transition-all cursor-pointer">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Mobile: step header + mode toggle (rail hidden on mobile) */}
-            {isGuidedMode && (
-              <div className="lg:hidden flex items-center justify-between mb-8">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-text-5">Step {step + 1} of {STEPS.length}</p>
-                  <p className="text-lg font-bold text-text-1 mt-0.5">{STEPS[step].label}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <ModeToggle mode={intake.mode} onChange={m => { updateIntake({ mode: m }); if (m === "guided") setStep(0); }} />
-                </div>
-              </div>
-            )}
-
-            {/* ── Step content ─────────────────────────────────────── */}
-            {!isGuidedMode ? (
+        {/* Expert Mode */}
+        {!isGuidedMode ? (
+          <div className="flex flex-col xl:flex-row gap-6 items-start">
+            <div className="flex-1 min-w-0">
               <ExpertModeEditor
                 intake={intake}
                 onChange={patch => updateIntake(patch as Partial<IntakeV2>)}
                 isSubmitting={isSubmitting}
                 onGenerate={handleGenerate}
               />
-            ) : (
+            </div>
+            <div className="w-full xl:w-[300px] shrink-0 xl:sticky xl:top-[153px]">
+              <ArchitecturalConsequences intake={intake} />
+            </div>
+          </div>
+        ) : (
+          /* Guided Mode */
+          <div className="flex flex-col xl:flex-row gap-6 items-start">
+
+            {/* Left: step form */}
+            <div className="flex-1 min-w-0">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={step}
@@ -335,86 +328,114 @@ export function RequirementsIntakeWizard() {
                   initial="enter"
                   animate="center"
                   exit="exit"
-                  transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-                  style={{ willChange: "transform, opacity, filter" }}
+                  custom={direction}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  {/* ── Step hero with decorative chapter number ──── */}
-                  <div className="relative mb-8 overflow-hidden">
-                    {/* Decorative large chapter number */}
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none select-none absolute -top-6 -left-3 text-[9rem] font-black leading-none text-accent"
-                      style={{ opacity: 0.04, userSelect: "none" }}
-                    >
-                      {String(step + 1).padStart(2, "0")}
-                    </span>
-
-                    {/* Hero text */}
-                    <div className="relative z-10">
-                      <p className="text-[10px] font-bold uppercase tracking-widest text-accent/60 mb-1.5">
-                        Step {step + 1} of {STEPS.length}
-                      </p>
-                      <h1 className="text-2xl font-bold text-text-1 tracking-tight leading-snug">
-                        {STEPS[step].label}
-                      </h1>
-                      <p className="text-sm text-text-4 mt-2 leading-relaxed max-w-md">
-                        {STEPS[step].why}
-                      </p>
-                    </div>
-
-                    {/* Animated progress hairline */}
-                    <div className="mt-6 h-px bg-border-default/25 relative">
-                      <motion.div
-                        className="absolute inset-y-0 left-0 rounded-full bg-accent-solid"
-                        animate={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
-                        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                        style={{ height: 2, top: -0.5, boxShadow: "0 0 10px var(--btn-glow)" }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Step form */}
-                  {step === 0 && <StepNorthStar data={intake.north_star} onChange={ns => updateIntake({ north_star: { ...intake.north_star, ...ns } })} />}
-                  {step === 1 && <StepDomain value={intake.domain as DomainId | undefined} onChange={d => updateIntake({ domain: d, capabilities: [], roles: { selected: [], custom: [] } })} />}
-                  {step === 2 && <StepRoles data={intake.roles} domain={domain} onChange={roles => updateIntake({ roles })} />}
-                  {step === 3 && <StepCapabilities data={intake.capabilities} domain={domain} onChange={capabilities => updateIntake({ capabilities })} />}
-                  {step === 4 && <StepQualityConstraints data={intake.quality} domain={domain} onChange={quality => updateIntake({ quality })} />}
-                  {step === 5 && <StepOutputMode data={intake.output} onChange={output => updateIntake({ output })} />}
-                  {step === 6 && <StepReviewGenerate intake={intake} isSubmitting={isSubmitting} onGenerate={handleGenerate} />}
+                  {step === 0 && (
+                    <StepNorthStar
+                      data={intake.north_star}
+                      onChange={north_star => updateIntake({ north_star: { ...intake.north_star, ...north_star } })}
+                    />
+                  )}
+                  {step === 1 && (
+                    <StepDomain
+                      value={intake.domain as DomainId | undefined}
+                      onChange={d => updateIntake({ domain: d, capabilities: [], roles: { selected: [], custom: [] } })}
+                    />
+                  )}
+                  {step === 2 && (
+                    <StepRoles
+                      data={intake.roles}
+                      domain={domain}
+                      onChange={roles => updateIntake({ roles })}
+                    />
+                  )}
+                  {step === 3 && (
+                    <StepCapabilities
+                      data={intake.capabilities}
+                      domain={domain}
+                      onChange={capabilities => updateIntake({ capabilities })}
+                    />
+                  )}
+                  {step === 4 && (
+                    <StepQualityConstraints
+                      data={intake.quality}
+                      domain={domain}
+                      onChange={quality => updateIntake({ quality })}
+                    />
+                  )}
+                  {step === 5 && (
+                    <StepOutputMode
+                      data={intake.output}
+                      onChange={output => updateIntake({ output })}
+                    />
+                  )}
+                  {step === 6 && (
+                    <StepReviewGenerate
+                      intake={intake}
+                      isSubmitting={isSubmitting}
+                      onGenerate={handleGenerate}
+                    />
+                  )}
                 </motion.div>
               </AnimatePresence>
-            )}
 
-            {/* ── Nav dock ─────────────────────────────────────────── */}
-            {isGuidedMode && (
-              <div className="flex items-center justify-between mt-10 pt-5 border-t border-border-default/25">
+              {/* Bottom navigation */}
+              <div className="flex items-center justify-between mt-6 pt-4 border-t" style={{ borderColor: "var(--border)" }}>
                 <button
-                  type="button" onClick={() => goToStep(step - 1)} disabled={isFirst}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium border border-border-default/40 bg-chip text-text-3 hover:bg-card hover:text-text-1 transition-all disabled:opacity-20 disabled:pointer-events-none cursor-pointer"
+                  type="button"
+                  onClick={() => goToStep(step - 1)}
+                  disabled={isFirst}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium border transition-all disabled:opacity-30 hover:opacity-80"
+                  style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}
                 >
                   <ChevronLeft className="w-4 h-4" /> Back
                 </button>
-                <span className="text-[10px] text-text-5 hidden md:block">⌘↵ to advance</span>
+
+                {/* Mini step dots */}
+                <div className="hidden sm:flex items-center gap-1">
+                  {STEPS.map((_, i) => {
+                    const s = statuses[i];
+                    return (
+                      <button key={i} onClick={() => goToStep(i)} type="button"
+                        className="transition-all rounded-full"
+                        style={{
+                          width:  i === step ? 18 : 6,
+                          height: 6,
+                          backgroundColor: i === step ? "var(--accent)" : s === "done" ? "var(--success)" : s === "warn" ? "var(--warning)" : "var(--bar-track)",
+                        }}
+                      />
+                    );
+                  })}
+                  {step < STEPS.length - 2 && (
+                    <span className="text-[10px] ml-2 hidden lg:inline" style={{ color: "var(--text-5)" }}>⌘↵ to advance</span>
+                  )}
+                </div>
+
+                {/* Next button (not on review step) */}
                 {!isLast && (
                   <motion.button
-                    type="button" onClick={() => goToStep(step + 1)}
-                    whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-                    className="flex items-center gap-1.5 px-5 py-2 rounded-lg text-sm font-semibold text-white bg-accent-solid cursor-pointer"
-                    style={{ boxShadow: "0 0 20px var(--btn-glow)" }}
+                    type="button"
+                    onClick={() => goToStep(step + 1)}
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    className="flex items-center gap-1.5 px-5 py-2 rounded-lg text-sm text-white font-semibold transition-all"
+                    style={{ backgroundColor: "var(--accent-solid)", boxShadow: "0 0 14px var(--btn-glow)" }}
                   >
-                    {STEPS[step + 1].label} <ChevronRight className="w-4 h-4" />
+                    {STEPS[step + 1].label}
+                    <ChevronRight className="w-4 h-4" />
                   </motion.button>
                 )}
               </div>
-            )}
-          </div>
-        </main>
+            </div>
 
-        {/* ── RIGHT RAIL ────────────────────────────────────────────── */}
-        <aside className={`hidden xl:flex flex-col w-64 shrink-0 sticky ${RAIL_TOP} ${RAIL_HEIGHT} bg-nav border-l border-border-default/25 overflow-y-auto`}>
-          <ArchitecturalConsequences intake={intake} />
-        </aside>
-      </div>
+            {/* Right: Architectural Consequences (sticky) */}
+            <div className="w-full xl:w-[300px] shrink-0 xl:sticky xl:top-[153px]">
+              <ArchitecturalConsequences intake={intake} />
+            </div>
+          </div>
+        )}
+      </main>
     </div>
   );
 }

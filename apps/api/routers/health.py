@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Health and Metrics Router for AIMARES API
 

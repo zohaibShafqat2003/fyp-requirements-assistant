@@ -17,29 +17,29 @@ function go(o: RS, k: string): RS { const v = o[k]; return v && typeof v === "ob
 
 // ── Colour / icon config per node ─────────────────────────────────────────────
 const NODE_THEME: Record<string, { icon: string; card: string; badge: string; dot: string }> = {
-  NodeA: { icon: "🔍", card: "border-sky-800/50 bg-sky-950/30", badge: "text-sky-300 border-sky-700/40 bg-sky-900/20", dot: "bg-sky-400" },
-  NodeB: { icon: "🗺️", card: "border-cyan-800/50 bg-cyan-950/30", badge: "text-cyan-300 border-cyan-700/40 bg-cyan-900/20", dot: "bg-cyan-400" },
-  DDA_Prepare: { icon: "🧠", card: "border-indigo-800/50 bg-indigo-950/30", badge: "text-indigo-300 border-indigo-700/40 bg-indigo-900/20", dot: "bg-indigo-400" },
-  RAG_Search: { icon: "📚", card: "border-violet-800/50 bg-violet-950/30", badge: "text-violet-300 border-violet-700/40 bg-violet-900/20", dot: "bg-violet-400" },
-  System_Analyze: { icon: "🏗️", card: "border-purple-800/50 bg-purple-950/30", badge: "text-purple-300 border-purple-700/40 bg-purple-900/20", dot: "bg-purple-400" },
-  Business_Analyze: { icon: "📝", card: "border-fuchsia-800/50 bg-fuchsia-950/30", badge: "text-fuchsia-300 border-fuchsia-700/40 bg-fuchsia-900/20", dot: "bg-fuchsia-400" },
-  UIUX_Design: { icon: "🎨", card: "border-pink-800/50 bg-pink-950/30", badge: "text-pink-300 border-pink-700/40 bg-pink-900/20", dot: "bg-pink-400" },
-  LeadDev_Plan: { icon: "💻", card: "border-rose-800/50 bg-rose-950/30", badge: "text-rose-300 border-rose-700/40 bg-rose-900/20", dot: "bg-rose-400" },
-  Validate: { icon: "✅", card: "border-amber-800/50 bg-amber-950/30", badge: "text-amber-300 border-amber-700/40 bg-amber-900/20", dot: "bg-amber-400" },
-  Gap_Apply: { icon: "🔄", card: "border-orange-800/50 bg-orange-950/30", badge: "text-orange-300 border-orange-700/40 bg-orange-900/20", dot: "bg-orange-400" },
-  Compose: { icon: "📦", card: "border-emerald-800/50 bg-emerald-950/30", badge: "text-emerald-300 border-emerald-700/40 bg-emerald-900/20", dot: "bg-emerald-400" },
+  NodeA:            { icon: "🔍", card: "border-sky-800/50 bg-sky-950/30",       badge: "text-sky-300 border-sky-700/40 bg-sky-900/20",         dot: "bg-sky-400"      },
+  NodeB:            { icon: "🗺️", card: "border-cyan-800/50 bg-cyan-950/30",      badge: "text-cyan-300 border-cyan-700/40 bg-cyan-900/20",       dot: "bg-cyan-400"     },
+  DDA_Prepare:      { icon: "🧠", card: "border-indigo-800/50 bg-indigo-950/30",  badge: "text-indigo-300 border-indigo-700/40 bg-indigo-900/20", dot: "bg-indigo-400"   },
+  RAG_Search:       { icon: "📚", card: "border-violet-800/50 bg-violet-950/30",  badge: "text-violet-300 border-violet-700/40 bg-violet-900/20", dot: "bg-violet-400"   },
+  System_Analyze:   { icon: "🏗️", card: "border-purple-800/50 bg-purple-950/30",  badge: "text-purple-300 border-purple-700/40 bg-purple-900/20", dot: "bg-purple-400"   },
+  Business_Analyze: { icon: "📝", card: "border-fuchsia-800/50 bg-fuchsia-950/30",badge: "text-fuchsia-300 border-fuchsia-700/40 bg-fuchsia-900/20",dot:"bg-fuchsia-400" },
+  UIUX_Design:      { icon: "🎨", card: "border-pink-800/50 bg-pink-950/30",      badge: "text-pink-300 border-pink-700/40 bg-pink-900/20",       dot: "bg-pink-400"     },
+  LeadDev_Plan:     { icon: "💻", card: "border-rose-800/50 bg-rose-950/30",      badge: "text-rose-300 border-rose-700/40 bg-rose-900/20",       dot: "bg-rose-400"     },
+  Validate:         { icon: "✅", card: "border-amber-800/50 bg-amber-950/30",    badge: "text-amber-300 border-amber-700/40 bg-amber-900/20",    dot: "bg-amber-400"    },
+  Gap_Apply:        { icon: "🔄", card: "border-orange-800/50 bg-orange-950/30",  badge: "text-orange-300 border-orange-700/40 bg-orange-900/20", dot: "bg-orange-400"   },
+  Compose:          { icon: "📦", card: "border-emerald-800/50 bg-emerald-950/30",badge: "text-emerald-300 border-emerald-700/40 bg-emerald-900/20",dot:"bg-emerald-400" },
 };
 const DEFAULT_THEME = { icon: "⚙️", card: "border-slate-700/50 bg-slate-900/30", badge: "text-slate-300 border-slate-700/40 bg-slate-800/40", dot: "bg-slate-400" };
 
 // ── Micro primitives ──────────────────────────────────────────────────────────
-function Chip({ children, color = "default" }: { children: React.ReactNode; color?: "blue" | "green" | "purple" | "amber" | "pink" | "default" }) {
+function Chip({ children, color = "default" }: { children: React.ReactNode; color?: "blue"|"green"|"purple"|"amber"|"pink"|"default" }) {
   const cls = {
     default: "bg-slate-800/80 text-slate-300 border-slate-700/60",
-    blue: "bg-blue-900/50 text-blue-300 border-blue-700/60",
-    green: "bg-emerald-900/50 text-emerald-300 border-emerald-700/60",
-    purple: "bg-purple-900/50 text-purple-300 border-purple-700/60",
-    amber: "bg-amber-900/50 text-amber-300 border-amber-700/60",
-    pink: "bg-pink-900/50 text-pink-300 border-pink-700/60",
+    blue:    "bg-blue-900/50 text-blue-300 border-blue-700/60",
+    green:   "bg-emerald-900/50 text-emerald-300 border-emerald-700/60",
+    purple:  "bg-purple-900/50 text-purple-300 border-purple-700/60",
+    amber:   "bg-amber-900/50 text-amber-300 border-amber-700/60",
+    pink:    "bg-pink-900/50 text-pink-300 border-pink-700/60",
   }[color];
   return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${cls}`}>{children}</span>;
 }
@@ -357,12 +357,12 @@ function DevPlanCard({ state }: { state: RS }) {
               <div key={i} className="flex items-center gap-2 text-xs">
                 <span className={[
                   "shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold font-mono border",
-                  api.method === "GET" ? "text-emerald-300 border-emerald-700/50 bg-emerald-900/30" :
-                    api.method === "POST" ? "text-blue-300 border-blue-700/50 bg-blue-900/30" :
-                      api.method === "PUT" || api.method === "PATCH"
-                        ? "text-amber-300 border-amber-700/50 bg-amber-900/30" :
-                        api.method === "DELETE" ? "text-red-300 border-red-700/50 bg-red-900/30" :
-                          "text-slate-300 border-slate-700/50 bg-slate-800/30",
+                  api.method === "GET"    ? "text-emerald-300 border-emerald-700/50 bg-emerald-900/30" :
+                  api.method === "POST"   ? "text-blue-300 border-blue-700/50 bg-blue-900/30" :
+                  api.method === "PUT" || api.method === "PATCH"
+                                         ? "text-amber-300 border-amber-700/50 bg-amber-900/30" :
+                  api.method === "DELETE" ? "text-red-300 border-red-700/50 bg-red-900/30" :
+                                           "text-slate-300 border-slate-700/50 bg-slate-800/30",
                 ].join(" ")}>{api.method}</span>
                 <span className="font-mono text-slate-300 truncate">{api.path}</span>
                 <span className="text-slate-600 truncate hidden 2xl:block text-[10px]">{api.purpose}</span>
@@ -430,9 +430,9 @@ function ValidateCard({ state }: { state: RS }) {
 
   const statusCls =
     status === "pass" ? "text-emerald-400 border-emerald-700/40 bg-emerald-900/20"
-      : status === "warn" ? "text-yellow-400 border-yellow-700/40 bg-yellow-900/20"
-        : status === "fail" ? "text-red-400 border-red-700/40 bg-red-900/20"
-          : "text-slate-400 border-slate-700/40 bg-slate-800/20";
+    : status === "warn" ? "text-yellow-400 border-yellow-700/40 bg-yellow-900/20"
+    : status === "fail" ? "text-red-400 border-red-700/40 bg-red-900/20"
+    : "text-slate-400 border-slate-700/40 bg-slate-800/20";
 
   return (
     <div className="space-y-3">
@@ -656,12 +656,12 @@ function RunningContent({
   const ss = String(elapsed % 60).padStart(2, "0");
 
   const counters = live ? [
-    live.stories != null && { label: "Stories", value: live.stories, color: "text-fuchsia-300" },
-    live.screens != null && { label: "Screens", value: live.screens, color: "text-pink-300" },
-    live.endpoints != null && { label: "Endpoints", value: live.endpoints, color: "text-rose-300" },
-    live.rag_hits != null && { label: "RAG Hits", value: live.rag_hits, color: "text-violet-300" },
-    live.nfrs != null && { label: "NFRs", value: live.nfrs, color: "text-amber-300" },
-    live.iter_no != null && live.iter_no > 0 && { label: "Iteration", value: `#${live.iter_no}`, color: "text-orange-300" },
+    live.stories   != null && { label: "Stories",   value: live.stories,   color: "text-fuchsia-300" },
+    live.screens   != null && { label: "Screens",   value: live.screens,   color: "text-pink-300"    },
+    live.endpoints != null && { label: "Endpoints", value: live.endpoints, color: "text-rose-300"    },
+    live.rag_hits  != null && { label: "RAG Hits",  value: live.rag_hits,  color: "text-violet-300"  },
+    live.nfrs      != null && { label: "NFRs",      value: live.nfrs,      color: "text-amber-300"   },
+    live.iter_no   != null && live.iter_no > 0 && { label: "Iteration", value: `#${live.iter_no}`, color: "text-orange-300" },
   ].filter(Boolean) as { label: string; value: number | string; color: string }[] : [];
 
   return (
@@ -783,119 +783,119 @@ export function AgentOutputFeed({
   return (
     <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2.5">
       <AnimatePresence initial={false}>
-        {visibleNodes.map((node, idx) => {
-          const meta = NODE_META.find(m => m.id === node.id)!;
-          const theme = NODE_THEME[node.id] ?? DEFAULT_THEME;
-          const cpState = checkpointStates[node.id];
-          const isRunning = node.status === "running";
-          const isCompleted = node.status === "completed";
-          const isFailed = node.status === "failed";
-          const elapsed = elapsedMap[node.id] ?? 0;
-          const latencyStr = node.latencyMs != null
-            ? node.latencyMs < 1000 ? `${node.latencyMs}ms` : `${(node.latencyMs / 1000).toFixed(1)}s`
-            : null;
+      {visibleNodes.map((node, idx) => {
+        const meta = NODE_META.find(m => m.id === node.id)!;
+        const theme = NODE_THEME[node.id] ?? DEFAULT_THEME;
+        const cpState = checkpointStates[node.id];
+        const isRunning = node.status === "running";
+        const isCompleted = node.status === "completed";
+        const isFailed = node.status === "failed";
+        const elapsed = elapsedMap[node.id] ?? 0;
+        const latencyStr = node.latencyMs != null
+          ? node.latencyMs < 1000 ? `${node.latencyMs}ms` : `${(node.latencyMs / 1000).toFixed(1)}s`
+          : null;
 
-          return (
-            <motion.div
-              key={node.id}
-              layout
-              initial={{ opacity: 0, y: 16, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.97 }}
-              transition={{ duration: 0.3, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
-              className={[
-                "relative rounded-xl border overflow-hidden",
-                theme.card,
-                isRunning ? "shadow-lg shadow-blue-900/20 ring-1 ring-blue-600/30" : "",
-              ].join(" ")}
-            >
-              {/* Completion reveal highlight */}
-              {isCompleted && cpState && (
-                <motion.div
-                  className="absolute inset-0 pointer-events-none rounded-xl"
-                  initial={{ opacity: 0.35 }}
-                  animate={{ opacity: 0 }}
-                  transition={{ duration: 0.9, ease: "easeOut" }}
-                  style={{ background: "linear-gradient(135deg, rgba(16,185,129,0.12), transparent)" }}
-                />
-              )}
+        return (
+          <motion.div
+            key={node.id}
+            layout
+            initial={{ opacity: 0, y: 16, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.97 }}
+            transition={{ duration: 0.3, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+            className={[
+              "relative rounded-xl border overflow-hidden",
+              theme.card,
+              isRunning ? "shadow-lg shadow-blue-900/20 ring-1 ring-blue-600/30" : "",
+            ].join(" ")}
+          >
+            {/* Completion reveal highlight */}
+            {isCompleted && cpState && (
+              <motion.div
+                className="absolute inset-0 pointer-events-none rounded-xl"
+                initial={{ opacity: 0.35 }}
+                animate={{ opacity: 0 }}
+                transition={{ duration: 0.9, ease: "easeOut" }}
+                style={{ background: "linear-gradient(135deg, rgba(16,185,129,0.12), transparent)" }}
+              />
+            )}
 
-              {/* ── Card header ── */}
-              <div className="flex items-center gap-2.5 px-4 py-3 border-b border-white/5">
-                <span className="text-lg shrink-0 leading-none">{theme.icon}</span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-100">{meta.label}</span>
-                    <span className="text-[9px] font-mono text-slate-600 uppercase tracking-wider">{meta.layer}</span>
-                  </div>
-                </div>
-
-                {/* Status badge */}
-                <div className="flex items-center gap-2 shrink-0">
-                  {isRunning && (
-                    <>
-                      <span className="text-[10px] font-mono text-slate-500">
-                        {String(Math.floor(elapsed / 60)).padStart(2, "0")}:{String(elapsed % 60).padStart(2, "0")}
-                      </span>
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${theme.badge}`}>
-                        ● LIVE
-                      </span>
-                    </>
-                  )}
-                  {isCompleted && (
-                    <>
-                      {latencyStr && <span className="text-[10px] font-mono text-slate-600">{latencyStr}</span>}
-                      <span className="text-[10px] px-2 py-0.5 rounded-full border font-bold text-emerald-300 border-emerald-700/40 bg-emerald-900/20">
-                        ✓ DONE
-                      </span>
-                    </>
-                  )}
-                  {isFailed && (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full border font-bold text-red-300 border-red-700/40 bg-red-900/20">
-                      ✗ FAILED
-                    </span>
-                  )}
+            {/* ── Card header ── */}
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-white/5">
+              <span className="text-lg shrink-0 leading-none">{theme.icon}</span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-slate-100">{meta.label}</span>
+                  <span className="text-[9px] font-mono text-slate-600 uppercase tracking-wider">{meta.layer}</span>
                 </div>
               </div>
 
-              {/* ── Card body ── */}
-              <div className="px-4 py-3.5">
-                {isRunning ? (
-                  <RunningContent
-                    nodeId={node.id}
-                    taskHint={meta.taskHint ?? NODE_TASK_HINT[node.id] ?? "Processing…"}
-                    uiProgress={uiProgress}
-                    liveStats={liveStats}
-                    elapsed={elapsed}
-                  />
-                ) : isFailed ? (
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
-                    <p className="text-sm text-red-300">{node.errorMessage ?? "This node encountered an error."}</p>
-                  </div>
-                ) : cpState ? (
-                  renderCheckpointContent(node.id, cpState) ?? (
-                    <p className="text-xs text-slate-500 italic">Output stored in checkpoint.</p>
-                  )
-                ) : (
-                  <div className="flex items-center gap-2 text-xs text-slate-600">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Loading output data…</span>
-                  </div>
+              {/* Status badge */}
+              <div className="flex items-center gap-2 shrink-0">
+                {isRunning && (
+                  <>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      {String(Math.floor(elapsed / 60)).padStart(2, "0")}:{String(elapsed % 60).padStart(2, "0")}
+                    </span>
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${theme.badge}`}>
+                      ● LIVE
+                    </span>
+                  </>
+                )}
+                {isCompleted && (
+                  <>
+                    {latencyStr && <span className="text-[10px] font-mono text-slate-600">{latencyStr}</span>}
+                    <span className="text-[10px] px-2 py-0.5 rounded-full border font-bold text-emerald-300 border-emerald-700/40 bg-emerald-900/20">
+                      ✓ DONE
+                    </span>
+                  </>
+                )}
+                {isFailed && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full border font-bold text-red-300 border-red-700/40 bg-red-900/20">
+                    ✗ FAILED
+                  </span>
                 )}
               </div>
+            </div>
 
-              {/* ── Checkpoint hash footer ── */}
-              {isCompleted && node.stateSha256 && (
-                <div className="px-4 pb-2.5 border-t border-white/5 pt-2">
-                  <p className="text-[9px] font-mono text-slate-700 select-all">
-                    checkpoint sha256: {node.stateSha256.slice(0, 20)}…
-                  </p>
+            {/* ── Card body ── */}
+            <div className="px-4 py-3.5">
+              {isRunning ? (
+                <RunningContent
+                  nodeId={node.id}
+                  taskHint={meta.taskHint ?? NODE_TASK_HINT[node.id] ?? "Processing…"}
+                  uiProgress={uiProgress}
+                  liveStats={liveStats}
+                  elapsed={elapsed}
+                />
+              ) : isFailed ? (
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
+                  <p className="text-sm text-red-300">{node.errorMessage ?? "This node encountered an error."}</p>
+                </div>
+              ) : cpState ? (
+                renderCheckpointContent(node.id, cpState) ?? (
+                  <p className="text-xs text-slate-500 italic">Output stored in checkpoint.</p>
+                )
+              ) : (
+                <div className="flex items-center gap-2 text-xs text-slate-600">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Loading output data…</span>
                 </div>
               )}
-            </motion.div>
-          );
-        })}
+            </div>
+
+            {/* ── Checkpoint hash footer ── */}
+            {isCompleted && node.stateSha256 && (
+              <div className="px-4 pb-2.5 border-t border-white/5 pt-2">
+                <p className="text-[9px] font-mono text-slate-700 select-all">
+                  checkpoint sha256: {node.stateSha256.slice(0, 20)}…
+                </p>
+              </div>
+            )}
+          </motion.div>
+        );
+      })}
       </AnimatePresence>
       <div ref={bottomRef} />
     </div>

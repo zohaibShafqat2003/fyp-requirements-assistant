@@ -10,25 +10,25 @@ import { NODE_META, NODE_TASK_HINT } from "@/types/pipeline";
 // ─── Node metadata ────────────────────────────────────────────────────────────
 
 const NODE_ICON: Record<string, string> = {
-  NodeA: "🔍",
-  NodeB: "🗺️",
-  DDA_Prepare: "🧠",
-  RAG_Search: "📚",
-  System_Analyze: "🏗️",
+  NodeA:            "🔍",
+  NodeB:            "🗺️",
+  DDA_Prepare:      "🧠",
+  RAG_Search:       "📚",
+  System_Analyze:   "🏗️",
   Business_Analyze: "📝",
-  UIUX_Design: "🎨",
-  LeadDev_Plan: "💻",
-  Validate: "✅",
-  Gap_Apply: "🔄",
-  Compose: "📦",
+  UIUX_Design:      "🎨",
+  LeadDev_Plan:     "💻",
+  Validate:         "✅",
+  Gap_Apply:        "🔄",
+  Compose:          "📦",
 };
 
 const LAYER_COLOR: Record<string, { text: string; dot: string }> = {
-  Extraction: { text: "text-sky-500", dot: "bg-sky-500" },
-  Domain: { text: "text-violet-500", dot: "bg-violet-500" },
-  Agent: { text: "text-indigo-400", dot: "bg-indigo-400" },
-  Quality: { text: "text-amber-500", dot: "bg-amber-500" },
-  Output: { text: "text-emerald-500", dot: "bg-emerald-500" },
+  Extraction: { text: "text-sky-500",     dot: "bg-sky-500"     },
+  Domain:     { text: "text-violet-500",  dot: "bg-violet-500"  },
+  Agent:      { text: "text-indigo-400",  dot: "bg-indigo-400"  },
+  Quality:    { text: "text-amber-500",   dot: "bg-amber-500"   },
+  Output:     { text: "text-emerald-500", dot: "bg-emerald-500" },
 };
 
 // ─── Sequential thinking dots ●○○ → ○●○ → ○○● ────────────────────────────────
@@ -49,7 +49,7 @@ function ThinkingDots() {
           className="inline-block h-[5px] w-[5px] rounded-full"
           animate={{
             backgroundColor: step === i ? "#60a5fa" : "#1e3a5f",
-            scale: step === i ? 1.3 : 0.85,
+            scale:           step === i ? 1.3 : 0.85,
           }}
           transition={{ duration: 0.2 }}
         />
@@ -62,8 +62,8 @@ function ThinkingDots() {
 
 function AgentIconEffect({ nodeId, icon }: { nodeId: string; icon: string }) {
   // Different animation per agent category
-  const isScan = nodeId === "NodeA" || nodeId === "NodeB";
-  const isRadar = nodeId === "DDA_Prepare" || nodeId === "RAG_Search";
+  const isScan   = nodeId === "NodeA" || nodeId === "NodeB";
+  const isRadar  = nodeId === "DDA_Prepare" || nodeId === "RAG_Search";
   const isCursor = nodeId === "LeadDev_Plan";
   const isShield = nodeId === "Validate" || nodeId === "Gap_Apply";
 
@@ -199,15 +199,15 @@ interface NodeCardProps {
 }
 
 function NodeCard({ node, idx, isSelected, justCompleted, onSelect }: NodeCardProps) {
-  const meta = NODE_META.find(m => m.id === node.id)!;
-  const icon = NODE_ICON[node.id] ?? "⚙️";
-  const taskHint = NODE_TASK_HINT[node.id] ?? "";
-  const layerCfg = LAYER_COLOR[meta.layer] ?? { text: "text-slate-600", dot: "bg-slate-600" };
+  const meta      = NODE_META.find(m => m.id === node.id)!;
+  const icon      = NODE_ICON[node.id] ?? "⚙️";
+  const taskHint  = NODE_TASK_HINT[node.id] ?? "";
+  const layerCfg  = LAYER_COLOR[meta.layer] ?? { text: "text-slate-600", dot: "bg-slate-600" };
 
-  const isRunning = node.status === "running";
+  const isRunning   = node.status === "running";
   const isCompleted = node.status === "completed";
-  const isFailed = node.status === "failed";
-  const isPending = node.status === "pending";
+  const isFailed    = node.status === "failed";
+  const isPending   = node.status === "pending";
 
   const elapsed = useElapsed(node.startedAt, isRunning);
   const elapsedStr = elapsed > 0
@@ -237,12 +237,12 @@ function NodeCard({ node, idx, isSelected, justCompleted, onSelect }: NodeCardPr
           isRunning
             ? "bg-gradient-to-br from-blue-950/80 to-slate-950 border border-blue-600/50"
             : isSelected && isCompleted
-              ? "bg-indigo-950/30 border border-indigo-600/30"
-              : isCompleted
-                ? "bg-slate-900/30 border border-slate-800/40 hover:border-emerald-800/30"
-                : isFailed
-                  ? "bg-red-950/25 border border-red-800/35"
-                  : "bg-slate-900/20 border border-slate-800/20 opacity-40",
+            ? "bg-indigo-950/30 border border-indigo-600/30"
+            : isCompleted
+            ? "bg-slate-900/30 border border-slate-800/40 hover:border-emerald-800/30"
+            : isFailed
+            ? "bg-red-950/25 border border-red-800/35"
+            : "bg-slate-900/20 border border-slate-800/20 opacity-40",
         ].join(" ")}
       >
         {/* Completion flash */}
@@ -277,10 +277,10 @@ function NodeCard({ node, idx, isSelected, justCompleted, onSelect }: NodeCardPr
           {/* Step badge */}
           <div className={[
             "shrink-0 flex items-center justify-center w-6 h-6 rounded-full text-[9px] font-bold tabular-nums mt-px",
-            isRunning ? "bg-blue-600 text-white"
-              : isCompleted ? "bg-emerald-900/50 text-emerald-400"
-                : isFailed ? "bg-red-900/50 text-red-400"
-                  : "bg-slate-800/60 text-slate-700",
+            isRunning   ? "bg-blue-600 text-white"
+            : isCompleted ? "bg-emerald-900/50 text-emerald-400"
+            : isFailed   ? "bg-red-900/50 text-red-400"
+            : "bg-slate-800/60 text-slate-700",
           ].join(" ")}>
             {String(idx + 1).padStart(2, "0")}
           </div>
@@ -298,10 +298,10 @@ function NodeCard({ node, idx, isSelected, justCompleted, onSelect }: NodeCardPr
 
               <span className={[
                 "text-xs font-semibold leading-tight flex-1 truncate",
-                isRunning ? "text-blue-100"
-                  : isCompleted ? "text-slate-300"
-                    : isFailed ? "text-red-300"
-                      : "text-slate-600",
+                isRunning   ? "text-blue-100"
+                : isCompleted ? "text-slate-300"
+                : isFailed   ? "text-red-300"
+                : "text-slate-600",
               ].join(" ")}>
                 {meta.label}
               </span>
@@ -401,14 +401,14 @@ interface PipelineTimelineProps {
 
 export function PipelineTimeline({ nodes, selectedNodeId, onSelectNode }: PipelineTimelineProps) {
   const completedCount = nodes.filter(n => n.status === "completed").length;
-  const totalCount = nodes.length;
-  const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
-  const runningNode = nodes.find(n => n.status === "running");
+  const totalCount     = nodes.length;
+  const pct            = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const runningNode    = nodes.find(n => n.status === "running");
 
   // Track which nodes just completed (to trigger flash + trail)
-  const prevStatusRef = useRef<Record<string, string>>({});
+  const prevStatusRef  = useRef<Record<string, string>>({});
   const [justCompleted, setJustCompleted] = useState<Set<string>>(new Set());
-  const [firingTrail, setFiringTrail] = useState<Set<string>>(new Set());
+  const [firingTrail, setFiringTrail]     = useState<Set<string>>(new Set());
 
   useEffect(() => {
     const prev = prevStatusRef.current;

@@ -17,16 +17,13 @@
 cd apps/api
 
 # Create virtual environment
-py -3.10 -m venv .venv
+python -m venv .venv
 
 # Activate virtual environment (Windows)
 .venv\Scripts\activate
 
-# Upgrade pip
-python -m pip install --upgrade pip
-
 # Install dependencies
-pip install -r requirements-lock.txt
+pip install -r requirements.txt
 
 # Set up environment variables
 # Create .env file with required variables (see .env.example)
@@ -38,7 +35,7 @@ alembic upgrade head
 ### Running the Backend
 ```powershell
 # From apps/api directory with venv activated
-python -m uvicorn main:app --reload --port 8000
+.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 ```
 
 **Backend will be available at:** http://localhost:8000
@@ -72,9 +69,9 @@ pnpm dev
 
 ### Terminal 1 - Backend
 ```powershell
-cd apps/api
+cd c:\Users\DELL\Documents\fyp-requirements-assistant\apps\api
 .venv\Scripts\activate
-python -m uvicorn main:app --reload --port 8000
+.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 ```
 
 ### Terminal 2 - Frontend
@@ -192,8 +189,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 # Solution: Ensure venv is activated and dependencies installed
 cd apps/api
 .venv\Scripts\activate
-python -m pip install --upgrade pip
-pip install -r requirements-lock.txt
+pip install -r requirements.txt
 ```
 
 **Problem**: Database connection error
@@ -231,7 +227,7 @@ pnpm install
 | Command | Purpose |
 |---------|---------|
 | `.venv\Scripts\activate` | Activate Python virtual environment |
-| `python -m uvicorn main:app --reload --port 8000` | Start backend dev server |
+| `.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000` | Start backend dev server |
 | `pnpm dev` | Start frontend dev server |
 | `alembic upgrade head` | Apply database migrations |
 | `pytest` | Run backend tests |
