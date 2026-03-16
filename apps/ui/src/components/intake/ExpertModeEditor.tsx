@@ -5,7 +5,7 @@
 // Rule: normalize extracts suggestions; user confirms them.
 
 import { useState, useCallback } from "react";
-import { Wand2, Sparkles, Info } from "lucide-react";
+import { Wand2, Sparkles, Info, AlertTriangle } from "lucide-react";
 import { motion } from "framer-motion";
 import type { IntakeV2 } from "@/lib/contracts/intakeSchemaV2";
 import { DOMAIN_CONFIGS, type DomainId } from "@/lib/domainConfig";
@@ -116,7 +116,6 @@ export function ExpertModeEditor({ intake, onChange, isSubmitting, onGenerate }:
     setPreview(null);
   }
 
-  const inputCls = "w-full rounded-lg border px-3 py-2.5 text-sm transition-colors";
   const roles    = allRoles(intake.roles);
   const ready    = canSubmit(intake);
 
@@ -148,7 +147,10 @@ export function ExpertModeEditor({ intake, onChange, isSubmitting, onGenerate }:
           })}
         </div>
         {!domain && (
-          <p className="text-[11px]" style={{ color: "var(--warning)" }}>⚠ Domain required before generating</p>
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />
+            <p className="text-[11px] text-warning">Domain required before generating</p>
+          </div>
         )}
       </StepCard>
 
@@ -159,7 +161,7 @@ export function ExpertModeEditor({ intake, onChange, isSubmitting, onGenerate }:
           value={intake.north_star.project_name}
           onChange={e => onChange({ north_star: { ...intake.north_star, project_name: e.target.value } })}
           placeholder="e.g. HMIS — Hospital Management System"
-          className={inputCls}
+          className="w-full rounded-lg border px-3 py-2.5 text-sm transition-colors"
         />
       </StepCard>
 
@@ -192,7 +194,7 @@ Requirements:
               type="button"
               onClick={handleNormalize}
               disabled={!intake.expert_raw?.trim() || !domain}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition-all disabled:opacity-40"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition-all disabled:opacity-40 cursor-pointer hover:bg-card-hover"
               style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}
             >
               <Wand2 className="w-4 h-4" />

@@ -1,6 +1,7 @@
 "use client";
-// Step 6 — Output Mode (packs + depth, not checkboxes)
+// Step 6 — Output Mode
 
+import { BookOpen, FileText, Layers, Zap, CheckCircle2, Brain } from "lucide-react";
 import type { IntakeOutputPrefs } from "@/lib/contracts/intakeSchemaV2";
 import { StepCard, FieldGroup } from "../ui/StepCard";
 
@@ -9,31 +10,43 @@ interface Props {
   onChange: (patch: IntakeOutputPrefs) => void;
 }
 
-const PACK_OPTIONS: { value: IntakeOutputPrefs["pack"]; emoji: string; label: string; description: string }[] = [
+const PACK_OPTIONS: {
+  value: IntakeOutputPrefs["pack"];
+  Icon:  React.ElementType;
+  label: string;
+  badge?: string;
+  description: string;
+}[] = [
   {
     value:       "stories",
-    emoji:       "📖",
+    Icon:        BookOpen,
     label:       "User Stories Pack",
-    description: "Generates structured user stories with personas, flows, and acceptance criteria. Best for backlog building.",
+    description: "Structured user stories with personas, flows, and acceptance criteria. Best for backlog building.",
   },
   {
     value:       "spec",
-    emoji:       "📄",
+    Icon:        FileText,
     label:       "Requirements Spec Pack",
     description: "Full software requirements spec with functional, non-functional, and interface requirements. Best for documentation.",
   },
   {
     value:       "build",
-    emoji:       "🏗️",
+    Icon:        Layers,
     label:       "Build Pack",
-    description: "Full output: user stories + SRS + API contracts + data models + UI wireframes + traceability. Best for project kickoff.",
+    badge:       "Full Output",
+    description: "User stories + SRS + API contracts + data models + UI wireframes + traceability. Best for project kickoff.",
   },
 ];
 
-const DEPTH_OPTIONS: { value: IntakeOutputPrefs["depth"]; emoji: string; label: string; hint: string }[] = [
-  { value: "quick",    emoji: "⚡", label: "Quick Draft",  hint: "Faster, shorter output — good for early exploration" },
-  { value: "standard", emoji: "✅", label: "Standard",    hint: "Balanced detail — recommended for most projects" },
-  { value: "detailed", emoji: "🧠", label: "Detailed",    hint: "Comprehensive output — best for complex or regulated systems" },
+const DEPTH_OPTIONS: {
+  value: IntakeOutputPrefs["depth"];
+  Icon:  React.ElementType;
+  label: string;
+  hint:  string;
+}[] = [
+  { value: "quick",    Icon: Zap,          label: "Quick Draft", hint: "Faster, shorter output — good for early exploration" },
+  { value: "standard", Icon: CheckCircle2, label: "Standard",    hint: "Balanced detail — recommended for most projects"     },
+  { value: "detailed", Icon: Brain,        label: "Detailed",    hint: "Comprehensive output — best for complex systems"      },
 ];
 
 const MAX_STORIES_OPTIONS: IntakeOutputPrefs["max_stories"][] = [10, 20, 30];
@@ -42,38 +55,48 @@ export function StepOutputMode({ data, onChange }: Props) {
   return (
     <div className="space-y-5">
       {/* Pack selection */}
-      <StepCard accent title="Output Pack" hint="What kind of output do you need? Packs, not checkboxes — the system composes the right artifacts.">
+      <StepCard accent title="Output Pack" hint="What kind of output do you need? Packs compose the right artifacts automatically.">
         <div className="space-y-2.5">
-          {PACK_OPTIONS.map(opt => {
-            const active = data.pack === opt.value;
+          {PACK_OPTIONS.map(({ value, Icon, label, badge, description }) => {
+            const active = data.pack === value;
             return (
               <button
-                key={opt.value}
+                key={value}
                 type="button"
-                onClick={() => onChange({ ...data, pack: opt.value })}
-                className={`w-full flex items-start gap-3 p-4 rounded-xl border text-left transition-all ${
-                  active ? "bg-accent-bg border-accent ring-1 ring-accent-bg/50" : "bg-card border-border-default/50 hover:bg-card-hover"
+                onClick={() => onChange({ ...data, pack: value })}
+                className={`w-full flex items-start gap-3.5 p-4 rounded-xl border text-left transition-all duration-150 cursor-pointer ${
+                  active
+                    ? "bg-accent-bg border-accent/50 ring-1 ring-accent/15"
+                    : "bg-card border-border-default/40 hover:border-accent/25 hover:bg-card-hover"
                 }`}
+                style={active ? { boxShadow: "0 0 16px var(--btn-glow)" } : undefined}
               >
-                <span className="text-2xl mt-0.5 shrink-0">{opt.emoji}</span>
+                {/* Icon box */}
+                <div className={`w-9 h-9 rounded-lg shrink-0 flex items-center justify-center transition-colors ${
+                  active ? "bg-accent-solid text-white" : "bg-chip text-text-4 border border-border-default/50"
+                }`}>
+                  <Icon className="w-4 h-4" />
+                </div>
+
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 mb-0.5">
                     <p className={`text-sm font-semibold ${active ? "text-accent" : "text-text-1"}`}>
-                      {opt.label}
+                      {label}
                     </p>
-                    {opt.value === "build" && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-accent-bg text-accent">
-                        Full Output
+                    {badge && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-accent-bg text-accent border border-accent/30">
+                        {badge}
                       </span>
                     )}
                   </div>
-                  <p className="text-[12px] mt-0.5 leading-relaxed text-text-4">
-                    {opt.description}
+                  <p className="text-[12px] leading-relaxed text-text-4">
+                    {description}
                   </p>
                 </div>
+
                 {active && (
-                  <div className="shrink-0 mt-1 w-4 h-4 rounded-full flex items-center justify-center bg-accent-solid">
-                    <span className="text-[10px] text-white font-bold">✓</span>
+                  <div className="shrink-0 mt-1 w-4 h-4 rounded-full flex items-center justify-center bg-accent-solid" style={{ boxShadow: "0 0 6px var(--btn-glow)" }}>
+                    <span className="text-[9px] text-white font-bold">✓</span>
                   </div>
                 )}
               </button>
@@ -86,20 +109,23 @@ export function StepOutputMode({ data, onChange }: Props) {
       <StepCard title="Output Depth">
         <FieldGroup label="Depth Level" hint="Controls how detailed each artifact is — deeper = more tokens and more time.">
           <div className="flex gap-2">
-            {DEPTH_OPTIONS.map(opt => {
-              const active = data.depth === opt.value;
+            {DEPTH_OPTIONS.map(({ value, Icon, label, hint }) => {
+              const active = data.depth === value;
               return (
                 <button
-                  key={opt.value}
+                  key={value}
                   type="button"
-                  onClick={() => onChange({ ...data, depth: opt.value })}
-                  className={`flex-1 flex flex-col items-center gap-1 p-3 rounded-xl border transition-all ${
-                    active ? "bg-accent-bg border-accent" : "bg-card border-border-default/50 hover:bg-card-hover"
+                  onClick={() => onChange({ ...data, depth: value })}
+                  className={`flex-1 flex flex-col items-center gap-2 p-3 rounded-xl border transition-all cursor-pointer ${
+                    active
+                      ? "bg-accent-bg border-accent/50"
+                      : "bg-card border-border-default/40 hover:border-accent/25 hover:bg-card-hover"
                   }`}
+                  style={active ? { boxShadow: "0 0 12px var(--btn-glow)" } : undefined}
                 >
-                  <span className="text-lg">{opt.emoji}</span>
-                  <span className={`text-xs font-semibold ${active ? "text-accent" : "text-text-1"}`}>{opt.label}</span>
-                  <span className="text-[10px] text-center leading-relaxed text-text-5">{opt.hint}</span>
+                  <Icon className={`w-4 h-4 ${active ? "text-accent" : "text-text-4"}`} />
+                  <span className={`text-xs font-semibold ${active ? "text-accent" : "text-text-2"}`}>{label}</span>
+                  <span className="text-[10px] text-center leading-relaxed text-text-5">{hint}</span>
                 </button>
               );
             })}
@@ -107,10 +133,10 @@ export function StepOutputMode({ data, onChange }: Props) {
         </FieldGroup>
       </StepCard>
 
-      {/* Max stories slider */}
+      {/* Max stories */}
       <StepCard title="Story Count Limit">
         <FieldGroup label="Maximum User Stories" hint="Caps the total stories generated. More = richer coverage, longer run time.">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             {MAX_STORIES_OPTIONS.map(n => {
               const active = data.max_stories === n;
               return (
@@ -118,12 +144,15 @@ export function StepOutputMode({ data, onChange }: Props) {
                   key={n}
                   type="button"
                   onClick={() => onChange({ ...data, max_stories: n })}
-                  className={`flex flex-col items-center gap-1 px-6 py-3 rounded-xl border transition-all ${
-                    active ? "bg-accent-bg border-accent text-accent" : "bg-card border-border-default/50 text-text-2 hover:bg-card-hover"
+                  className={`flex-1 flex flex-col items-center gap-1 py-3 rounded-xl border transition-all cursor-pointer ${
+                    active
+                      ? "bg-accent-bg border-accent/50 text-accent"
+                      : "bg-card border-border-default/40 text-text-3 hover:border-accent/25 hover:bg-card-hover"
                   }`}
+                  style={active ? { boxShadow: "0 0 12px var(--btn-glow)" } : undefined}
                 >
-                  <span className="text-xl font-bold">{n}</span>
-                  <span className="text-[10px]">{n === 10 ? "Quick" : n === 20 ? "Standard" : "Detailed"}</span>
+                  <span className={`text-2xl font-bold tabular-nums ${active ? "text-accent" : "text-text-1"}`}>{n}</span>
+                  <span className="text-[10px] font-medium">{n === 10 ? "Quick" : n === 20 ? "Standard" : "Detailed"}</span>
                 </button>
               );
             })}

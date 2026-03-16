@@ -154,9 +154,9 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
   }, [debugState.data]);
 
   return (
-    <div className="flex h-full flex-col bg-slate-950 text-slate-100 overflow-hidden">
+    <div className="flex h-full flex-col overflow-hidden" style={{ backgroundColor: "var(--page)", color: "var(--text-1)" }}>
 
-      {/* ── Single status bar (replaces old PipelineView header + Spotlight + Now/Next) ── */}
+      {/* ── Spotlight Header ──────────────────────────────────────────────────────── */}
       <ActiveAgentSpotlight
         activeNode={activeNode}
         label={runningNodeLabel}
@@ -168,33 +168,36 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
         runId={runId}
       />
 
-      {/* ── 3-column body ────────────────────────────────────────────────── */}
-      <div className="flex flex-1 overflow-hidden">
+      {/* ── Horizontal Progress Timeline ────────────────────────────────────────── */}
+      <PipelineTimeline
+        nodes={nodes}
+        selectedNodeId={selectedNodeId}
+        onSelectNode={handleSelectNode}
+      />
 
-        {/* Left: Pipeline node timeline */}
-        <PipelineTimeline
-          nodes={nodes}
-          selectedNodeId={selectedNodeId}
-          onSelectNode={handleSelectNode}
-        />
+      {/* ── Main Workspace ──────────────────────────────────────────────────────── */}
+      <div className="flex flex-1 overflow-hidden relative" style={{ backgroundColor: "#02040a" /* Super dark premium terminal background */ }}>
 
-        {/* Centre: Live agent output feed */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#070b10]">
-          <div className="border-b border-slate-800/50 px-5 py-3.5 bg-slate-900/70 shrink-0">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-slate-200">Live Output Feed</h2>
-              <span className="text-slate-700 text-xs font-normal">— outputs as each agent completes</span>
+        {/* Center: Full-width Immersive Terminal Output */}
+        <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+          <div className="border-b px-6 py-4 shrink-0 flex items-center justify-between" style={{ backgroundColor: "rgba(5, 8, 15, 0.6)", borderColor: "var(--border)", backdropFilter: "blur(12px)" }}>
+            <div className="flex items-center gap-2.5">
+              <div className="w-2 h-2 rounded-full bg-accent animate-pulse" style={{ boxShadow: "0 0 10px var(--accent)" }} />
+              <h2 className="text-sm font-bold text-text-1 font-mono tracking-tight uppercase">Terminal Output Feed</h2>
+              <span className="text-text-5 text-xs font-mono opacity-80 pl-2 border-l border-border-default/40">— SYSTEM LOGS</span>
             </div>
           </div>
-          <AgentOutputFeed
-            nodes={nodes}
-            checkpointStates={checkpointStates}
-            uiProgress={uiProgress}
-            liveStats={liveDebugState?.latest ?? null}
-          />
+          <div className="flex-1 overflow-hidden px-4 py-2">
+            <AgentOutputFeed
+              nodes={nodes}
+              checkpointStates={checkpointStates}
+              uiProgress={uiProgress}
+              liveStats={liveDebugState?.latest ?? null}
+            />
+          </div>
         </div>
 
-        {/* Right: Run intelligence sidebar */}
+        {/* Right: Floating/Sliding Run Intelligence HUD */}
         <RunIntelligence
           meta={meta}
           latestCheckpoint={latestCheckpoint}
@@ -210,7 +213,13 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
       </div>
 
       {/* ── Completion CTA ────────────────────────────────────────────────── */}
-      {isDone && <CompletionCTA runId={runId} apiBase={apiBase} />}
+      {isDone && <CompletionCTA runId={runId} apiBase={apiBase} stats={fallbackStats ? {
+        stories: fallbackStats.stories,
+        screens: fallbackStats.screens,
+        endpoints: fallbackStats.endpoints,
+        qualityPct: undefined,
+        domain: fallbackStats.domain,
+      } : null} />}
     </div>
   );
 }

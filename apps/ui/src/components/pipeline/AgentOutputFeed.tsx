@@ -17,19 +17,19 @@ function go(o: RS, k: string): RS { const v = o[k]; return v && typeof v === "ob
 
 // ── Colour / icon config per node ─────────────────────────────────────────────
 const NODE_THEME: Record<string, { icon: string; card: string; badge: string; dot: string }> = {
-  NodeA: { icon: "🔍", card: "border-sky-800/50 bg-sky-950/30", badge: "text-sky-300 border-sky-700/40 bg-sky-900/20", dot: "bg-sky-400" },
-  NodeB: { icon: "🗺️", card: "border-cyan-800/50 bg-cyan-950/30", badge: "text-cyan-300 border-cyan-700/40 bg-cyan-900/20", dot: "bg-cyan-400" },
-  DDA_Prepare: { icon: "🧠", card: "border-indigo-800/50 bg-indigo-950/30", badge: "text-indigo-300 border-indigo-700/40 bg-indigo-900/20", dot: "bg-indigo-400" },
-  RAG_Search: { icon: "📚", card: "border-violet-800/50 bg-violet-950/30", badge: "text-violet-300 border-violet-700/40 bg-violet-900/20", dot: "bg-violet-400" },
-  System_Analyze: { icon: "🏗️", card: "border-purple-800/50 bg-purple-950/30", badge: "text-purple-300 border-purple-700/40 bg-purple-900/20", dot: "bg-purple-400" },
-  Business_Analyze: { icon: "📝", card: "border-fuchsia-800/50 bg-fuchsia-950/30", badge: "text-fuchsia-300 border-fuchsia-700/40 bg-fuchsia-900/20", dot: "bg-fuchsia-400" },
-  UIUX_Design: { icon: "🎨", card: "border-pink-800/50 bg-pink-950/30", badge: "text-pink-300 border-pink-700/40 bg-pink-900/20", dot: "bg-pink-400" },
-  LeadDev_Plan: { icon: "💻", card: "border-rose-800/50 bg-rose-950/30", badge: "text-rose-300 border-rose-700/40 bg-rose-900/20", dot: "bg-rose-400" },
-  Validate: { icon: "✅", card: "border-amber-800/50 bg-amber-950/30", badge: "text-amber-300 border-amber-700/40 bg-amber-900/20", dot: "bg-amber-400" },
-  Gap_Apply: { icon: "🔄", card: "border-orange-800/50 bg-orange-950/30", badge: "text-orange-300 border-orange-700/40 bg-orange-900/20", dot: "bg-orange-400" },
-  Compose: { icon: "📦", card: "border-emerald-800/50 bg-emerald-950/30", badge: "text-emerald-300 border-emerald-700/40 bg-emerald-900/20", dot: "bg-emerald-400" },
+  NodeA: { icon: "🔍", card: "border-sky-900/50 bg-[#050810]", badge: "text-sky-300 border-sky-800/40 bg-sky-950/40", dot: "bg-sky-400" },
+  NodeB: { icon: "🗺️", card: "border-cyan-900/50 bg-[#050810]", badge: "text-cyan-300 border-cyan-800/40 bg-cyan-950/40", dot: "bg-cyan-400" },
+  DDA_Prepare: { icon: "🧠", card: "border-indigo-900/50 bg-[#050810]", badge: "text-indigo-300 border-indigo-800/40 bg-indigo-950/40", dot: "bg-indigo-400" },
+  RAG_Search: { icon: "📚", card: "border-violet-900/50 bg-[#050810]", badge: "text-violet-300 border-violet-800/40 bg-violet-950/40", dot: "bg-violet-400" },
+  System_Analyze: { icon: "🏗️", card: "border-purple-900/50 bg-[#050810]", badge: "text-purple-300 border-purple-800/40 bg-purple-950/40", dot: "bg-purple-400" },
+  Business_Analyze: { icon: "📝", card: "border-fuchsia-900/50 bg-[#050810]", badge: "text-fuchsia-300 border-fuchsia-800/40 bg-fuchsia-950/40", dot: "bg-fuchsia-400" },
+  UIUX_Design: { icon: "🎨", card: "border-pink-900/50 bg-[#050810]", badge: "text-pink-300 border-pink-800/40 bg-pink-950/40", dot: "bg-pink-400" },
+  LeadDev_Plan: { icon: "💻", card: "border-rose-900/50 bg-[#050810]", badge: "text-rose-300 border-rose-800/40 bg-rose-950/40", dot: "bg-rose-400" },
+  Validate: { icon: "✅", card: "border-amber-900/50 bg-[#050810]", badge: "text-amber-300 border-amber-800/40 bg-amber-950/40", dot: "bg-amber-400" },
+  Gap_Apply: { icon: "🔄", card: "border-orange-900/50 bg-[#050810]", badge: "text-orange-300 border-orange-800/40 bg-orange-950/40", dot: "bg-orange-400" },
+  Compose: { icon: "📦", card: "border-emerald-900/50 bg-[#050810]", badge: "text-emerald-300 border-emerald-800/40 bg-emerald-950/40", dot: "bg-emerald-400" },
 };
-const DEFAULT_THEME = { icon: "⚙️", card: "border-slate-700/50 bg-slate-900/30", badge: "text-slate-300 border-slate-700/40 bg-slate-800/40", dot: "bg-slate-400" };
+const DEFAULT_THEME = { icon: "⚙️", card: "border-slate-800/50 bg-[#050810]", badge: "text-slate-300 border-slate-700/40 bg-slate-900/40", dot: "bg-slate-400" };
 
 // ── Micro primitives ──────────────────────────────────────────────────────────
 function Chip({ children, color = "default" }: { children: React.ReactNode; color?: "blue" | "green" | "purple" | "amber" | "pink" | "default" }) {
@@ -799,14 +799,14 @@ export function AgentOutputFeed({
             <motion.div
               key={node.id}
               layout
-              initial={{ opacity: 0, y: 16, scale: 0.98 }}
+              initial={{ opacity: 0, y: 30, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.97 }}
-              transition={{ duration: 0.3, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0, y: -15, scale: 0.95 }}
+              transition={{ duration: 0.5, delay: Math.min(idx * 0.1, 1), ease: [0.16, 1, 0.3, 1] }}
               className={[
                 "relative rounded-xl border overflow-hidden",
                 theme.card,
-                isRunning ? "shadow-lg shadow-blue-900/20 ring-1 ring-blue-600/30" : "",
+                isRunning ? "shadow-[0_0_30px_rgba(59,130,246,0.15)] ring-1 ring-blue-500/30" : "",
               ].join(" ")}
             >
               {/* Completion reveal highlight */}
@@ -815,23 +815,23 @@ export function AgentOutputFeed({
                   className="absolute inset-0 pointer-events-none rounded-xl"
                   initial={{ opacity: 0.35 }}
                   animate={{ opacity: 0 }}
-                  transition={{ duration: 0.9, ease: "easeOut" }}
-                  style={{ background: "linear-gradient(135deg, rgba(16,185,129,0.12), transparent)" }}
+                  transition={{ duration: 1.2, ease: "easeOut" }}
+                  style={{ background: "linear-gradient(135deg, rgba(16,185,129,0.15), transparent)" }}
                 />
               )}
 
               {/* ── Card header ── */}
-              <div className="flex items-center gap-2.5 px-4 py-3 border-b border-white/5">
-                <span className="text-lg shrink-0 leading-none">{theme.icon}</span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-100">{meta.label}</span>
-                    <span className="text-[9px] font-mono text-slate-600 uppercase tracking-wider">{meta.layer}</span>
+              <div className="flex items-center gap-4 px-5 py-4 border-b border-white/5 bg-black/20">
+                <span className="text-2xl shrink-0 leading-none filter drop-shadow-md">{theme.icon}</span>
+                <div className="flex-[2] min-w-0">
+                  <div className="flex items-center gap-3">
+                    <span className="text-base font-bold text-slate-100 tracking-tight">{meta.label}</span>
+                    <span className="text-[10px] font-mono text-slate-500 uppercase tracking-widest border border-white/10 px-1.5 py-0.5 rounded bg-white/5">{meta.layer}</span>
                   </div>
                 </div>
 
                 {/* Status badge */}
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center justify-end gap-3 flex-1 shrink-0">
                   {isRunning && (
                     <>
                       <span className="text-[10px] font-mono text-slate-500">

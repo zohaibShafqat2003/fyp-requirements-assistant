@@ -2,6 +2,7 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { motion } from "framer-motion";
+import { Brain } from "lucide-react";
 import type { NodeState } from "@/types/pipeline";
 import { NODE_TASK_HINT } from "@/types/pipeline";
 import type { RunMeta } from "@/types/blueprint";
@@ -68,13 +69,13 @@ export function ActiveAgentSpotlight({
   // ── Completion bar ─────────────────────────────────────────────────────────
   if (isDone) {
     return (
-      <div className="shrink-0 border-b border-emerald-800/30 bg-emerald-950/20 px-5 py-2">
+      <div className="shrink-0 border-b px-5 py-2" style={{ backgroundColor: "rgba(52,211,153,0.06)", borderColor: "rgba(52,211,153,0.2)" }}>
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-2">
-            <span className="text-[9px] font-black tracking-widest text-emerald-500 uppercase">
+            <span className="text-[9px] font-black tracking-widest text-success uppercase">
               ✓ Complete
             </span>
-            <span className="text-xs font-semibold text-slate-300">
+            <span className="text-xs font-semibold text-text-2">
               Pipeline finished
             </span>
           </div>
@@ -103,18 +104,19 @@ export function ActiveAgentSpotlight({
   // ── No active node yet ────────────────────────────────────────────────────
   if (!activeNode) {
     return (
-      <div className="shrink-0 border-b border-slate-700/40 bg-slate-900/60 px-5 py-2">
+      <div className="shrink-0 border-b px-5 py-2" style={{ borderColor: "var(--border)", backgroundColor: "var(--card)" }}>
         <div className="flex items-center gap-3">
           <motion.div
-            className="h-1.5 w-1.5 rounded-full bg-slate-600"
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: "var(--text-5)" }}
             animate={{ opacity: [0.3, 1, 0.3] }}
             transition={{ duration: 1.5, repeat: Infinity }}
           />
-          <span className="text-xs text-slate-500 italic">
+          <span className="text-xs text-text-4 italic">
             {isConnected ? "Pipeline initializing…" : "Connecting to pipeline…"}
           </span>
           {runId && (
-            <span className="ml-auto text-[9px] font-mono text-slate-700 select-all hidden sm:block">
+            <span className="ml-auto text-[9px] font-mono text-text-5 select-all hidden sm:block">
               {runId}
             </span>
           )}
@@ -127,10 +129,12 @@ export function ActiveAgentSpotlight({
   return (
     <div className={[
       "shrink-0 border-b px-5 py-2",
-      isRunning
-        ? "border-blue-800/40 bg-blue-950/30"
-        : "border-emerald-800/30 bg-emerald-950/20",
-    ].join(" ")}>
+    ].join(" ")}
+      style={{
+        borderColor: isRunning ? "rgba(59,130,246,0.25)" : "rgba(52,211,153,0.2)",
+        backgroundColor: isRunning ? "rgba(37,99,235,0.08)" : "rgba(52,211,153,0.05)",
+      }}
+    >
       <div className="flex items-center gap-3 flex-wrap min-w-0">
 
         {/* Status pill */}
@@ -138,35 +142,35 @@ export function ActiveAgentSpotlight({
           {isRunning ? (
             <span className="relative flex h-2 w-2">
               <motion.span
-                className="absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"
+                className="absolute inline-flex h-full w-full rounded-full bg-accent opacity-75"
                 animate={{ scale: [1, 2, 1], opacity: [0.75, 0, 0.75] }}
                 transition={{ duration: 1.5, repeat: Infinity }}
               />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-500" />
+              <span className="relative inline-flex h-2 w-2 rounded-full" style={{ backgroundColor: "var(--accent-solid)" }} />
             </span>
           ) : (
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            <span className="h-2 w-2 rounded-full bg-success" />
           )}
           <span className={[
             "text-[9px] font-black tracking-widest uppercase",
-            isRunning ? "text-blue-400" : "text-emerald-400",
+            isRunning ? "text-accent" : "text-success",
           ].join(" ")}>
             {isRunning ? "● Live" : "✓ Done"}
           </span>
         </div>
 
-        <span className="text-slate-700">·</span>
+        <span className="text-text-5">·</span>
 
         {/* Active agent */}
-        <span className="text-xs font-bold text-slate-100 shrink-0">
+        <span className="text-xs font-bold text-text-1 shrink-0">
           {label ?? activeNode.id}
         </span>
 
         {/* Task hint */}
         {taskHint && (
           <>
-            <span className="text-slate-700 shrink-0">—</span>
-            <span className="text-xs text-slate-400 italic truncate min-w-0 flex-1">
+            <span className="text-text-5 shrink-0">—</span>
+            <span className="text-xs text-text-4 italic truncate min-w-0 flex-1">
               {taskHint}
             </span>
           </>
@@ -174,17 +178,18 @@ export function ActiveAgentSpotlight({
 
         {/* Next agent */}
         {isRunning && nextNodeLabel && (
-          <div className="flex items-center gap-1.5 shrink-0 border-l border-slate-700/50 pl-3 ml-1">
-            <span className="text-[9px] text-slate-600 uppercase tracking-wider font-bold">⏭ Next</span>
-            <span className="text-xs text-slate-500 font-medium">{nextNodeLabel}</span>
+          <div className="flex items-center gap-1.5 shrink-0 border-l pl-3 ml-1" style={{ borderColor: "var(--border)" }}>
+            <span className="text-[9px] text-text-5 uppercase tracking-wider font-bold">⏭ Next</span>
+            <span className="text-xs text-text-4 font-medium">{nextNodeLabel}</span>
           </div>
         )}
 
         {/* Domain */}
         {meta?.domain && (
-          <div className="flex items-center gap-1.5 shrink-0 border-l border-slate-700/50 pl-3 ml-1">
-            <span className="text-xs text-slate-500 capitalize">
-              🧠 <span className="text-slate-300 font-medium">{meta.domain}</span>
+          <div className="flex items-center gap-1.5 shrink-0 border-l pl-3 ml-1" style={{ borderColor: "var(--border)" }}>
+            <span className="text-xs text-text-4 capitalize flex items-center gap-1">
+              <Brain className="w-3 h-3 text-text-5" />
+              <span className="text-text-2 font-medium">{meta.domain}</span>
             </span>
           </div>
         )}
@@ -192,17 +197,17 @@ export function ActiveAgentSpotlight({
         {/* Elapsed timer + Run ID (right side) */}
         <div className="ml-auto flex items-center gap-3 shrink-0">
           {isRunning && (
-            <span className="font-mono text-xs font-semibold text-slate-400">
+            <span className="font-mono text-xs font-semibold text-text-3">
               {mm}:{ss}
             </span>
           )}
           {meta?.config_json?.model_id && (
-            <span className="text-[10px] font-mono text-indigo-400 hidden md:block">
+            <span className="text-[10px] font-mono text-accent hidden md:block">
               {meta.config_json.model_id}
             </span>
           )}
           {runId && (
-            <span className="text-[9px] font-mono text-slate-700 select-all hidden lg:block">
+            <span className="text-[9px] font-mono text-text-5 select-all hidden lg:block">
               {runId}
             </span>
           )}

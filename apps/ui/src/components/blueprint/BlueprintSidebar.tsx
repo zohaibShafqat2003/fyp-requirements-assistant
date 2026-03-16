@@ -83,10 +83,10 @@ export function BlueprintSidebar({
   const totalSpecs = storyCount + screenCount + apiCount;
 
   return (
-    <aside className="flex h-full w-52 shrink-0 flex-col border-r border-slate-700/60 bg-slate-900/50">
+    <aside className="flex h-full w-56 shrink-0 flex-col" style={{ borderRight: "1px solid var(--border)", backgroundColor: "var(--nav)" }}>
       {/* Module list */}
       <nav className="flex-1 px-2 py-3 space-y-0.5 overflow-y-auto">
-        <p className="px-3 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+        <p className="px-3 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-widest text-text-5">
           Blueprint Modules
         </p>
 
@@ -95,24 +95,25 @@ export function BlueprintSidebar({
             key={mod.id}
             onClick={() => onSelect(mod.id)}
             className={cn(
-              "w-full flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors text-left",
+              "w-full flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors text-left cursor-pointer",
               active === mod.id
-                ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
-                : "text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-transparent"
+                ? "border border-accent/30 text-accent"
+                : "text-text-4 hover:text-text-1 border border-transparent"
             )}
+            style={active === mod.id ? { backgroundColor: "var(--accent-bg)" } : undefined}
           >
-            <span className={cn("shrink-0", active === mod.id ? "text-indigo-400" : "text-slate-500")}>
+            <span className={cn("shrink-0", active === mod.id ? "text-accent" : "text-text-5")}>
               {mod.icon}
             </span>
             <span className="flex-1 min-w-0">
               <span className="block text-xs font-medium leading-4 truncate">
                 {mod.label}
               </span>
-              <span className="block text-[10px] leading-3 text-slate-600 truncate">
+              <span className="block text-[10px] leading-3 text-text-5 truncate">
                 {mod.description}
               </span>
             </span>
-            <span className="text-[10px] text-slate-600 font-mono shrink-0">
+            <span className="text-[10px] text-text-5 font-mono shrink-0">
               {mod.section}
             </span>
           </button>
@@ -121,38 +122,38 @@ export function BlueprintSidebar({
 
       {/* Build stats panel */}
       {data && (
-        <div className="border-t border-slate-700/60 px-4 py-3 space-y-1">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500 mb-2">
+        <div className="border-t px-4 py-3 space-y-1.5" style={{ borderColor: "var(--border)" }}>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-text-5 mb-2">
             Build Stats
           </p>
           {storyCount > 0 && (
             <div className="flex justify-between text-[11px]">
-              <span className="text-slate-500">Stories</span>
-              <span className="text-slate-300 font-medium tabular-nums">{storyCount}</span>
+              <span className="text-text-4">Stories</span>
+              <span className="font-medium tabular-nums text-accent">{storyCount}</span>
             </div>
           )}
           {screenCount > 0 && (
             <div className="flex justify-between text-[11px]">
-              <span className="text-slate-500">Screens</span>
-              <span className="text-slate-300 font-medium tabular-nums">{screenCount}</span>
+              <span className="text-text-4">Screens</span>
+              <span className="font-medium tabular-nums text-pink-400">{screenCount}</span>
             </div>
           )}
           {apiCount > 0 && (
             <div className="flex justify-between text-[11px]">
-              <span className="text-slate-500">API Endpoints</span>
-              <span className="text-slate-300 font-medium tabular-nums">{apiCount}</span>
+              <span className="text-text-4">API Endpoints</span>
+              <span className="font-medium tabular-nums text-emerald-400">{apiCount}</span>
             </div>
           )}
           {artifactCount > 0 && (
             <div className="flex justify-between text-[11px]">
-              <span className="text-slate-500">Artifacts</span>
-              <span className="text-slate-300 font-medium tabular-nums">{artifactCount}</span>
+              <span className="text-text-4">Artifacts</span>
+              <span className="text-text-3 font-medium tabular-nums">{artifactCount}</span>
             </div>
           )}
           {totalSpecs > 0 && (
-            <div className="flex justify-between text-[11px] pt-1 border-t border-slate-700/40 mt-1">
-              <span className="text-slate-400 font-medium">Total Specs</span>
-              <span className="text-indigo-400 font-bold tabular-nums">{totalSpecs.toLocaleString()}</span>
+            <div className="flex justify-between text-[11px] pt-1 border-t mt-1" style={{ borderColor: "var(--border)" }}>
+              <span className="text-text-3 font-medium">Total Specs</span>
+              <span className="text-accent font-bold tabular-nums">{totalSpecs.toLocaleString()}</span>
             </div>
           )}
         </div>

@@ -90,7 +90,7 @@ export function BlueprintClient({ runId, apiBase }: Props) {
   // ── Error state ──────────────────────────────────────────────────────
   if (error || !data) {
     return (
-      <div className="flex h-screen items-center justify-center bg-slate-950">
+      <div className="flex h-screen items-center justify-center" style={{ backgroundColor: "var(--page)" }}>
         <div className="space-y-4 text-center max-w-sm">
           <AlertCircle className="mx-auto h-10 w-10 text-red-400" />
           <p className="text-sm font-semibold text-slate-200">
@@ -168,7 +168,7 @@ export function BlueprintClient({ runId, apiBase }: Props) {
 
   // ── Full layout ──────────────────────────────────────────────────────
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+    <div className="flex h-screen flex-col overflow-hidden" style={{ backgroundColor: "var(--nav)", color: "var(--text-1)" }}>
       <BlueprintHeader
         meta={data.meta}
         projectTitle={projectTitle}

@@ -1,20 +1,21 @@
 "use client";
 // Step 1 — North Star (Primary Objective)
 
+import { ChevronDown } from "lucide-react";
 import type { NorthStar } from "@/lib/contracts/intakeSchemaV2";
 import { StepCard, FieldGroup } from "../ui/StepCard";
 
 const AUDIENCE_CHIPS = ["students", "staff", "customers", "admins", "regulators", "developers", "patients", "vendors"];
 const REGION_OPTIONS: { value: string; label: string }[] = [
-  { value: "pakistan", label: "Pakistan" },
-  { value: "usa", label: "United States" },
-  { value: "uk_eu", label: "UK / EU" },
-  { value: "middle_east", label: "Middle East" },
-  { value: "other", label: "Other" },
+  { value: "pakistan",    label: "Pakistan"      },
+  { value: "usa",         label: "United States" },
+  { value: "uk_eu",       label: "UK / EU"       },
+  { value: "middle_east", label: "Middle East"   },
+  { value: "other",       label: "Other"         },
 ];
 
 interface Props {
-  data: NorthStar;
+  data:     NorthStar;
   onChange: (patch: Partial<NorthStar>) => void;
 }
 
@@ -23,8 +24,10 @@ function Chip({ label, selected, onClick }: { label: string; selected: boolean; 
     <button
       type="button"
       onClick={onClick}
-      className={`px-3 py-1 rounded-full text-xs font-medium transition-all border ${
-        selected ? "bg-accent-bg border-accent text-accent" : "bg-chip border-border-default/50 text-text-3 hover:bg-card-hover"
+      className={`px-3 py-1 rounded-full text-xs font-medium transition-all border cursor-pointer ${
+        selected
+          ? "bg-accent-bg border-accent/60 text-accent"
+          : "bg-chip border-border-default/40 text-text-3 hover:border-accent/30 hover:text-text-2"
       }`}
     >
       {label}
@@ -37,8 +40,10 @@ function toggleArr(arr: string[], val: string): string[] {
 }
 
 export function StepNorthStar({ data, onChange }: Props) {
-  const inputCls = "w-full rounded-lg border px-3 py-2.5 text-sm transition-colors";
-  const textareaCls = "w-full rounded-lg border px-3 py-2.5 text-sm transition-colors resize-none min-h-[90px]";
+  const objLen        = data.primary_objective.length;
+  const objMinTarget  = 30;
+  const objFillPct    = Math.min(100, Math.round((objLen / objMinTarget) * 100));
+  const objColor      = objLen === 0 ? "var(--bar-track)" : objLen < objMinTarget ? "var(--warning)" : "var(--success)";
 
   return (
     <div className="space-y-5">
@@ -53,7 +58,7 @@ export function StepNorthStar({ data, onChange }: Props) {
             value={data.project_name}
             onChange={e => onChange({ project_name: e.target.value })}
             placeholder="e.g. HMIS — Hospital Management Information System"
-            className={inputCls}
+            className="w-full rounded-xl px-4 py-3 text-sm bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner"
           />
         </FieldGroup>
 
@@ -66,12 +71,20 @@ export function StepNorthStar({ data, onChange }: Props) {
             value={data.primary_objective}
             onChange={e => onChange({ primary_objective: e.target.value })}
             placeholder="e.g. Enable clinic staff to manage patient records, appointments, and prescriptions digitally — eliminating paper-based inefficiencies and improving care coordination."
-            className={textareaCls}
+            className="w-full rounded-xl px-4 py-3 text-sm bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner resize-none min-h-[100px]"
           />
-          <span className={`text-[11px] ${data.primary_objective.length < 30 ? "text-text-5" : "text-text-4"}`}>
-            {data.primary_objective.length} chars
-            {data.primary_objective.length < 30 && data.primary_objective.length > 0 && " — be more specific"}
-          </span>
+          {/* Character progress bar */}
+          <div className="flex items-center gap-2 mt-1">
+            <div className="flex-1 h-1 rounded-full overflow-hidden bg-bar-track">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{ width: `${objFillPct}%`, backgroundColor: objColor }}
+              />
+            </div>
+            <span className={`text-[11px] tabular-nums shrink-0 ${objLen < objMinTarget && objLen > 0 ? "text-warning" : "text-text-5"}`}>
+              {objLen} {objLen < objMinTarget && objLen > 0 ? `/ ${objMinTarget} min` : "chars"}
+            </span>
+          </div>
         </FieldGroup>
       </StepCard>
 
@@ -100,16 +113,20 @@ export function StepNorthStar({ data, onChange }: Props) {
         </FieldGroup>
 
         <FieldGroup label="Deployment Region" hint="Controls compliance reminder defaults in the Architectural Consequences panel.">
-          <select
-            value={data.region ?? ""}
-            onChange={e => onChange({ region: e.target.value as NorthStar["region"] || undefined })}
-            className="w-full rounded-lg border px-3 py-2.5 text-sm transition-colors"
-          >
-            <option value="">— Select region (optional) —</option>
-            {REGION_OPTIONS.map(o => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
+          {/* Custom select with chevron icon overlay */}
+          <div className="relative">
+            <select
+              value={data.region ?? ""}
+              onChange={e => onChange({ region: (e.target.value as NorthStar["region"]) || undefined })}
+              className="w-full rounded-lg px-3 py-2.5 text-sm appearance-none pr-9"
+            >
+              <option value="">— Select region (optional) —</option>
+              {REGION_OPTIONS.map(o => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-4" />
+          </div>
         </FieldGroup>
       </StepCard>
     </div>
@@ -118,15 +135,14 @@ export function StepNorthStar({ data, onChange }: Props) {
 
 // ── Chip-input (Enter/comma to add) ──────────────────────────────────────────
 function ChipInput({ values, onChange, placeholder }: {
-  values: string[];
-  onChange: (v: string[]) => void;
+  values:      string[];
+  onChange:    (v: string[]) => void;
   placeholder?: string;
 }) {
   function add(raw: string) {
     const val = raw.trim();
     if (val && !values.includes(val)) onChange([...values, val]);
   }
-
   function remove(v: string) {
     onChange(values.filter(x => x !== v));
   }
@@ -144,7 +160,7 @@ function ChipInput({ values, onChange, placeholder }: {
               <button
                 type="button"
                 onClick={() => remove(v)}
-                className="ml-0.5 rounded-full w-4 h-4 flex items-center justify-center transition-colors hover:bg-danger/20 text-text-4"
+                className="ml-0.5 rounded-full w-4 h-4 flex items-center justify-center transition-colors hover:bg-danger/20 text-text-4 cursor-pointer"
               >×</button>
             </span>
           ))}
@@ -153,7 +169,7 @@ function ChipInput({ values, onChange, placeholder }: {
       <input
         type="text"
         placeholder={placeholder}
-        className="w-full rounded-lg border px-3 py-2 text-sm transition-colors"
+        className="w-full rounded-lg px-3 py-2 text-sm"
         onKeyDown={e => {
           if (e.key === "Enter" || e.key === ",") {
             e.preventDefault();

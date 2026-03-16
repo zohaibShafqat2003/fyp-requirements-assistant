@@ -1,6 +1,7 @@
 "use client";
 // Step 2 — Domain Selection (sticky once chosen)
 
+import { AlertTriangle } from "lucide-react";
 import { DOMAIN_CONFIGS, type DomainId } from "@/lib/domainConfig";
 import { StepCard } from "../ui/StepCard";
 
@@ -32,7 +33,7 @@ export function StepDomain({ value, onChange }: Props) {
       <StepCard
         accent
         title="Domain Selection"
-        hint="Select exactly one domain. This controls suggested roles, modules, and compliance defaults. ⚠ No auto-detection — you choose."
+        hint="Select exactly one domain. This controls suggested roles, modules, and compliance defaults."
       >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {DOMAIN_ORDER.map(domainId => {
@@ -48,12 +49,15 @@ export function StepDomain({ value, onChange }: Props) {
                 className={`relative flex flex-col items-start gap-2 rounded-xl p-4 text-left transition-all duration-200 border cursor-pointer ${
                   active
                     ? "bg-accent-bg border-accent/60 ring-1 ring-accent/20 scale-[1.01]"
-                    : "bg-card border-border-default/40 hover:border-border-default hover:scale-[1.01] hover:bg-card-hover"
+                    : "bg-card border-border-default/40 hover:border-accent/30 hover:scale-[1.01] hover:bg-card-hover"
                 }`}
-                style={active ? { boxShadow: "0 0 20px rgba(88,166,255,0.08)" } : undefined}
+                style={active ? { boxShadow: "0 0 20px rgba(124,58,237,0.12)" } : undefined}
               >
                 {active && (
-                  <span className="absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-bold bg-accent-solid text-white" style={{ boxShadow: "0 0 8px var(--btn-glow)" }}>
+                  <span
+                    className="absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-bold bg-accent-solid text-white"
+                    style={{ boxShadow: "0 0 8px var(--btn-glow)" }}
+                  >
                     Selected
                   </span>
                 )}
@@ -74,7 +78,8 @@ export function StepDomain({ value, onChange }: Props) {
 
         {!value && (
           <p className="text-xs flex items-center gap-1.5 text-warning">
-            <span>⚠</span> Domain is required — the form will not change structure, but suggestions will update.
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            Domain is required — suggestions across all steps depend on this choice.
           </p>
         )}
       </StepCard>
@@ -105,7 +110,7 @@ export function StepDomain({ value, onChange }: Props) {
             </div>
           </div>
           <p className="text-[11px] text-text-5">
-            Domain is now locked unless you explicitly return to this step to change it.
+            Domain is locked unless you return here to change it.
           </p>
         </StepCard>
       )}

@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
-      <body className={`${plusJakarta.variable} ${geistMono.variable} font-sans antialiased min-h-screen bg-page text-text-1`}>
+      <body className={`${plusJakarta.variable} ${geistMono.variable} font-sans antialiased min-h-screen bg-page text-text-1`} suppressHydrationWarning>
         <ThemeProvider>
           <NavBar />
           {children}

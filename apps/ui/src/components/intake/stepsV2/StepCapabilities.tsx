@@ -2,7 +2,8 @@
 // Step 4 — Capabilities (domain-reactive module cards + escape hatch)
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { ChevronDown, ChevronUp, Plus, X, AlertTriangle, Plug2 } from "lucide-react";
 import type { CapabilityItem } from "@/lib/contracts/intakeSchemaV2";
 import { DOMAIN_CONFIGS, slugifyCustomModule, type DomainId } from "@/lib/domainConfig";
 import { StepCard, FieldGroup } from "../ui/StepCard";
@@ -66,7 +67,7 @@ function CapabilityDetail({
       <div className="flex items-center gap-2">
         {hasFlows
           ? <span className="text-[11px] px-2 py-0.5 rounded-full font-medium bg-success-bg text-success">✓ Flows defined</span>
-          : <span className="text-[11px] px-2 py-0.5 rounded-full font-medium bg-warning-bg text-warning">⚠ Add at least 1 flow for completeness</span>
+          : <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-medium bg-warning-bg text-warning"><AlertTriangle className="w-3 h-3 shrink-0" /> Add at least 1 flow</span>
         }
       </div>
 
@@ -101,12 +102,14 @@ function CapabilityDetail({
             value={customFlowInput}
             onChange={e => setCustomFlowInput(e.target.value)}
             placeholder="e.g. generate_discharge_summary"
-            className="flex-1 rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors"
+            className="flex-1 rounded-lg px-4 py-2.5 text-sm bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner"
             onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addCustomFlow(customFlowInput); } }}
           />
           <button type="button" onClick={() => addCustomFlow(customFlowInput)} disabled={!customFlowInput.trim()}
-            className="px-2.5 py-1.5 rounded-lg text-[11px] border transition-all disabled:opacity-40 bg-chip border-border-default text-text-2 hover:bg-card-hover">
-            <Plus className="w-3 h-3" />
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-semibold border transition-all disabled:opacity-40 disabled:bg-chip disabled:border-border-default disabled:text-text-4 bg-accent-solid border-accent text-white hover:brightness-110 cursor-pointer"
+            style={customFlowInput.trim() ? { boxShadow: "0 0 16px var(--btn-glow)" } : undefined}
+          >
+            <Plus className="w-4 h-4" /> Add
           </button>
         </div>
         {item.custom_flows.length > 0 && (
@@ -130,19 +133,21 @@ function CapabilityDetail({
             value={intInput}
             onChange={e => setIntInput(e.target.value)}
             placeholder="e.g. stripe, twilio, lab_system_api"
-            className="flex-1 rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors"
+            className="flex-1 rounded-lg px-4 py-2.5 text-sm bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner"
             onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addInt(intInput); } }}
           />
           <button type="button" onClick={() => addInt(intInput)} disabled={!intInput.trim()}
-            className="px-2.5 py-1.5 rounded-lg text-[11px] border transition-all disabled:opacity-40 bg-chip border-border-default text-text-2 hover:bg-card-hover">
-            <Plus className="w-3 h-3" />
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-semibold border transition-all disabled:opacity-40 disabled:bg-chip disabled:border-border-default disabled:text-text-4 bg-accent-solid border-accent text-white hover:brightness-110 cursor-pointer"
+            style={intInput.trim() ? { boxShadow: "0 0 16px var(--btn-glow)" } : undefined}
+          >
+            <Plus className="w-4 h-4" /> Add
           </button>
         </div>
         {item.integrations.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mt-1">
             {item.integrations.map(i => (
               <span key={i} className="flex items-center gap-1 pl-2 pr-0.5 py-0.5 rounded text-[10px] border bg-chip border-border-default text-text-3">
-                🔌 {i}
+                <Plug2 className="w-2.5 h-2.5 text-text-4 shrink-0" /> {i}
                 <button type="button" onClick={() => onUpdate({ integrations: item.integrations.filter(x => x !== i) })}
                   className="ml-0.5 w-3.5 h-3.5 flex items-center justify-center hover:bg-danger/20 hover:text-danger rounded"><X className="w-2 h-2" /></button>
               </span>
@@ -230,11 +235,22 @@ function ModuleCard({
         )}
       </div>
 
-      {isSelected && expanded && item && (
-        <div className="px-4 pb-4 border-t border-border-default/50">
-          <CapabilityDetail item={item} domain={domain} onUpdate={onUpdate} />
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {isSelected && expanded && item && (
+          <motion.div
+            key="detail"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            style={{ overflow: "hidden" }}
+          >
+            <div className="px-4 pb-4 border-t border-border-default/50">
+              <CapabilityDetail item={item} domain={domain} onUpdate={onUpdate} />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -286,8 +302,9 @@ export function StepCapabilities({ data, domain, onChange }: Props) {
         hint={domain ? `${DOMAIN_CONFIGS[domain].emoji} ${DOMAIN_CONFIGS[domain].label} modules — click to select, then expand to define must-have flows.` : "Select a domain first to see suggested modules."}
       >
         {!domain && (
-          <div className="rounded-lg px-3 py-2 text-sm bg-warning-bg text-warning">
-            ⚠ Return to Step 2 and select a domain to see module suggestions.
+          <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm bg-warning-bg border border-warning/20">
+            <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />
+            <span className="text-warning">Return to Step 2 and select a domain first.</span>
           </div>
         )}
 
@@ -311,9 +328,10 @@ export function StepCapabilities({ data, domain, onChange }: Props) {
 
         {/* Summary */}
         <div className="flex items-center gap-2 pt-1 border-t border-border-default/50">
+          {data.length === 0 && <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />}
           <span className={`text-xs ${data.length === 0 ? "text-warning" : "text-text-4"}`}>
             {data.length === 0
-              ? "⚠ At least one capability is required"
+              ? "At least one capability is required"
               : `${data.length} module${data.length > 1 ? "s" : ""} selected`}
           </span>
         </div>

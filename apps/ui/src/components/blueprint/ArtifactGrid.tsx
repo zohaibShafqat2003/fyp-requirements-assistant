@@ -3,6 +3,7 @@ import type { ArtifactRef } from "@/types/blueprint";
 import { ArtifactCard } from "./ArtifactCard";
 import { BundleDownload } from "./BundleDownload";
 import { IntegrityBadge } from "./IntegrityBadge";
+import { FileText, Database, Settings2, PackageOpen } from "lucide-react";
 
 type GroupKey = "documents" | "data" | "system";
 
@@ -33,18 +34,24 @@ const GROUP_MAP: Record<string, GroupKey> = {
   checksums_txt:       "system",
 };
 
-const GROUP_META: Record<GroupKey, { label: string; description: string }> = {
+const GROUP_META: Record<GroupKey, { label: string; description: string; Icon: React.ElementType; color: string }> = {
   documents: {
-    label: "📄 Deliverable Documents",
+    label: "Deliverable Documents",
     description: "Human-readable output files for stakeholders",
+    Icon: FileText,
+    color: "var(--accent)",
   },
   data: {
-    label: "📋 Structured Data (JSON)",
+    label: "Structured Data (JSON)",
     description: "Machine-readable pipeline outputs for tooling",
+    Icon: Database,
+    color: "#10b981",
   },
   system: {
-    label: "🔧 System & Trace Files",
+    label: "System & Trace Files",
     description: "Audit logs, checksums, RAG context, manifest",
+    Icon: Settings2,
+    color: "var(--text-4)",
   },
 };
 
@@ -93,12 +100,14 @@ export function ArtifactGrid({ artifacts, runId }: Props) {
         if (items.length === 0) return null;
         const meta = GROUP_META[groupKey];
 
+        const GroupIcon = meta.Icon;
         return (
           <section key={groupKey} className="space-y-3">
             {/* Group header */}
-            <div className="border-b border-slate-700 pb-2">
-              <h3 className="text-base font-semibold text-slate-200">{meta.label}</h3>
-              <p className="text-xs text-slate-500">{meta.description}</p>
+            <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: "var(--border)" }}>
+              <GroupIcon className="w-4 h-4 shrink-0" style={{ color: meta.color }} />
+              <h3 className="text-base font-semibold text-text-1">{meta.label}</h3>
+              <span className="text-xs text-text-4 ml-1">{meta.description}</span>
             </div>
 
             {/* Cards grid */}
@@ -117,10 +126,10 @@ export function ArtifactGrid({ artifacts, runId }: Props) {
 
       {/* ─── Empty state ──────────────────────────────────────────── */}
       {totalCount === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 text-slate-500">
-          <span className="text-4xl mb-3">📭</span>
-          <p className="text-base font-medium">No artifacts available</p>
-          <p className="text-sm mt-1">Artifacts are generated when the pipeline completes successfully.</p>
+        <div className="flex flex-col items-center justify-center py-20 text-text-5">
+          <PackageOpen className="w-10 h-10 mb-3 text-text-5" />
+          <p className="text-base font-medium text-text-4">No artifacts available</p>
+          <p className="text-sm mt-1 text-text-5">Artifacts are generated when the pipeline completes successfully.</p>
         </div>
       )}
     </div>
