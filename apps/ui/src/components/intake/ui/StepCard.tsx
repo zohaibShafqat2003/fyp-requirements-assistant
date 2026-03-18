@@ -52,7 +52,7 @@ export function FieldGroup({ label, hint, required, children }: FieldProps) {
         <div className="space-y-1.5">
             <label className="flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase text-text-3">
                 {label}
-                {required && <span className="text-[9px] font-bold px-1.5 py-[1px] rounded bg-warning-bg border border-warning/20 text-warning normal-case tracking-wider">Required</span>}
+                {required && <span className="text-[9px] font-bold px-1.5 py-[1px] rounded bg-white/[0.04] border border-border-default/40 text-text-4 normal-case tracking-wider">Required</span>}
             </label>
             {hint && (
                 <p className="text-[11px] leading-relaxed text-text-5">{hint}</p>

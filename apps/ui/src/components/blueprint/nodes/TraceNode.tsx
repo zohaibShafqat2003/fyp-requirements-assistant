@@ -53,7 +53,7 @@ export const TraceNodeComponent = memo(function TraceNodeComponent({
         "shadow-lg transition-all duration-150",
         s.border, s.bg,
         "hover:brightness-125 hover:-translate-y-px hover:shadow-xl",
-        selected ? "ring-2 ring-white/60 shadow-2xl brightness-110" : "",
+        selected ? "ring-2 ring-white/60 shadow-xl brightness-110" : "",
       ].join(" ")}
     >
       <Handle type="target" position={Position.Top}    className="!bg-slate-500 !w-2 !h-2 !border-0 !rounded-full" />

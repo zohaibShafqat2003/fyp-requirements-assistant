@@ -45,48 +45,48 @@
 /* ── DARK (default) ─────────────────────────────────────────────────────────── */
 :root,
 .dark {
-  --page: #0a0e17;
-  --nav:  #0d131f;
-  --card: #131a2a;
-  --card-hover: #1e293b;
-  --input: #0d131f;
-  --chip: #1e293b;
-  --chip-active-bg: #06b6d4;
-  --chip-active-bd: #00e5ff;
+  --page: #0a0a0a;
+  --nav:  #0f0f0f;
+  --card: #141414;
+  --card-hover: #1c1c1c;
+  --input: #141414;
+  --chip: #1e1e1e;
+  --chip-active-bg: #2563eb; /* Royal blue */
+  --chip-active-bd: #3b82f6;
 
-  --sidebar: #0d131f;
+  --sidebar: #0f0f0f;
 
-  --border: #1e293b;
-  --border-strong: #334155;
+  --border: #2a2a2a; /* Neutral dark gray */
+  --border-strong: #404040;
 
-  --text-1: #f8fafc;
-  --text-2: #e2e8f0;
-  --text-3: #94a3b8;
-  --text-4: #64748b;
-  --text-5: #475569;
+  --text-1: #ffffff;
+  --text-2: #e5e5e5;
+  --text-3: #a3a3a3;
+  --text-4: #737373;
+  --text-5: #525252;
 
-  --accent:       #00e5ff;            /* Bright Neon Cyan */
-  --accent-bg:    rgba(6, 182, 212, 0.12); /* Teal bg base */
-  --accent-solid: #06b6d4;            /* Teal solid */
-  --accent-hover: #0891b2;            /* Teal hover */
+  --accent:       #3b82f6;            /* Sleek Royal Blue */
+  --accent-bg:    rgba(59, 130, 246, 0.1); 
+  --accent-solid: #2563eb;            
+  --accent-hover: #1d4ed8;            
 
-  --success:    #10b981;              /* Emerald */
-  --success-bg: rgba(16, 185, 129, 0.12);
-  --warning:    #f59e0b;              /* Amber */
-  --warning-bg: rgba(245, 158, 11, 0.10);
+  --success:    #10b981;              
+  --success-bg: rgba(16, 185, 129, 0.1);
+  --warning:    #f59e0b;              
+  --warning-bg: rgba(245, 158, 11, 0.1);
   --warning-text: #d97706;
-  --danger:     #ef4444;              /* Coral Red */
-  --danger-bg:  rgba(239, 68, 68, 0.12);
-  --tip:        #0ea5e9;
-  --tip-bg:     rgba(14, 165, 233, 0.12);
-  --tip-text:   #bae6fd;
+  --danger:     #ef4444;              
+  --danger-bg:  rgba(239, 68, 68, 0.1);
+  --tip:        #3b82f6;
+  --tip-bg:     rgba(59, 130, 246, 0.1);
+  --tip-text:   #93c5fd;
 
-  --ring-glow:      rgba(6, 182, 212, 0.20);
-  --btn-glow:       rgba(0, 229, 255, 0.45);
-  --btn-glow-hover: rgba(0, 229, 255, 0.55);
+  --ring-glow:      rgba(59, 130, 246, 0.15); /* Soft, elegant glow */
+  --btn-glow:       rgba(59, 130, 246, 0.2);
+  --btn-glow-hover: rgba(59, 130, 246, 0.3);
 
-  --bar-track: #1e293b;
-  --code-bg:   #0d131f;
+  --bar-track: #171717;
+  --code-bg:   #0a0a0a;
 }
 
 /* ── LIGHT ──────────────────────────────────────────────────────────────────── */
@@ -150,8 +150,6 @@ html {
 
 body {
   background-color: var(--page);
-  background-image: radial-gradient(circle at 80% 10%, rgba(6, 182, 212, 0.05), transparent 50%),
-                    radial-gradient(circle at 10% 90%, rgba(29, 78, 216, 0.04), transparent 50%);
   background-attachment: fixed;
   color: var(--text-1);
   font-family: var(--font-sans, -apple-system, system-ui, sans-serif);

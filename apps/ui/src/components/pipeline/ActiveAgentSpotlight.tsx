@@ -178,7 +178,7 @@ export function ActiveAgentSpotlight({
 
         {/* Next agent */}
         {isRunning && nextNodeLabel && (
-          <div className="flex items-center gap-1.5 shrink-0 border-l pl-3 ml-1" style={{ borderColor: "var(--border)" }}>
+          <div className="flex items-center gap-1.5 shrink-0 pl-3 ml-1" style={{ borderLeft: "1px solid rgba(255,255,255,0.07)" }}>
             <span className="text-[9px] text-text-5 uppercase tracking-wider font-bold">⏭ Next</span>
             <span className="text-xs text-text-4 font-medium">{nextNodeLabel}</span>
           </div>
@@ -186,7 +186,7 @@ export function ActiveAgentSpotlight({
 
         {/* Domain */}
         {meta?.domain && (
-          <div className="flex items-center gap-1.5 shrink-0 border-l pl-3 ml-1" style={{ borderColor: "var(--border)" }}>
+          <div className="flex items-center gap-1.5 shrink-0 pl-3 ml-1" style={{ borderLeft: "1px solid rgba(255,255,255,0.07)" }}>
             <span className="text-xs text-text-4 capitalize flex items-center gap-1">
               <Brain className="w-3 h-3 text-text-5" />
               <span className="text-text-2 font-medium">{meta.domain}</span>

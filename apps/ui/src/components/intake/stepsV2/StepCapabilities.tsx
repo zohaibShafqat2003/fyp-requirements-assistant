@@ -102,7 +102,7 @@ function CapabilityDetail({
             value={customFlowInput}
             onChange={e => setCustomFlowInput(e.target.value)}
             placeholder="e.g. generate_discharge_summary"
-            className="flex-1 rounded-lg px-4 py-2.5 text-sm bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner"
+            className="flex-1 rounded-lg px-4 py-2.5 text-sm bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
             onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addCustomFlow(customFlowInput); } }}
           />
           <button type="button" onClick={() => addCustomFlow(customFlowInput)} disabled={!customFlowInput.trim()}
@@ -133,7 +133,7 @@ function CapabilityDetail({
             value={intInput}
             onChange={e => setIntInput(e.target.value)}
             placeholder="e.g. stripe, twilio, lab_system_api"
-            className="flex-1 rounded-lg px-4 py-2.5 text-sm bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner"
+            className="flex-1 rounded-lg px-4 py-2.5 text-sm bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
             onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addInt(intInput); } }}
           />
           <button type="button" onClick={() => addInt(intInput)} disabled={!intInput.trim()}
@@ -302,9 +302,9 @@ export function StepCapabilities({ data, domain, onChange }: Props) {
         hint={domain ? `${DOMAIN_CONFIGS[domain].emoji} ${DOMAIN_CONFIGS[domain].label} modules — click to select, then expand to define must-have flows.` : "Select a domain first to see suggested modules."}
       >
         {!domain && (
-          <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm bg-warning-bg border border-warning/20">
-            <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />
-            <span className="text-warning">Return to Step 2 and select a domain first.</span>
+          <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm bg-white/[0.03] border border-white/5">
+            <AlertTriangle className="w-3.5 h-3.5 text-text-5 shrink-0" />
+            <span className="text-text-4">Return to Step 2 and select a domain first to see module suggestions.</span>
           </div>
         )}
 
@@ -328,10 +328,9 @@ export function StepCapabilities({ data, domain, onChange }: Props) {
 
         {/* Summary */}
         <div className="flex items-center gap-2 pt-1 border-t border-border-default/50">
-          {data.length === 0 && <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />}
-          <span className={`text-xs ${data.length === 0 ? "text-warning" : "text-text-4"}`}>
+          <span className="text-xs text-text-4">
             {data.length === 0
-              ? "At least one capability is required"
+              ? "Select at least one module above to continue"
               : `${data.length} module${data.length > 1 ? "s" : ""} selected`}
           </span>
         </div>
@@ -345,14 +344,14 @@ export function StepCapabilities({ data, domain, onChange }: Props) {
             value={customInput}
             onChange={e => setCustomInput(e.target.value)}
             placeholder="e.g. AI Diagnosis Engine, Vendor Portal, Compliance Reporter..."
-            className="flex-1 rounded-lg border px-3 py-2 text-sm transition-colors"
+            className="flex-1 rounded-xl px-4 py-3 text-sm bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
             onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addCustom(customInput); } }}
           />
           <button
             type="button"
             onClick={() => addCustom(customInput)}
             disabled={!customInput.trim()}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium border transition-all disabled:opacity-40 bg-chip border-border-default text-text-2 hover:bg-card-hover"
+            className="flex items-center gap-1.5 px-4 py-3 rounded-xl text-sm font-medium border transition-all disabled:opacity-40 disabled:cursor-not-allowed bg-white/[0.04] border-white/10 text-text-2 hover:bg-white/[0.07] hover:border-white/20"
           >
             <Plus className="w-4 h-4" /> Add Custom
           </button>

@@ -126,7 +126,7 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
               <input type="number" min={0} placeholder="e.g. 300"
                 value={perf.latency_ms ?? ""}
                 onChange={e => onChange({ ...data, performance: { ...perf, latency_ms: e.target.value ? parseInt(e.target.value) : undefined } })}
-                className="w-full rounded-lg px-4 py-2.5 text-sm pr-12 bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner"
+                className="w-full rounded-lg px-4 py-2.5 text-sm pr-12 bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
               />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-text-4 font-mono pointer-events-none">ms</span>
             </div>
@@ -136,7 +136,7 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
               <input type="number" min={1} placeholder="e.g. 500"
                 value={perf.concurrent_users ?? ""}
                 onChange={e => onChange({ ...data, performance: { ...perf, concurrent_users: e.target.value ? parseInt(e.target.value) : undefined } })}
-                className="w-full rounded-lg px-4 py-2.5 text-sm pr-14 bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner"
+                className="w-full rounded-lg px-4 py-2.5 text-sm pr-14 bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
               />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-text-4 font-mono pointer-events-none">users</span>
             </div>
@@ -218,7 +218,7 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
           <ToggleRow label="External API Dependencies" hint="Third-party REST/GraphQL services this system calls" checked={ints.external_api}     onChange={v => onChange({ ...data, integrations: { ...ints, external_api:     v } })} />
           <FieldGroup label="Additional Notes" hint="Specific providers, versions, or constraints.">
             <textarea value={ints.notes ?? ""} onChange={e => onChange({ ...data, integrations: { ...ints, notes: e.target.value } })}
-              placeholder="e.g. Must use Stripe; currently using Mailgun for email" className="w-full rounded-lg px-4 py-2.5 text-sm resize-none min-h-[60px] bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner" />
+              placeholder="e.g. Must use Stripe; currently using Mailgun for email" className="w-full rounded-lg px-4 py-2.5 text-sm resize-none min-h-[60px] bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner" />
           </FieldGroup>
         </div>
       </StepCard>

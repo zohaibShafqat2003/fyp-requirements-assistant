@@ -84,7 +84,7 @@ export function StepOutputMode({ data, onChange }: Props) {
                       {label}
                     </p>
                     {badge && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-accent-bg text-accent border border-accent/30">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-warning/10 text-warning/80 border border-warning/20">
                         {badge}
                       </span>
                     )}

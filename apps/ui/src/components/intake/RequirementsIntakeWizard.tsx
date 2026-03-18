@@ -181,7 +181,7 @@ function CommandPalette({ commands, onClose }: { commands: PaletteCmd[]; onClose
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.94, opacity: 0 }}
         transition={{ type: "spring", stiffness: 420, damping: 30 }}
-        className="w-full max-w-md bg-card border border-border-default/60 rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full max-w-md bg-card border border-border-default/60 rounded-2xl shadow-xl overflow-hidden"
         onClick={e => e.stopPropagation()}
         onKeyDown={e => {
           if (e.key === "ArrowDown") { e.preventDefault(); setSel(s => Math.min(s + 1, filtered.length - 1)); }
@@ -231,9 +231,9 @@ function CommandPalette({ commands, onClose }: { commands: PaletteCmd[]; onClose
 }
 
 // ── Rail step item ─────────────────────────────────────────────────────────────
-function RailStep({ idx, label, status, isActive, onClick, summary, liveDesc }: {
+function RailStep({ idx, label, status, isActive, onClick, summary, liveDesc, blocker }: {
   idx: number; label: string; status: StepStatusV2;
-  isActive: boolean; onClick: () => void; summary: string; liveDesc: string;
+  isActive: boolean; onClick: () => void; summary: string; liveDesc: string; blocker?: string;
 }) {
   const [showTip, setShowTip] = useState(false);
 
@@ -273,8 +273,16 @@ function RailStep({ idx, label, status, isActive, onClick, summary, liveDesc }: 
             ) : (
               <motion.div key="empty"
                 initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-                className="w-5 h-5 rounded-full flex items-center justify-center border border-border-default/40 text-text-5 text-[9px] font-semibold"
-              >{idx + 1}</motion.div>
+                className="relative w-5 h-5"
+              >
+                {/* Pulse ring for not-yet-started steps */}
+                <motion.span
+                  className="absolute inset-0 rounded-full border border-border-default/30"
+                  animate={{ scale: [1, 1.35, 1], opacity: [0.4, 0, 0.4] }}
+                  transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
+                />
+                <span className="absolute inset-0 rounded-full flex items-center justify-center border border-border-default/40 text-text-5 text-[9px] font-semibold">{idx + 1}</span>
+              </motion.div>
             )}
           </AnimatePresence>
         </div>
@@ -292,9 +300,13 @@ function RailStep({ idx, label, status, isActive, onClick, summary, liveDesc }: 
             transition={{ duration: 0.13 }}
             className="absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap"
           >
-            <div className="bg-card border border-border-default/60 rounded-lg px-3 py-2 shadow-xl">
-              <p className="text-[10px] font-semibold text-text-3 mb-0.5">{label}</p>
-              <p className="text-[11px] text-text-2">{summary}</p>
+            <div className="bg-card border border-border-default/60 rounded-xl px-3 py-2.5 shadow-xl min-w-[160px] max-w-[240px] whitespace-normal">
+              <p className="text-[10px] font-semibold text-text-3 mb-1">{label}</p>
+              {blocker ? (
+                <p className="text-[11px] text-warning leading-snug">⚠ Complete {blocker} first</p>
+              ) : (
+                <p className="text-[11px] text-text-2 leading-snug">{summary}</p>
+              )}
             </div>
           </motion.div>
         )}
@@ -341,7 +353,7 @@ function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
       onClick={onClose}>
       <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}
         transition={{ type: "spring", stiffness: 400, damping: 30 }}
-        className="bg-card border border-border-default/50 rounded-2xl p-6 w-80 shadow-2xl"
+        className="bg-card border border-border-default/50 rounded-2xl p-6 w-80 shadow-xl"
         onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2"><Keyboard className="w-4 h-4 text-accent" /><p className="text-sm font-bold text-text-1">Keyboard Shortcuts</p></div>
@@ -574,14 +586,21 @@ export function RequirementsIntakeWizard() {
 
             <nav className="flex-1 px-2 pt-4 pb-2 space-y-0.5 overflow-y-auto overflow-x-visible">
               <p className="text-[9px] font-bold uppercase tracking-widest text-text-5 px-3 pb-2">Steps</p>
-              {STEPS.map((s, i) => (
-                <RailStep key={i} idx={i} label={s.label}
-                  status={statuses[i]} isActive={i === step}
-                  onClick={() => goToStep(i)}
-                  summary={buildStepSummary(i, intake, statuses[i])}
-                  liveDesc={getLiveDesc(i, intake, statuses[i])}
-                />
-              ))}
+              {STEPS.map((s, i) => {
+                // A step is "blocked" if the previous step is still empty
+                const prevStep = i > 0 ? STEPS[i - 1] : null;
+                const prevStatus = i > 0 ? statuses[i - 1] : "done";
+                const blocker = (prevStep && prevStatus === "empty") ? prevStep.label : undefined;
+                return (
+                  <RailStep key={i} idx={i} label={s.label}
+                    status={statuses[i]} isActive={i === step}
+                    onClick={() => goToStep(i)}
+                    summary={buildStepSummary(i, intake, statuses[i])}
+                    liveDesc={getLiveDesc(i, intake, statuses[i])}
+                    blocker={blocker}
+                  />
+                );
+              })}
             </nav>
 
             <div className="px-4 py-2.5 border-t border-border-default/20 shrink-0">
@@ -596,23 +615,23 @@ export function RequirementsIntakeWizard() {
             <div className="px-3 pb-4 pt-3 border-t border-border-default/25 space-y-3 shrink-0">
 
               {/* Progress */}
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-[9px] uppercase tracking-widest text-text-5 font-bold">Progress</p>
-                  <span className={`text-[11px] font-mono tabular-nums ${isComplete ? "text-success" : "text-accent"}`}>{completionPct}%</span>
+                  <p className="text-[10px] uppercase tracking-widest text-text-4 font-bold">Progress</p>
+                  <span className={`text-[12px] font-mono tabular-nums font-bold ${isComplete ? "text-success" : "text-blue-500"}`}>{completionPct}%</span>
                 </div>
-                <div className="h-1 rounded-full overflow-hidden bg-bar-track">
+                <div className="h-2 rounded-full overflow-hidden bg-white/[0.08]">
                   <motion.div
                     className={`h-full rounded-full ${isComplete ? "animate-shimmer-sweep" : ""}`}
                     animate={{ width: `${completionPct}%` }}
                     transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
                     style={{
                       backgroundImage: isComplete
-                        ? "linear-gradient(90deg, var(--success), var(--accent), var(--success))"
+                        ? "linear-gradient(90deg, var(--success), #3b82f6, var(--success))"
                         : "none",
-                      backgroundColor: isComplete ? "transparent" : "var(--accent-solid)",
+                      backgroundColor: isComplete ? "transparent" : "#2563eb",
                       backgroundSize: "200% 100%",
-                      boxShadow: completionPct > 0 ? (isComplete ? "0 0 8px var(--success)" : "0 0 8px var(--btn-glow)") : "none",
+                      boxShadow: completionPct > 0 ? (isComplete ? "0 0 10px rgba(16,185,129,0.3)" : "0 0 10px rgba(37,99,235,0.3)") : "none",
                     }}
                   />
                 </div>
@@ -655,7 +674,7 @@ export function RequirementsIntakeWizard() {
           className={`relative flex-1 overflow-y-auto ${RAIL_HEIGHT} sticky ${RAIL_TOP} min-w-0 bg-page border-x border-border-default/20`}
         >
           
-          {/* Premium Ambient Background */}
+          {/* Premium Ambient grid only */}
           <div className="absolute inset-0 pointer-events-none" style={{ 
             backgroundImage: "radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px)", 
             backgroundSize: "32px 32px",
@@ -663,13 +682,8 @@ export function RequirementsIntakeWizard() {
             WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.1) 100%)"
           }} />
 
-          {/* Glowing Orbs */}
-          <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] rounded-full blur-[120px] pointer-events-none opacity-[0.15]" style={{ background: "var(--accent-solid)" }} />
-          <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] rounded-full blur-[140px] pointer-events-none opacity-20 bg-blue-600" />
-          <div className="absolute top-[40%] left-[60%] w-[300px] h-[300px] rounded-full blur-[100px] pointer-events-none opacity-10 bg-cyan-500" />
-
           {/* Interactive Content Canvas */}
-          <div className="relative max-w-[860px] mx-auto px-6 lg:px-10 py-10 z-10">
+          <div className="relative max-w-[860px] mx-auto px-6 lg:px-10 py-10 pb-24 z-10 min-h-full">
 
             {!isGuidedMode && (
               <div className="flex items-center justify-between mb-8 pb-6 border-b border-border-default/25">
@@ -743,7 +757,10 @@ export function RequirementsIntakeWizard() {
                   className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium border border-border-default/40 bg-chip text-text-3 hover:bg-card hover:text-text-1 transition-all disabled:opacity-20 disabled:pointer-events-none cursor-pointer">
                   <ChevronLeft className="w-4 h-4" /> Back
                 </button>
-                <span className="text-[10px] text-text-5 hidden md:block">⌘K for commands</span>
+                <span className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-white/[0.07] bg-white/[0.03] text-[10px] text-text-5 select-none">
+                  <span className="text-[9px] font-mono text-text-5 border border-white/10 rounded px-1 py-px">⌘K</span>
+                  Commands
+                </span>
                 {!isLast && (
                   <motion.button type="button" onClick={() => goToStep(step + 1)}
                     whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}

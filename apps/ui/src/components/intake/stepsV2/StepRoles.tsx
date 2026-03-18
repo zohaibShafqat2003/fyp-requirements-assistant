@@ -88,7 +88,7 @@ export function StepRoles({ data, domain, onChange }: Props) {
           <div className="flex gap-2">
             <input type="text" value={customInput} onChange={e => setCustomInput(e.target.value)}
               placeholder="e.g. Billing Coordinator, Field Agent..."
-              className="flex-1 rounded-lg px-4 py-2.5 text-sm bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner"
+              className="flex-1 rounded-lg px-4 py-2.5 text-sm bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
               onKeyDown={e => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addCustom(customInput); } }}
             />
             <button type="button" onClick={() => addCustom(customInput)} disabled={!customInput.trim()}

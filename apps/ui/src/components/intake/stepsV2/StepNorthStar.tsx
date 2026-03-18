@@ -58,7 +58,7 @@ export function StepNorthStar({ data, onChange }: Props) {
             value={data.project_name}
             onChange={e => onChange({ project_name: e.target.value })}
             placeholder="e.g. HMIS — Hospital Management Information System"
-            className="w-full rounded-xl px-4 py-3 text-sm bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner"
+            className="w-full rounded-xl px-4 py-3 text-sm bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
           />
         </FieldGroup>
 
@@ -71,7 +71,7 @@ export function StepNorthStar({ data, onChange }: Props) {
             value={data.primary_objective}
             onChange={e => onChange({ primary_objective: e.target.value })}
             placeholder="e.g. Enable clinic staff to manage patient records, appointments, and prescriptions digitally — eliminating paper-based inefficiencies and improving care coordination."
-            className="w-full rounded-xl px-4 py-3 text-sm bg-card border border-border-default/40 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/50 transition-all shadow-inner resize-none min-h-[100px]"
+            className="w-full rounded-xl px-4 py-3 text-sm bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner resize-none min-h-[100px]"
           />
           {/* Character progress bar */}
           <div className="flex items-center gap-2 mt-1">
@@ -85,16 +85,6 @@ export function StepNorthStar({ data, onChange }: Props) {
               {objLen} {objLen < objMinTarget && objLen > 0 ? `/ ${objMinTarget} min` : "chars"}
             </span>
           </div>
-        </FieldGroup>
-      </StepCard>
-
-      <StepCard title="Success Metrics" hint="Optional: how will you measure success? These become acceptance criteria hints.">
-        <FieldGroup label="Success Metric Tags (press Enter to add)">
-          <ChipInput
-            values={data.success_metrics}
-            placeholder="e.g. 90% patient records digital in 3 months"
-            onChange={v => onChange({ success_metrics: v })}
-          />
         </FieldGroup>
       </StepCard>
 
@@ -118,68 +108,18 @@ export function StepNorthStar({ data, onChange }: Props) {
             <select
               value={data.region ?? ""}
               onChange={e => onChange({ region: (e.target.value as NorthStar["region"]) || undefined })}
-              className="w-full rounded-lg px-3 py-2.5 text-sm appearance-none pr-9"
+              className="w-full rounded-xl px-4 py-3 text-sm appearance-none pr-9 bg-card border border-white/10 hover:border-white/20 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner cursor-pointer"
+              style={{ colorScheme: "dark" }}
             >
-              <option value="">— Select region (optional) —</option>
+              <option value="" className="bg-card text-text-4">— Select region (optional) —</option>
               {REGION_OPTIONS.map(o => (
-                <option key={o.value} value={o.value}>{o.label}</option>
+                <option key={o.value} value={o.value} className="bg-card text-text-1">{o.label}</option>
               ))}
             </select>
             <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-4" />
           </div>
         </FieldGroup>
       </StepCard>
-    </div>
-  );
-}
-
-// ── Chip-input (Enter/comma to add) ──────────────────────────────────────────
-function ChipInput({ values, onChange, placeholder }: {
-  values:      string[];
-  onChange:    (v: string[]) => void;
-  placeholder?: string;
-}) {
-  function add(raw: string) {
-    const val = raw.trim();
-    if (val && !values.includes(val)) onChange([...values, val]);
-  }
-  function remove(v: string) {
-    onChange(values.filter(x => x !== v));
-  }
-
-  return (
-    <div className="space-y-2">
-      {values.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {values.map(v => (
-            <span
-              key={v}
-              className="flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full text-[11px] font-medium border bg-chip border-border-default text-text-2"
-            >
-              {v}
-              <button
-                type="button"
-                onClick={() => remove(v)}
-                className="ml-0.5 rounded-full w-4 h-4 flex items-center justify-center transition-colors hover:bg-danger/20 text-text-4 cursor-pointer"
-              >×</button>
-            </span>
-          ))}
-        </div>
-      )}
-      <input
-        type="text"
-        placeholder={placeholder}
-        className="w-full rounded-lg px-3 py-2 text-sm"
-        onKeyDown={e => {
-          if (e.key === "Enter" || e.key === ",") {
-            e.preventDefault();
-            add(e.currentTarget.value);
-            e.currentTarget.value = "";
-          }
-        }}
-        onBlur={e => { if (e.target.value.trim()) { add(e.target.value); e.target.value = ""; } }}
-      />
-      <p className="text-[11px] text-text-5">Press Enter or comma to add each metric</p>
     </div>
   );
 }

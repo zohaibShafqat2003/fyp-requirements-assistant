@@ -40,7 +40,7 @@ function ConsequenceCard({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -4 }}
       transition={{ duration: 0.2 }}
-      className="rounded-lg border border-border-default/20 overflow-hidden"
+      className="rounded-lg border border-border-default/20 bg-white/[0.03] overflow-hidden"
     >
       <button
         type="button"
@@ -77,17 +77,44 @@ function ConsequenceCard({
   );
 }
 
-// ── Section ────────────────────────────────────────────────────────────────────
-function Section({ title, Icon, color, children }: {
-  title: string; Icon?: React.ElementType; color: string; children: React.ReactNode;
+// ── Section (collapsible) ────────────────────────────────────────────────────
+function Section({ title, Icon, color, children, defaultOpen = true }: {
+  title: string; Icon?: React.ElementType; color: string; children: React.ReactNode; defaultOpen?: boolean;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const count = Array.isArray(children) ? children.length : 1;
+
   return (
     <div>
-      <div className="flex items-center gap-1.5 mb-2">
-        {Icon && <Icon className="w-3 h-3" style={{ color }} />}
-        <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color }}>{title}</p>
-      </div>
-      <div className="space-y-1.5">{children}</div>
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center gap-1.5 mb-2 group cursor-pointer"
+      >
+        {Icon && <Icon className="w-3 h-3 shrink-0" style={{ color }} />}
+        <p className="text-[10px] font-semibold uppercase tracking-wider flex-1 text-left" style={{ color }}>{title}</p>
+        {!open && (
+          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-white/[0.06] text-text-4 tabular-nums">
+            {count}
+          </span>
+        )}
+        <motion.div animate={{ rotate: open ? 0 : -90 }} transition={{ duration: 0.18 }}>
+          <ChevronDown className="w-3 h-3 text-text-5 group-hover:text-text-3 transition-colors" />
+        </motion.div>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            style={{ overflow: "hidden" }}
+          >
+            <div className="space-y-1.5">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

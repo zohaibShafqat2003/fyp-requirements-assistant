@@ -88,10 +88,10 @@ export function CompletionCTA({ runId, apiBase, stats }: CompletionCTAProps) {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 20 }}
           transition={{ type: "spring", stiffness: 300, damping: 28 }}
-          className="shrink-0 border-t border-success/25 overflow-hidden"
-          style={{ background: "linear-gradient(to right, rgba(52,211,153,0.06), rgba(37,99,235,0.06), rgba(52,211,153,0.04))" }}
+          className="shrink-0 overflow-hidden"
+          style={{ borderTop: "1px solid rgba(255,255,255,0.07)", background: "linear-gradient(to right, rgba(52,211,153,0.06), rgba(37,99,235,0.06), rgba(52,211,153,0.04))" }}
         >
-          <div className="px-5 py-4 space-y-4">
+          <div className="px-5 py-3">
 
             {/* Header row */}
             <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -158,33 +158,7 @@ export function CompletionCTA({ runId, apiBase, stats }: CompletionCTAProps) {
               </div>
             </div>
 
-            {/* Animated stat counters */}
-            {hasStats && (
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.25, duration: 0.3 }}
-                className="grid gap-2"
-                style={{ gridTemplateColumns: `repeat(${statCards.length}, minmax(0, 1fr))` }}
-              >
-                {statCards.map((card) => (
-                  <div
-                    key={card.label}
-                    className={`rounded-lg border px-3 py-2.5 text-center ${card.bg}`}
-                  >
-                    <div className={`flex items-center justify-center gap-1.5 mb-1 ${card.color}`}>
-                      {card.icon}
-                    </div>
-                    <p className={`text-2xl font-bold tabular-nums ${card.color}`}>
-                      <AnimatedCounter to={card.value} suffix={card.suffix} />
-                    </p>
-                    <p className="text-[9px] uppercase tracking-widest text-text-5 mt-0.5 font-bold">
-                      {card.label}
-                    </p>
-                  </div>
-                ))}
-              </motion.div>
-            )}
+
           </div>
         </motion.div>
       )}
