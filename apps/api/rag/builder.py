@@ -30,7 +30,7 @@ import pandas as pd
 import faiss
 import numpy as np
 
-from .models import StoryDocRaw, StoryDocIndexed
+from .models import StoryDocRaw
 from .glossary import load_hospital_glossary, normalize_text
 
 
@@ -41,13 +41,17 @@ EMBEDDING_DIM = 384  # all-MiniLM-L6-v2 dimension
 
 class ChunkInput(TypedDict):
     """Single chunk for embedding."""
+    id: str
     chunk_id: str
     text: str
+    body: str
     title: str
     domain: str
     journey: str
     persona: str
     tags: List[str]
+    source: Optional[str]
+    glossary_version: str
     content_hash: str
 
 
@@ -341,12 +345,17 @@ class FaissIndexBuilder:
         # Step 4: Save meta.parquet
         meta_df = pd.DataFrame([
             {
+                "id": c["id"],
                 "chunk_id": c["chunk_id"],
+                "text": c["text"],
+                "body": c["body"],
                 "title": c["title"],
                 "domain": c["domain"],
                 "journey": c["journey"],
                 "persona": c["persona"],
                 "tags": c["tags"],
+                "source": c["source"],
+                "glossary_version": c["glossary_version"],
                 "content_hash": c["content_hash"],
                 "embedding_model": self.embedding_model,
                 "embedding_dim": self.embedding_dim,
@@ -442,8 +451,9 @@ def load_stories_as_chunks(
             )
             
             # Compute content hash
+            story_domain = story.domain or domain
             key = "|".join([
-                story.domain or domain,
+                story_domain,
                 story.journey,
                 story.persona,
                 story.title,
@@ -452,13 +462,17 @@ def load_stories_as_chunks(
             content_hash = compute_sha256_bytes(key.encode("utf-8"))
             
             chunk: ChunkInput = {
+                "id": story.id,
                 "chunk_id": f"{domain}#{story.id}",
                 "text": normalized_body,
+                "body": normalized_body,
                 "title": story.title,
-                "domain": story.domain or domain,
+                "domain": story_domain,
                 "journey": story.journey,
                 "persona": story.persona,
                 "tags": story.tags or [],
+                "source": story.source,
+                "glossary_version": glossary.glossary_version,
                 "content_hash": content_hash,
             }
             chunks.append(chunk)

@@ -52,6 +52,7 @@ from __future__ import annotations
 import json
 
 import hashlib
+import logging
 
 from pathlib import Path
 
@@ -82,6 +83,8 @@ from .glossary import load_hospital_glossary, normalize_text, DomainGlossary
 DATA_ROOT = Path(__file__).parent / "data"
 
 BUILD_DIR = Path(__file__).parent / "build"
+
+logger = logging.getLogger(__name__)
 
 
 

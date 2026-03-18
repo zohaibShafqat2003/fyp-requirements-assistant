@@ -187,6 +187,7 @@ export interface RichBrief {
   output_pack:   string;
   depth:         string;
   max_stories:   number;
+  success_metrics: string[];
 
   // Backward-compat fields for existing MAF agents
   scope:        string;
@@ -230,6 +231,7 @@ export function compileRichBrief(intake: IntakeV2): RichBrief {
     output_pack:     intake.output.pack,
     depth:           intake.output.depth,
     max_stories:     intake.output.max_stories,
+    success_metrics: sortedSet(ns.success_metrics),
 
     // Backward-compat
     scope:       compileScope(intake),

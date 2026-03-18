@@ -89,6 +89,7 @@ export const OutputPrefsSchema = z.object({
 export const NorthStarSchema = z.object({
   project_name:      z.string().default(""),
   primary_objective: z.string().default(""),
+  success_metrics:   z.array(z.string()).default([]),
   audience:          z.array(z.string()).default([]),
   region:            RegionEnum.optional(),
 });
