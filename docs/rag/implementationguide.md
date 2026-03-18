@@ -39,6 +39,177 @@ Upgrade the current RAG stack from single-domain behavior into a reliable multi-
 7. Quarantine invalid and low-quality records.
 8. Split normalized corpus into hospital, finance, ecommerce files.
 
+### Story Quality Remediation (Do This Before Index Build)
+Current dataset behavior shows high template repetition and schema drift (for example empty persona values and repeated acceptance criteria). Fix this in Phase 1, not later phases.
+
+#### Required Fixes
+1. Canonicalize domain labels to exactly: hospital, finance, ecommerce.
+2. Enforce required fields: id, domain, journey, persona, title, body, acceptance_criteria.
+3. Reject empty or generic persona values. Keep an allowlist per domain and quarantine unknown values.
+4. Create a content signature on normalized title + body + acceptance_criteria and remove exact template clones.
+5. Run near-duplicate clustering by domain and journey, then keep one representative and quarantine the rest.
+6. Add low-information checks for boilerplate stories (short generic bodies, repeated process flows, repeated acceptance triplets).
+7. Keep quarantine outputs explainable by writing reason codes per record.
+
+#### Required Audit Metrics
+1. Missing-field counts per field.
+2. Empty-persona count and persona distribution per domain.
+3. Exact duplicate ratio and near-duplicate ratio.
+4. Top repeated title/body/process_flow/acceptance_criteria templates.
+5. Domain-label distribution before and after canonicalization.
+
+#### Phase 1 Data Gates
+1. Required-field pass rate = 100% for indexable records.
+2. Empty persona records in indexable set = 0.
+3. Canonical domain labels only = 100%.
+4. Exact duplicates in indexable set = 0.
+5. Near-duplicate ratio under agreed threshold (start at <= 15% per domain/journey after dedupe).
+
+### 700 Thin Stories: Implementation Verdict And Fix Plan
+Yes, stop here first. The issue is corpus inconsistency, not that every story is bad.
+
+#### Current State Summary
+1. Around 1998 records are richer structured stories.
+2. Around 700 records are thin story-only records.
+3. Thin records are concentrated in ecommerce (about 650) and hospital/healthcare (about 50).
+4. Finance appears mostly in richer format.
+
+#### Why This Must Be Fixed Before Retrieval Tuning
+1. Schema mismatch: RAG expects canonical story objects, not mixed raw formats.
+2. Weak retrieval signal: one-line stories carry less semantic context than rich stories.
+3. Ranking unfairness: short generic stories can over-match and dominate top hits.
+4. Trust risk: evidence citations from thin stories weaken grounding credibility.
+
+#### Data Quality Tiers (Mandatory)
+1. Gold: rich and trusted structured stories.
+2. Silver: repaired thin stories with derived fields.
+3. Quarantine: invalid, noisy, mismatched, or too-weak stories.
+
+#### Required Corpus Layout
+apps/api/rag/data/
+|- raw/
+|  |- stories2000+.jsonl
+|- staging/
+|  |- all.normalized.jsonl
+|  |- duplicates.exact.jsonl
+|  |- duplicates.near.jsonl
+|  |- quarantine.invalid.jsonl
+|  |- quarantine.low_quality.jsonl
+|  |- audit_report.json
+|- hospital/
+|  |- stories.gold.jsonl
+|  |- stories.silver.jsonl
+|  |- stories.jsonl
+|  |- glossary.yaml
+|- finance/
+|  |- stories.gold.jsonl
+|  |- stories.silver.jsonl
+|  |- stories.jsonl
+|  |- glossary.yaml
+|- ecommerce/
+	 |- stories.gold.jsonl
+	 |- stories.silver.jsonl
+	 |- stories.jsonl
+	 |- glossary.yaml
+
+#### Thin Record Detection
+Mark a record as thin when it contains only story-style text and lacks canonical fields such as persona, title, or body.
+
+Required metadata flags:
+1. source_quality = thin
+2. schema_variant = story_only
+
+#### Canonical Domain Mapping (Alias Only)
+1. healthcare -> hospital
+2. e-commerce -> ecommerce
+
+Never map unrelated domains into hospital.
+
+#### Deterministic Repair Rules For Thin Stories
+1. body = original story text.
+2. persona = extract from pattern As a/an <persona>, I want to ...
+3. title = deterministic synthesis from the want-to clause.
+4. business_objective = extract from the so-that clause.
+5. tags = deterministic tags from domain, journey, and key nouns/verbs.
+6. acceptance_criteria handling:
+	 a. Preferred safe mode: acceptance_criteria = []
+	 b. Optional mode: generated criteria go to draft_acceptance_criteria and must be marked derived_fields.generated = true
+
+Do not present machine-generated acceptance criteria as original evidence.
+
+#### Repaired Thin Story Shape (Canonical)
+{
+	"schema_version": "story-corpus/v2",
+	"id": "US-C3-4235",
+	"domain": "ecommerce",
+	"journey": "shopping",
+	"persona": "shopper",
+	"agent": "ba",
+	"kind": "story",
+	"title": "Manage Orders",
+	"body": "As a shopper, I want to manage my orders so that I can accurately track delivery status.",
+	"story": "As a shopper, I want to manage my orders so that I can accurately track delivery status.",
+	"business_objective": "Track delivery status accurately.",
+	"process_flow": [],
+	"acceptance_criteria": [],
+	"tags": ["ecommerce", "shopping", "orders", "delivery"],
+	"source": "C3_P1",
+	"source_quality": "thin",
+	"completeness_score": 0.45,
+	"schema_variant": "story_only_repaired",
+	"derived_fields": {
+		"title": true,
+		"persona": true,
+		"business_objective": true,
+		"tags": true,
+		"acceptance_criteria": false
+	}
+}
+
+#### Quarantine Rules For Repaired Stories
+Move repaired stories to quarantine.low_quality.jsonl if any of these apply:
+1. persona cannot be extracted.
+2. body is too short or too generic.
+3. title generation fails.
+4. domain and journey are semantically mismatched.
+5. statement is too vague for retrieval value.
+6. near-duplicate of stronger gold content.
+
+#### Gold, Silver, Quarantine Promotion Policy
+1. Gold requires: title, persona, body, domain, journey, source, reasonable tags, and preferably original acceptance criteria or richer context.
+2. Silver keeps repaired but still incomplete stories.
+3. Quarantine excludes weak or untrusted stories from indexing.
+
+#### First Build Recommendation
+1. Always index all Gold.
+2. Optionally include Silver with ranking penalty.
+3. Exclude Quarantine entirely.
+
+Recommended score weighting:
+1. final_score = retrieval_score * quality_weight
+2. Gold weight = 1.00
+3. Silver weight = 0.88
+
+#### Story Cleanup Pipeline (Before Index Build)
+Phase S1: Audit
+1. Script: apps/api/rag/scripts/audit_story_corpus.py
+2. Output: thin vs rich counts, domain counts, missing fields, duplicate candidates, journey/persona distribution.
+
+Phase S2: Normalize
+1. Script: apps/api/rag/scripts/normalize_story_schema.py
+2. Output: canonical domains, normalized casing, repaired thin stories, source_quality assignment.
+
+Phase S3: Dedupe
+1. Script: apps/api/rag/scripts/dedupe_story_corpus.py
+2. Policy: exact content hash and near-duplicate similarity policy (candidate >= 0.90, strong >= 0.93).
+
+Phase S4: Split And Promote
+1. Script: apps/api/rag/scripts/split_story_corpus.py
+2. Output per domain: stories.gold.jsonl, stories.silver.jsonl, and final promoted stories.jsonl.
+
+Phase S5: Build
+Only run index build after S1-S4 complete and quality gates pass.
+
 ### Files In Scope
 - apps/api/rag/scripts/audit_dataset.py
 - apps/api/rag/scripts/normalize_stories.py
@@ -53,6 +224,8 @@ Upgrade the current RAG stack from single-domain behavior into a reliable multi-
 - apps/api/rag/data/normalized/duplicates.near.jsonl
 - apps/api/rag/data/normalized/quarantine.invalid.jsonl
 - apps/api/rag/data/normalized/quarantine.low_quality.jsonl
+- apps/api/rag/data/normalized/quarantine.schema.jsonl
+- apps/api/rag/data/normalized/quarantine.template_duplicates.jsonl
 - apps/api/rag/data/hospital/stories.jsonl
 - apps/api/rag/data/finance/stories.jsonl
 - apps/api/rag/data/ecommerce/stories.jsonl
@@ -61,6 +234,7 @@ Upgrade the current RAG stack from single-domain behavior into a reliable multi-
 - Three clean domain corpora exist.
 - Duplicate and quarantine reports are generated.
 - Schema validation passes for all indexable records.
+- Story quality gates pass before any index build.
 
 ## Phase 2: Multi-Domain Build System (2-3 days)
 ### Steps
