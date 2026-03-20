@@ -196,6 +196,22 @@ def _journeys(context_pack: dict[str, Any] | None) -> list[str]:
     return journeys or ["core_workflow"]
 
 
+def _evidence_ids_from_rag_ids(rag_ids: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for rid in rag_ids:
+        v = str(rid).strip()
+        if not v or v in seen:
+            continue
+        seen.add(v)
+        out.append(v)
+    return out
+
+
+def _grounding_status_for_evidence(evidence_ids: list[str]) -> str:
+    return "supported" if evidence_ids else "unverified"
+
+
 def _story_for_journey_role(
     *,
     journey: str,
@@ -258,6 +274,8 @@ def _story_for_journey_role(
     else:
         preconditions = [f"{role} is authenticated.", f"At least one {jn} record exists."]
         postconditions = [f"Requested {jn} data is returned to {role}.", "No state mutation has occurred."]
+    evidence_ids = _evidence_ids_from_rag_ids(rag_ids[:8])
+    grounding_status = _grounding_status_for_evidence(evidence_ids)
 
     return {
         "journey": journey,
@@ -281,6 +299,8 @@ def _story_for_journey_role(
             "entity_hints": entities,
             "nfr_hint_ids": [],
         },
+        "evidence_ids": evidence_ids,
+        "grounding_status": grounding_status,
     }
 
 
@@ -343,6 +363,8 @@ def generate_stories(
             _jn = journey.replace("_", " ")
             _entity = journey.replace("_", " ").title().replace(" ", "")
             _entities = sorted({_entity, "AuditLog", "User"})
+            evidence_ids = _evidence_ids_from_rag_ids(rag_ids[:8])
+            grounding_status = _grounding_status_for_evidence(evidence_ids)
             stories.append({
                 "journey": journey,
                 "persona": role,
@@ -381,6 +403,8 @@ def generate_stories(
                     "entity_hints": _entities,
                     "nfr_hint_ids": [],
                 },
+                "evidence_ids": evidence_ids,
+                "grounding_status": grounding_status,
             })
             _fill_slot += 1
 

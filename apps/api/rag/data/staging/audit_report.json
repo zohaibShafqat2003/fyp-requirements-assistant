@@ -1,0 +1,456 @@
+{
+  "input": "C:\\Users\\adenj\\OneDrive\\Pictures\\fyp-requirements-assistant\\docs\\rag\\stories2000+.jsonl",
+  "rows_total": 1496,
+  "rows_normalized": 1485,
+  "rows_indexable": 736,
+  "quarantine_invalid": 1,
+  "quarantine_low_quality": 749,
+  "quarantine_schema": 10,
+  "missing_field_counts": {
+    "id": 0,
+    "domain": 0,
+    "journey": 0,
+    "persona": 0,
+    "title": 1,
+    "body": 0,
+    "acceptance_criteria": 0
+  },
+  "empty_persona_count": 0,
+  "persona_distribution_per_domain": {
+    "hospital": [
+      {
+        "persona": "patient",
+        "count": 127
+      },
+      {
+        "persona": "user",
+        "count": 125
+      },
+      {
+        "persona": "nurse",
+        "count": 124
+      },
+      {
+        "persona": "healthcare provider",
+        "count": 115
+      },
+      {
+        "persona": "caregiver",
+        "count": 114
+      },
+      {
+        "persona": "doctor",
+        "count": 105
+      },
+      {
+        "persona": "medical staff",
+        "count": 104
+      },
+      {
+        "persona": "provider",
+        "count": 3
+      }
+    ],
+    "finance": [
+      {
+        "persona": "investor",
+        "count": 93
+      },
+      {
+        "persona": "customer",
+        "count": 91
+      },
+      {
+        "persona": "loan officer",
+        "count": 86
+      },
+      {
+        "persona": "bank customer",
+        "count": 83
+      },
+      {
+        "persona": "account holder",
+        "count": 81
+      },
+      {
+        "persona": "financial advisor",
+        "count": 78
+      },
+      {
+        "persona": "user",
+        "count": 29
+      }
+    ],
+    "ecommerce": [
+      {
+        "persona": "store owner",
+        "count": 29
+      },
+      {
+        "persona": "buyer",
+        "count": 24
+      },
+      {
+        "persona": "vendor",
+        "count": 24
+      },
+      {
+        "persona": "shopper",
+        "count": 21
+      },
+      {
+        "persona": "customer",
+        "count": 16
+      },
+      {
+        "persona": "seller",
+        "count": 9
+      },
+      {
+        "persona": "user",
+        "count": 4
+      }
+    ]
+  },
+  "exact_duplicate_ratio": 0.086957,
+  "near_duplicate_ratio": null,
+  "domain_distribution_before": {
+    "e-commerce": 111,
+    "ecommerce": 16,
+    "finance": 542,
+    "healthcare": 817
+  },
+  "domain_distribution_after": {
+    "ecommerce": 127,
+    "finance": 541,
+    "hospital": 817
+  },
+  "top_repeated_title_templates": [
+    {
+      "template": "apply for loan to track spending",
+      "count": 25
+    },
+    {
+      "template": "schedule appointment to improve security",
+      "count": 24
+    },
+    {
+      "template": "download statements to track spending",
+      "count": 21
+    },
+    {
+      "template": "apply for loan to meet financial goals",
+      "count": 18
+    },
+    {
+      "template": "schedule appointment to save time",
+      "count": 18
+    },
+    {
+      "template": "transfer funds for regulatory compliance",
+      "count": 18
+    },
+    {
+      "template": "view account balance to save time",
+      "count": 18
+    },
+    {
+      "template": "patient care handling for compliance",
+      "count": 17
+    },
+    {
+      "template": "view account balance to meet financial goals",
+      "count": 17
+    },
+    {
+      "template": "view account balance to track spending",
+      "count": 17
+    },
+    {
+      "template": "schedule appointment for regulatory compliance",
+      "count": 16
+    },
+    {
+      "template": "transfer funds to save time",
+      "count": 16
+    },
+    {
+      "template": "apply for loan to save time",
+      "count": 15
+    },
+    {
+      "template": "download statements to meet financial goals",
+      "count": 15
+    },
+    {
+      "template": "health data management for care improvement",
+      "count": 15
+    },
+    {
+      "template": "medical information processing for care improvement",
+      "count": 15
+    },
+    {
+      "template": "schedule appointment to track spending",
+      "count": 15
+    },
+    {
+      "template": "transfer funds to improve security",
+      "count": 15
+    },
+    {
+      "template": "transfer funds to meet financial goals",
+      "count": 15
+    },
+    {
+      "template": "download statements to save time",
+      "count": 14
+    }
+  ],
+  "top_repeated_body_templates": [
+    {
+      "template": "as a customer, i need to transfer funds so that regulatory compliance requirements are met.",
+      "count": 5
+    },
+    {
+      "template": "as a loan officer, i need to schedule an appointment so that spending can be tracked.",
+      "count": 5
+    },
+    {
+      "template": "as a user, i want to access records efficiently so that time spent retrieving information is reduced.",
+      "count": 5
+    },
+    {
+      "template": "as a bank customer, i need to download statements so that spending can be tracked.",
+      "count": 4
+    },
+    {
+      "template": "as a bank customer, i want to apply for a loan so that regulatory requirements are met.",
+      "count": 4
+    },
+    {
+      "template": "as a customer, i want to schedule an appointment so that security concerns can be addressed.",
+      "count": 4
+    },
+    {
+      "template": "as a doctor, i want to manage health data accurately so that patient safety is enhanced.",
+      "count": 4
+    },
+    {
+      "template": "as a financial advisor, i need to apply for a loan so that spending can be tracked.",
+      "count": 4
+    },
+    {
+      "template": "as a healthcare provider, i want to view medical records securely so that compliance requirements are met.",
+      "count": 4
+    },
+    {
+      "template": "as a patient, i need to access my medical records so that errors can be identified and reduced.",
+      "count": 4
+    },
+    {
+      "template": "as a user, i need to generate lab reports accurately so that patient safety is enhanced.",
+      "count": 4
+    },
+    {
+      "template": "as a user, i want to manage health data efficiently so that time spent is reduced.",
+      "count": 4
+    },
+    {
+      "template": "as a caregiver, i need to update the system efficiently so that time spent on system tasks is reduced.",
+      "count": 3
+    },
+    {
+      "template": "as a caregiver, i want to access medical records securely so that patient safety is enhanced.",
+      "count": 3
+    },
+    {
+      "template": "as a customer, i need to download statements so that financial goals can be met.",
+      "count": 3
+    },
+    {
+      "template": "as a doctor, i want medical information to be processed accurately so that patient care quality is improved.",
+      "count": 3
+    },
+    {
+      "template": "as a doctor, i want to access patient records accurately so that patient safety is enhanced.",
+      "count": 3
+    },
+    {
+      "template": "as a financial advisor, i need to apply for a loan so that financial goals can be met.",
+      "count": 3
+    },
+    {
+      "template": "as a financial advisor, i need to apply for a loan so that time is saved.",
+      "count": 3
+    },
+    {
+      "template": "as a healthcare provider, i need to handle patient care activities efficiently so that time spent on care delivery is reduced.",
+      "count": 3
+    }
+  ],
+  "top_repeated_process_flow_templates": [
+    {
+      "template": "1) transfer initiated. 2) amount entered. 3) transfer completed.",
+      "count": 19
+    },
+    {
+      "template": "1) balance requested. 2) access validated. 3) balance displayed.",
+      "count": 18
+    },
+    {
+      "template": "1) statement requested. 2) statement generated. 3) file downloaded.",
+      "count": 17
+    },
+    {
+      "template": "1) statement request made. 2) statements generated. 3) statements downloaded.",
+      "count": 14
+    },
+    {
+      "template": "1) transfer initiated. 2) compliance checks applied. 3) transfer completed.",
+      "count": 11
+    },
+    {
+      "template": "1) statement requested. 2) file generated. 3) statement downloaded.",
+      "count": 10
+    },
+    {
+      "template": "1) user requests access. 2) system authorizes request. 3) records are displayed.",
+      "count": 10
+    },
+    {
+      "template": "1) customer logs in. 2) balance retrieved. 3) balance displayed.",
+      "count": 9
+    },
+    {
+      "template": "1) appointment requested. 2) security topic selected. 3) appointment confirmed.",
+      "count": 8
+    },
+    {
+      "template": "1) appointment requested. 2) slot selected. 3) appointment confirmed.",
+      "count": 8
+    },
+    {
+      "template": "1) nurse requests access. 2) system authorizes request. 3) records are displayed.",
+      "count": 8
+    },
+    {
+      "template": "1) patient requests access. 2) system authorizes request. 3) records are displayed.",
+      "count": 8
+    },
+    {
+      "template": "1) transfer initiated. 2) security checks applied. 3) transfer completed.",
+      "count": 8
+    },
+    {
+      "template": "1) investor logs in. 2) balance retrieved. 3) balance displayed.",
+      "count": 7
+    },
+    {
+      "template": "1) nurse submits information. 2) system validates data. 3) information is processed.",
+      "count": 7
+    },
+    {
+      "template": "1) statement period selected. 2) statement generated. 3) file downloaded.",
+      "count": 7
+    },
+    {
+      "template": "1) statement request submitted. 2) statements generated. 3) statements downloaded.",
+      "count": 7
+    },
+    {
+      "template": "1) appointment requested. 2) availability confirmed. 3) appointment scheduled.",
+      "count": 6
+    },
+    {
+      "template": "1) caregiver requests access. 2) system authorizes request. 3) records are displayed.",
+      "count": 6
+    },
+    {
+      "template": "1) caregiver submits update. 2) system validates input. 3) information is stored.",
+      "count": 6
+    }
+  ],
+  "top_repeated_acceptance_templates": [
+    {
+      "template": "access is authorized. | records are accurate. | access is logged.",
+      "count": 28
+    },
+    {
+      "template": "access is role-based. | records are accurate. | access is logged.",
+      "count": 25
+    },
+    {
+      "template": "validation rules apply. | unauthorized changes are blocked. | changes are logged.",
+      "count": 24
+    },
+    {
+      "template": "access authorized. | balance accurate. | access logged.",
+      "count": 17
+    },
+    {
+      "template": "statements accurate. | download completes. | action logged.",
+      "count": 17
+    },
+    {
+      "template": "updates complete successfully. | processing time is minimized. | changes are logged.",
+      "count": 17
+    },
+    {
+      "template": "validation rules apply. | data integrity is maintained. | changes are logged.",
+      "count": 16
+    },
+    {
+      "template": "statement accurate. | download completes. | access logged.",
+      "count": 15
+    },
+    {
+      "template": "validation rules apply. | updates are accurate. | changes are logged.",
+      "count": 14
+    },
+    {
+      "template": "transfer successful. | balances updated. | transaction logged.",
+      "count": 13
+    },
+    {
+      "template": "validation rules apply. | errors are prevented. | processing is logged.",
+      "count": 13
+    },
+    {
+      "template": "appointment scheduled. | topic recorded. | confirmation logged.",
+      "count": 12
+    },
+    {
+      "template": "compliance rules are enforced. | invalid data is rejected. | processing is logged.",
+      "count": 12
+    },
+    {
+      "template": "appointment scheduled. | purpose recorded. | scheduling logged.",
+      "count": 11
+    },
+    {
+      "template": "access is role-based. | compliance rules are enforced. | access is logged.",
+      "count": 10
+    },
+    {
+      "template": "compliance rules are enforced. | unauthorized access is blocked. | access is logged.",
+      "count": 10
+    },
+    {
+      "template": "validation rules apply. | unauthorized updates are blocked. | changes are logged.",
+      "count": 10
+    },
+    {
+      "template": "access is authorized. | balance is accurate. | access is logged.",
+      "count": 9
+    },
+    {
+      "template": "compliance rules are enforced. | unauthorized changes are blocked. | changes are logged.",
+      "count": 9
+    },
+    {
+      "template": "compliance rules are enforced. | unauthorized updates are blocked. | changes are logged.",
+      "count": 9
+    }
+  ]
+}

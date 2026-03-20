@@ -48,6 +48,25 @@ def _stable_task_id(seed: dict[str, Any]) -> str:
     return f"task_{sha256_of_obj(seed)[:8]}"
 
 
+def _unique_strs(values: list[Any]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for v in values:
+        s = str(v or "").strip()
+        if not s or s in seen:
+            continue
+        seen.add(s)
+        out.append(s)
+    return out
+
+
+def _grounding_from_evidence(evidence_ids: list[str], explicit: str | None = None) -> str:
+    st = str(explicit or "").strip().lower()
+    if st in {"supported", "unverified", "unsupported"}:
+        return st
+    return "supported" if evidence_ids else "unverified"
+
+
 def _validate_endpoint_roles(
     endpoint_id: str,
     authz: list[str],
@@ -277,6 +296,8 @@ def build_dev_plan(
     resources: set[str] = set()
     resource_stories: dict[str, list[dict[str, Any]]] = {}
     resource_personas: dict[str, list[str]] = {}
+    resource_evidence_ids: dict[str, list[str]] = {}
+    resource_grounding_status: dict[str, str] = {}
     all_story_ids: list[str] = []
 
     for s in stories:
@@ -288,6 +309,15 @@ def build_dev_plan(
         r = _slug(prefix)
         resources.add(r)
         resource_stories.setdefault(r, []).append(s)
+        _sid_evidence = list(s.get("evidence_ids") or (s.get("links") or {}).get("rag_hit_ids") or [])
+        if _sid_evidence:
+            existing = resource_evidence_ids.get(r, [])
+            resource_evidence_ids[r] = _unique_strs([*existing, *_sid_evidence])
+        _sid_ground = str(s.get("grounding_status") or "").strip().lower()
+        if _sid_ground == "unsupported":
+            resource_grounding_status[r] = "unsupported"
+        elif _sid_ground == "supported" and resource_grounding_status.get(r) != "unsupported":
+            resource_grounding_status[r] = "supported"
         persona = str(s.get("persona") or "").strip()
         if persona:
             resource_personas.setdefault(r, []).append(persona)
@@ -378,6 +408,11 @@ def build_dev_plan(
                 derived_from_story_ids=sorted({
                     str(s.get("id", "")) for s in resource_stories.get(r, []) if s.get("id")
                 }),
+                evidence_ids=list(resource_evidence_ids.get(r, [])),
+                grounding_status=resource_grounding_status.get(
+                    r,
+                    _grounding_from_evidence(list(resource_evidence_ids.get(r, []))),
+                ),
             ))
 
     # ── Audit log verification endpoint ──────────────────────────────────────
@@ -399,6 +434,8 @@ def build_dev_plan(
             "verified_at": "datetime",
         },
         endpoint_id=stable_endpoint_id("GET", "/audit-logs/verify"),
+        evidence_ids=[],
+        grounding_status="unverified",
     ))
 
     # ── Architecture notes ────────────────────────────────────────────────────
@@ -441,6 +478,8 @@ def build_dev_plan(
         sc_journey = str(sc.get("journey") or "") if isinstance(sc, dict) else str(getattr(sc, "journey", ""))
         sc_story_ids = (sc.get("derived_from_story_ids") or []) if isinstance(sc, dict) else (getattr(sc, "derived_from_story_ids", []) or [])
         sc_perms = (sc.get("permissions_required") or []) if isinstance(sc, dict) else (getattr(sc, "permissions_required", []) or [])
+        sc_evidence_ids = (sc.get("evidence_ids") or []) if isinstance(sc, dict) else (getattr(sc, "evidence_ids", []) or [])
+        sc_grounding_status = str((sc.get("grounding_status") if isinstance(sc, dict) else getattr(sc, "grounding_status", "")) or "")
         if not sc_name:
             continue
         _resource_key = _slug(sc_journey.split("_")[0]) if sc_journey else _slug(sc_name.split(":")[0] if ":" in sc_name else sc_name.split()[0])
@@ -496,6 +535,8 @@ def build_dev_plan(
             api_calls=matched_calls[:6],
             permissions_required=list(sc_perms),
             audit_events_emitted=audit_events,
+            evidence_ids=_unique_strs(list(sc_evidence_ids)),
+            grounding_status=_grounding_from_evidence(list(sc_evidence_ids), sc_grounding_status),
         ))
 
     # ── Phase 3: Endpoint back-links second pass (screen + contract IDs) ──────
@@ -550,6 +591,7 @@ def build_dev_plan(
     } - {""})
     _all_endpoint_ids = sorted({ep.endpoint_id for ep in endpoints if ep.endpoint_id})
     _all_contract_ids = sorted({ctr.contract_id for ctr in ui_contracts if ctr.contract_id})
+    _all_evidence_ids = sorted({eid for ep in endpoints for eid in (ep.evidence_ids or []) if eid})
 
     tasks: list[DevTask] = []
     task_id_by_cat: dict[str, str] = {}
@@ -594,6 +636,9 @@ def build_dev_plan(
         elif category == "API":
             _linked_endpoint_ids = _all_endpoint_ids
             _linked_screen_ids = _all_screen_ids
+        _task_evidence_ids: list[str] = []
+        if category in {"UI", "API"}:
+            _task_evidence_ids = list(_all_evidence_ids)
         tasks.append(DevTask(
             id=tid,
             title=title,
@@ -603,6 +648,8 @@ def build_dev_plan(
             linked_screen_ids=_linked_screen_ids,
             linked_endpoint_ids=_linked_endpoint_ids,
             linked_contract_ids=_linked_contract_ids,
+            evidence_ids=_task_evidence_ids,
+            grounding_status=_grounding_from_evidence(_task_evidence_ids),
         ))
 
     # ── NFR controls (structured) ────────────────────────────────────────────

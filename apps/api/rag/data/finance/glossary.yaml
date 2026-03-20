@@ -1,0 +1,7 @@
+﻿glossary_version: '1.0.0'
+domains:
+  finance:
+    canonicals: {}
+    stop_terms: []
+    verbs: []
+    entities: []

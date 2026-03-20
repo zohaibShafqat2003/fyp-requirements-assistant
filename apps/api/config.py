@@ -42,6 +42,11 @@ class Settings:
     MAF_RAG_MODE: str = os.getenv("MAF_RAG_MODE", "per_step")
     MAF_RAG_MIN_SCORE: float = float(os.getenv("MAF_RAG_MIN_SCORE", "0.0"))
     MAF_RAG_QUERY_CAP: int = int(os.getenv("MAF_RAG_QUERY_CAP", "800"))
+    # Optional rollout guard: restrict which domains are allowed to use RAG in a deployment.
+    # Comma-separated list, e.g. "hospital,finance,ecommerce".
+    MAF_RAG_ALLOWED_DOMAINS: str = os.getenv("MAF_RAG_ALLOWED_DOMAINS", "hospital,finance,ecommerce")
+    # If enabled, reject RAG injection when domain is outside allowed rollout domains.
+    MAF_RAG_ENFORCE_ROLLOUT: bool = os.getenv("MAF_RAG_ENFORCE_ROLLOUT", "0") == "1"
     
     @staticmethod
     def validate():

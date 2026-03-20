@@ -43,6 +43,39 @@ def load_hospital_glossary() -> DomainGlossary:
     return load_glossary(path)
 
 
+def load_domain_glossary(domain: str) -> DomainGlossary:
+    """
+    Load glossary for a specific domain.
+
+    Preferred file is data/<domain>/glossary.yaml.
+    For hospital, also supports legacy data/hospital/domain-glossary.yaml.
+    """
+    domain_name = (domain or "").strip().lower()
+    if not domain_name:
+        raise ValueError("Domain is required to load glossary")
+
+    candidates = [
+        DATA_ROOT / domain_name / "glossary.yaml",
+    ]
+
+    if domain_name == "hospital":
+        candidates.append(DATA_ROOT / "hospital" / "domain-glossary.yaml")
+
+    for path in candidates:
+        if path.exists():
+            return load_glossary(path)
+
+    raise FileNotFoundError(
+        f"Glossary not found for domain '{domain_name}'. Tried: "
+        + ", ".join(str(p) for p in candidates)
+    )
+
+
+def get_domain_glossary(domain: str) -> DomainGlossary:
+    """Runtime/build helper used by ingest/index paths."""
+    return load_domain_glossary(domain)
+
+
 def normalize_text(
     text: str,
     domain: str,

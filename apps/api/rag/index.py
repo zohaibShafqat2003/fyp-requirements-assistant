@@ -53,6 +53,9 @@ import json
 
 import hashlib
 import logging
+import math
+import os
+import re
 
 from pathlib import Path
 
@@ -66,13 +69,19 @@ import threading
 
 import faiss
 
+try:
+    import torch  # type: ignore  # noqa: F401
+except Exception:
+    pass
+
 import pandas as pd
+import numpy as np
 
 
 
 from .models import RagHit, RagSearchFilters
 
-from .glossary import load_hospital_glossary, normalize_text, DomainGlossary
+from .glossary import get_domain_glossary, normalize_text, DomainGlossary
 
 
 
@@ -85,6 +94,24 @@ DATA_ROOT = Path(__file__).parent / "data"
 BUILD_DIR = Path(__file__).parent / "build"
 
 logger = logging.getLogger(__name__)
+
+# Phase 0 domain policy: three canonical domains with alias-only normalization.
+CANONICAL_DOMAINS = {"hospital", "finance", "ecommerce"}
+DOMAIN_ALIASES: dict[str, str] = {
+    "healthcare": "hospital",
+    "e-commerce": "ecommerce",
+}
+
+BM25_K1 = float(os.getenv("RAG_BM25_K1", "1.5"))
+BM25_B = float(os.getenv("RAG_BM25_B", "0.75"))
+HYBRID_DENSE_WEIGHT = float(os.getenv("RAG_HYBRID_DENSE_WEIGHT", "0.7"))
+HYBRID_BM25_WEIGHT = float(os.getenv("RAG_HYBRID_BM25_WEIGHT", "0.3"))
+MMR_LAMBDA = float(os.getenv("RAG_MMR_LAMBDA", "0.7"))
+SEARCH_CANDIDATE_MULTIPLIER = int(os.getenv("RAG_SEARCH_CANDIDATE_MULTIPLIER", "8"))
+MMR_ENABLED_BY_DEFAULT = os.getenv("RAG_MMR_ENABLED", "1").strip().lower() not in {"0", "false", "off"}
+HYBRID_ENABLED_BY_DEFAULT = os.getenv("RAG_HYBRID_ENABLED", "1").strip().lower() not in {"0", "false", "off"}
+
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
 
@@ -113,6 +140,28 @@ def compute_sha256_bytes(data: bytes) -> str:
     """Compute SHA-256 hash of bytes."""
 
     return hashlib.sha256(data).hexdigest()
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _minmax_normalize(scores: List[float]) -> List[float]:
+    if not scores:
+        return []
+    lo = min(scores)
+    hi = max(scores)
+    if hi - lo <= 1e-12:
+        return [1.0 for _ in scores]
+    scale = hi - lo
+    return [(s - lo) / scale for s in scores]
+
+
+def _tokenize_for_lexical(text: str) -> List[str]:
+    return _TOKEN_RE.findall((text or "").lower())
 
 
 
@@ -222,6 +271,8 @@ class RagIndexLoader:
 
         pinned_manifest_hash: Optional[str] = None,
 
+        requested_domain: Optional[str] = None,
+
         build_dir: Optional[Path] = None,
 
         verify_checksums: bool = True,
@@ -229,6 +280,8 @@ class RagIndexLoader:
     ):
 
         self.pinned_manifest_hash = pinned_manifest_hash
+
+        self.requested_domain = requested_domain
 
         self.build_dir = build_dir or BUILD_DIR
 
@@ -249,6 +302,16 @@ class RagIndexLoader:
         self._model = None
 
         self._glossary: Optional[DomainGlossary] = None
+
+        self._doc_tokens: Dict[int, List[str]] = {}
+
+        self._doc_token_freq: Dict[int, Dict[str, int]] = {}
+
+        self._doc_len: Dict[int, int] = {}
+
+        self._avg_doc_len: float = 0.0
+
+        self._term_doc_freq: Dict[str, int] = {}
 
         self._identity: Optional[IndexIdentity] = None
 
@@ -308,7 +371,7 @@ class RagIndexLoader:
 
     
 
-    def _get_latest_index_dir(self) -> Path:
+    def _get_latest_index_dir(self, requested_domain: Optional[str] = None) -> Path:
 
         """
 
@@ -332,9 +395,17 @@ class RagIndexLoader:
 
         
 
+        domain_filter = str(requested_domain or "").strip().lower()
+        if domain_filter:
+            domain_filter = DOMAIN_ALIASES.get(domain_filter, domain_filter)
+
         for domain_dir in self.build_dir.iterdir():
 
             if not domain_dir.is_dir():
+
+                continue
+
+            if domain_filter and domain_dir.name.lower() != domain_filter:
 
                 continue
 
@@ -556,13 +627,13 @@ class RagIndexLoader:
 
                 )
 
-            print(f"✅ RAG: Loaded pinned index {index_dir.relative_to(BUILD_DIR)}")
+            print(f"RAG: Loaded pinned index {index_dir.relative_to(BUILD_DIR)}")
 
         else:
 
-            index_dir = self._get_latest_index_dir()
+            index_dir = self._get_latest_index_dir(self.requested_domain)
 
-            print(f"✅ RAG: Loaded latest index {index_dir.relative_to(BUILD_DIR)}")
+            print(f"RAG: Loaded latest index {index_dir.relative_to(BUILD_DIR)}")
 
         
 
@@ -650,6 +721,8 @@ class RagIndexLoader:
 
         self._chunks_df = pd.read_parquet(meta_path)
 
+        self._prepare_lexical_index()
+
         
 
         # Load embedding model (cached)
@@ -660,9 +733,9 @@ class RagIndexLoader:
 
         
 
-        # Load glossary
-
-        self._glossary = load_hospital_glossary()
+        # Load glossary (default to hospital for legacy/global loader if domain not in manifest)
+        domain = self._manifest.get("domain") or "hospital"
+        self._glossary = get_domain_glossary(domain)
 
         
 
@@ -768,6 +841,119 @@ class RagIndexLoader:
 
         return self._loaded
 
+    def _prepare_lexical_index(self) -> None:
+        if self._chunks_df is None or self._chunks_df.empty:
+            self._doc_tokens = {}
+            self._doc_token_freq = {}
+            self._doc_len = {}
+            self._term_doc_freq = {}
+            self._avg_doc_len = 0.0
+            return
+
+        doc_tokens: Dict[int, List[str]] = {}
+        doc_token_freq: Dict[int, Dict[str, int]] = {}
+        doc_len: Dict[int, int] = {}
+        term_doc_freq: Dict[str, int] = {}
+
+        for idx, row in self._chunks_df.iterrows():
+            text = str(row.get("text") or row.get("body") or "")
+            tokens = _tokenize_for_lexical(text)
+            doc_tokens[int(idx)] = tokens
+            doc_len[int(idx)] = len(tokens)
+
+            tf: Dict[str, int] = {}
+            for token in tokens:
+                tf[token] = tf.get(token, 0) + 1
+            doc_token_freq[int(idx)] = tf
+
+            for token in tf.keys():
+                term_doc_freq[token] = term_doc_freq.get(token, 0) + 1
+
+        self._doc_tokens = doc_tokens
+        self._doc_token_freq = doc_token_freq
+        self._doc_len = doc_len
+        self._term_doc_freq = term_doc_freq
+        self._avg_doc_len = (sum(doc_len.values()) / max(len(doc_len), 1))
+
+    def _bm25_score_for_doc(self, query_tokens: List[str], doc_idx: int) -> float:
+        if not query_tokens:
+            return 0.0
+
+        tf_map = self._doc_token_freq.get(doc_idx)
+        if not tf_map:
+            return 0.0
+
+        N = max(len(self._doc_len), 1)
+        dl = self._doc_len.get(doc_idx, 0)
+        avgdl = max(self._avg_doc_len, 1e-9)
+
+        score = 0.0
+        for term in query_tokens:
+            tf = tf_map.get(term, 0)
+            if tf <= 0:
+                continue
+            df = self._term_doc_freq.get(term, 0)
+            idf = math.log(((N - df + 0.5) / (df + 0.5)) + 1.0)
+            numerator = tf * (BM25_K1 + 1.0)
+            denominator = tf + BM25_K1 * (1.0 - BM25_B + BM25_B * (dl / avgdl))
+            score += idf * (numerator / max(denominator, 1e-9))
+
+        return float(score)
+
+    def _candidate_embedding(self, idx: int) -> Optional[np.ndarray]:
+        if self._index is None or not hasattr(self._index, "reconstruct"):
+            return None
+
+        try:
+            emb = np.asarray(self._index.reconstruct(int(idx)), dtype="float32")
+            norm = float(np.linalg.norm(emb))
+            if norm > 0:
+                emb = emb / norm
+            return emb
+        except Exception:
+            return None
+
+    def _apply_mmr(self, candidates: List[Dict[str, Any]], k: int) -> List[Dict[str, Any]]:
+        if not candidates:
+            return []
+
+        lambda_v = min(1.0, max(0.0, MMR_LAMBDA))
+        selected: List[int] = []
+        remaining = list(range(len(candidates)))
+
+        while remaining and len(selected) < k:
+            best_idx = remaining[0]
+            best_score = -1e9
+
+            for ci in remaining:
+                c = candidates[ci]
+                rel = _safe_float(c.get("fused_score"), 0.0)
+                emb = c.get("emb")
+                if emb is None:
+                    mmr_score = rel
+                else:
+                    diversity = 0.0
+                    if selected:
+                        sim_vals: List[float] = []
+                        for si in selected:
+                            emb_s = candidates[si].get("emb")
+                            if emb_s is not None:
+                                sim_vals.append(float(np.dot(emb, emb_s)))
+                        if sim_vals:
+                            diversity = max(sim_vals)
+                    mmr_score = (lambda_v * rel) - ((1.0 - lambda_v) * diversity)
+
+                tie_breaker = str(c.get("doc_id", ""))
+                best_tie = str(candidates[best_idx].get("doc_id", ""))
+                if (mmr_score > best_score) or (abs(mmr_score - best_score) < 1e-9 and tie_breaker < best_tie):
+                    best_score = mmr_score
+                    best_idx = ci
+
+            selected.append(best_idx)
+            remaining.remove(best_idx)
+
+        return [candidates[i] for i in selected]
+
     
 
     def search(
@@ -800,135 +986,110 @@ class RagIndexLoader:
 
 
 
-        # Normalise DDA-level domain names to RAG index domain names.
+        # Apply alias-only normalization and enforce canonical domain policy.
+        raw_domain = str(filters.domain or "").strip().lower()
+        domain = DOMAIN_ALIASES.get(raw_domain, raw_domain)
+        if domain != raw_domain:
+            logger.info("rag_domain_alias_applied: '%s' -> '%s'", raw_domain, domain)
 
-        # The DDA returns canonical product names (e.g. "healthcare", "finance")
-
-        # while the RAG index was built with shorter folder names ("hospital").
-
-        _DOMAIN_ALIASES: dict[str, str] = {
-
-            "healthcare": "hospital",
-
-            "health":     "hospital",
-
-            "hospital_management": "hospital",
-
-            "finance":    "hospital",   # fallback until a finance index is built
-
-            "ecommerce":  "hospital",   # fallback until an ecommerce index is built
-
-            "e-commerce": "hospital",
-
-            "generic":    "hospital",
-
-        }
-
-
-
-        domain = filters.domain
-
-        if domain not in self._glossary.list_domains():
-
-            resolved = _DOMAIN_ALIASES.get(domain.lower(), domain)
-
-            if resolved != domain:
-
-                logger.info("rag_domain_alias_applied: '%s' -> '%s'", domain, resolved)
-
-                domain = resolved
-
-                # Update filters so _passes_filters sees the resolved domain
-
-                filters = filters.model_copy(update={"domain": domain})
-
-        if domain not in self._glossary.list_domains():
-
-            raise ValueError(f"Unknown domain: {domain}")
-
-        
-
-        # Normalize query
-
-        norm_query, normalized_terms = normalize_text(query, domain, self._glossary)
-
-        q_emb = self._model.encode([norm_query])
-
-        faiss.normalize_L2(q_emb)
-
-        
-
-        # Search
-
-        total_docs = len(self._chunks_df)
-
-        search_k = min(max(k * 3, k), total_docs)
-
-        distances, indices = self._index.search(q_emb.astype("float32"), search_k)
-
-        
-
-        hits: List[RagHit] = []
-
-        for score, idx in zip(distances[0], indices[0]):
-
-            row = self._chunks_df.iloc[idx]
-
-            
-
-            if not self._passes_filters(row, filters):
-
-                continue
-
-            
-
-            # Handle both legacy (body) and versioned (text) column names
-
-            body = row.get("body") or row.get("text", "")
-
-            snippet = body[:260] if body else ""
-
-            
-
-            hit = RagHit(
-
-                id=row.get("id") or row.get("chunk_id", ""),
-
-                title=row["title"],
-
-                score=float(score),
-
-                domain=row["domain"],
-
-                journey=row["journey"],
-
-                persona=row["persona"],
-
-                tags=row.get("tags", []),
-
-                source=row.get("source", ""),
-
-                snippet=snippet,
-
-                normalized_terms_used=normalized_terms,
-
-                glossary_version=row.get("glossary_version", ""),
-
-                embedding_model=row.get("embedding_model", ""),
-
-                content_hash=row.get("content_hash", ""),
-
-                updated_at=row.get("updated_at"),
-
+        if domain not in CANONICAL_DOMAINS:
+            raise ValueError(
+                f"Unsupported domain '{filters.domain}'. Canonical domains: "
+                f"{sorted(CANONICAL_DOMAINS)}"
             )
 
+        if domain not in self._glossary.list_domains():
+            raise ValueError(
+                f"RAG index for domain '{domain}' is not available in loaded glossary "
+                f"domains {self._glossary.list_domains()}"
+            )
+
+        # Update filters so _passes_filters sees the resolved canonical domain.
+        filters = filters.model_copy(update={"domain": domain})
+
+        
+
+        # Normalize query.
+        norm_query, normalized_terms = normalize_text(query, domain, self._glossary)
+        q_emb = self._model.encode([norm_query]).astype("float32")
+        faiss.normalize_L2(q_emb)
+
+        # Dense candidate retrieval first; MMR/hybrid run on this candidate set.
+        total_docs = len(self._chunks_df)
+        candidate_k = min(max(k * SEARCH_CANDIDATE_MULTIPLIER, k), total_docs)
+        distances, indices = self._index.search(q_emb, candidate_k)
+
+        query_tokens = _tokenize_for_lexical(" ".join([norm_query, *normalized_terms]))
+        hybrid_enabled = HYBRID_ENABLED_BY_DEFAULT
+        mmr_enabled = MMR_ENABLED_BY_DEFAULT
+
+        candidates: List[Dict[str, Any]] = []
+        for dense_score, idx in zip(distances[0], indices[0]):
+            if int(idx) < 0:
+                continue
+            row = self._chunks_df.iloc[int(idx)]
+
+            if not self._passes_filters(row, filters):
+                continue
+
+            doc_id = row.get("id") or row.get("chunk_id", "")
+            quality_weight = _safe_float(row.get("quality_weight"), 0.0)
+            if quality_weight <= 0.0:
+                quality_tier = str(row.get("quality_tier", "gold")).lower()
+                quality_weight = 0.88 if quality_tier == "silver" else 1.0
+
+            bm25_score = self._bm25_score_for_doc(query_tokens, int(idx)) if hybrid_enabled else 0.0
+            candidates.append(
+                {
+                    "idx": int(idx),
+                    "row": row,
+                    "doc_id": str(doc_id),
+                    "dense_score": float(dense_score),
+                    "bm25_score": float(bm25_score),
+                    "quality_weight": float(quality_weight),
+                }
+            )
+
+        if not candidates:
+            return [], self._manifest
+
+        dense_norm = _minmax_normalize([c["dense_score"] for c in candidates])
+        bm25_norm = _minmax_normalize([c["bm25_score"] for c in candidates])
+        dense_w = max(0.0, HYBRID_DENSE_WEIGHT)
+        bm25_w = max(0.0, HYBRID_BM25_WEIGHT) if hybrid_enabled else 0.0
+        weight_sum = max(dense_w + bm25_w, 1e-9)
+
+        for i, c in enumerate(candidates):
+            fused = ((dense_w * dense_norm[i]) + (bm25_w * bm25_norm[i])) / weight_sum
+            c["fused_score"] = float(fused)
+            c["score"] = float(fused * c["quality_weight"])
+            c["emb"] = self._candidate_embedding(c["idx"]) if mmr_enabled else None
+
+        ranked = sorted(candidates, key=lambda c: (-_safe_float(c.get("score"), 0.0), c["doc_id"]))
+        selected = self._apply_mmr(ranked, k=k) if mmr_enabled else ranked[:k]
+
+        hits: List[RagHit] = []
+        for c in selected[:k]:
+            row = c["row"]
+            body = row.get("body") or row.get("text", "")
+            snippet = body[:260] if body else ""
+            hit = RagHit(
+                id=row.get("id") or row.get("chunk_id", ""),
+                title=row["title"],
+                score=_safe_float(c.get("score"), 0.0),
+                domain=row["domain"],
+                journey=row["journey"],
+                persona=row["persona"],
+                tags=row.get("tags", []),
+                source=row.get("source", ""),
+                snippet=snippet,
+                normalized_terms_used=normalized_terms,
+                glossary_version=row.get("glossary_version", ""),
+                embedding_model=row.get("embedding_model", ""),
+                content_hash=row.get("content_hash", ""),
+                updated_at=row.get("updated_at"),
+            )
             hits.append(hit)
-
-            
-
-            if len(hits) >= k:
-
-                break
 
         
 
@@ -981,6 +1142,8 @@ class RagIndexLoader:
 # --------------------------------------------------------------------------
 
 _global_loader: Optional[RagIndexLoader] = None
+
+_latest_domain_loaders: dict[str, RagIndexLoader] = {}
 
 
 
@@ -1057,6 +1220,51 @@ def _get_pinned_loader(pinned_manifest_hash: str) -> RagIndexLoader:
             _pinned_loaders.pop(oldest_key, None)
 
         _pinned_loaders[pinned_manifest_hash] = loader
+
+        return loader
+
+
+def _get_latest_loader_for_domain(domain: str) -> RagIndexLoader:
+
+    domain_norm = str(domain or "").strip().lower()
+
+    domain_norm = DOMAIN_ALIASES.get(domain_norm, domain_norm)
+
+    if domain_norm not in CANONICAL_DOMAINS:
+
+        raise ValueError(
+
+            f"Unsupported domain '{domain}'. Canonical domains: {sorted(CANONICAL_DOMAINS)}"
+
+        )
+
+    with _pinned_lock:
+
+        existing = _latest_domain_loaders.get(domain_norm)
+
+    if existing is not None:
+
+        return existing
+
+    loader = RagIndexLoader(requested_domain=domain_norm)
+
+    loader.load()
+
+    with _pinned_lock:
+
+        existing2 = _latest_domain_loaders.get(domain_norm)
+
+        if existing2 is not None:
+
+            return existing2
+
+        if len(_latest_domain_loaders) >= _PINNED_CACHE_MAX:
+
+            oldest_key = next(iter(_latest_domain_loaders.keys()))
+
+            _latest_domain_loaders.pop(oldest_key, None)
+
+        _latest_domain_loaders[domain_norm] = loader
 
         return loader
 
@@ -1202,7 +1410,7 @@ def search_with_pinned_index(
 
     else:
 
-        loader = _get_global_loader()
+        loader = _get_latest_loader_for_domain(filters.domain)
 
     
 

@@ -8,7 +8,7 @@ import pandas as pd
 import faiss
 
 from .models import StoryDocRaw, StoryDocIndexed
-from .glossary import load_hospital_glossary, normalize_text
+from .glossary import get_domain_glossary, normalize_text
 from .manifest import build_manifest
 
 
@@ -49,7 +49,7 @@ def ingest() -> None:
     domain_name = "hospital"
     stories_path = DATA_ROOT / domain_name / "stories.jsonl"
 
-    glossary = load_hospital_glossary()
+    glossary = get_domain_glossary(domain_name)
     glossary_version = glossary.glossary_version
 
     raw_stories = load_stories(stories_path)

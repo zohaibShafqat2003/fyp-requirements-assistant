@@ -30,6 +30,26 @@ def _stable_unique(items: list[str]) -> list[str]:
     return out
 
 
+def _evidence_ids_from_story(story: dict[str, Any]) -> list[str]:
+    raw = list(story.get("evidence_ids") or (story.get("links") or {}).get("rag_hit_ids") or [])
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in raw:
+        v = str(item).strip()
+        if not v or v in seen:
+            continue
+        seen.add(v)
+        out.append(v)
+    return out
+
+
+def _grounding_status(evidence_ids: list[str], explicit: str | None = None) -> str:
+    status = str(explicit or "").strip().lower()
+    if status in {"supported", "unverified", "unsupported"}:
+        return status
+    return "supported" if evidence_ids else "unverified"
+
+
 def _screens_from_stories(stories: list[dict[str, Any]]) -> list[ScreenSpec]:
     """Build one ScreenSpec per story, tagged with its journey, capped at UIUX_MAX_SCREENS round-robin.
 
@@ -74,6 +94,8 @@ def _screens_from_stories(stories: list[dict[str, Any]]) -> list[ScreenSpec]:
         entity_hints = list(s.get("entities") or [])
         if not entity_hints:
             entity_hints = list((s.get("trace_hints") or {}).get("entity_hints") or [])
+        evidence_ids = _evidence_ids_from_story(s)
+        grounding_status = _grounding_status(evidence_ids, str(s.get("grounding_status") or ""))
 
         raw.append(
             ScreenSpec(
@@ -86,6 +108,8 @@ def _screens_from_stories(stories: list[dict[str, Any]]) -> list[ScreenSpec]:
                 derived_from_personas=[persona],
                 linked_entity_hints=entity_hints,
                 priority="medium",
+                evidence_ids=evidence_ids,
+                grounding_status=grounding_status,
                 components=["Header", "Content", "Primary Action"],
                 ui_acceptance_criteria=ui_acs,
                 states={
@@ -161,6 +185,8 @@ def _build_ui_contracts(screens: list[ScreenSpec]) -> list[UIContract]:
             api_calls=api_calls,
             permissions_required=list(sc.permissions_required or []),
             audit_events_emitted=audit_events,
+            evidence_ids=list(sc.evidence_ids or []),
+            grounding_status=str(sc.grounding_status or "unverified"),
         ))
     return contracts
 

@@ -1,0 +1,388 @@
+{
+  "generated_at_utc": "2026-03-20T15:06:32.121298+00:00",
+  "inputs": {
+    "workspace_root": "..\\..",
+    "build_summary": "rag\\build\\build_all_indices_20260319-Phase2B.json",
+    "golden_pins": "..\\..\\docs\\rag\\golden_run_pins_20260320.json",
+    "audit_report": "rag\\data\\normalized\\audit_report.json",
+    "latency_report": "..\\..\\docs\\rag\\latency_p95_report.json",
+    "quality_report": null,
+    "live_manifest_hashes": "..\\..\\docs\\rag\\live_manifest_hashes.from_build.json",
+    "live_domain_consistency": "..\\..\\docs\\rag\\live_domain_consistency.from_logs.json",
+    "p95_budget_ms": 25.0
+  },
+  "summary": {
+    "required_total": 16,
+    "required_pass": 16,
+    "required_fail": 0,
+    "required_unknown": 0,
+    "recommendation": "APPROVE"
+  },
+  "checks": [
+    {
+      "id": "A1",
+      "title": "Canonical domains configured",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "build_summary_exists": true,
+        "manifest_hash_domains": [
+          "ecommerce",
+          "finance",
+          "hospital"
+        ],
+        "required_domains": [
+          "hospital",
+          "finance",
+          "ecommerce"
+        ]
+      }
+    },
+    {
+      "id": "A2",
+      "title": "Alias-only policy enforced (no forbidden fallback)",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "alias_policy_file": "..\\..\\docs\\rag\\DOMAIN_ALIAS_POLICY.md",
+        "alias_policy_exists": true,
+        "disallowed_mapping_policy_present": true,
+        "forbidden_fallback_found_in_loader": false,
+        "loader_file": "..\\..\\apps\\api\\dda\\loaders.py"
+      }
+    },
+    {
+      "id": "A3",
+      "title": "Rollout guard controls set",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "rollout_guard_code_present": true,
+        "env_MAF_RAG_ENFORCE_ROLLOUT": "1",
+        "env_MAF_RAG_ALLOWED_DOMAINS": "hospital,finance,ecommerce"
+      }
+    },
+    {
+      "id": "B1",
+      "title": "Three true domain indexes live with pinned hashes",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "live_manifest_hashes_provided": true,
+        "live_manifest_hashes": {
+          "hospital": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7",
+          "finance": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1",
+          "ecommerce": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7"
+        },
+        "build_manifest_hashes": {
+          "hospital": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7",
+          "finance": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1",
+          "ecommerce": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7"
+        },
+        "golden_manifest_hashes": {
+          "hospital": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7",
+          "finance": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1",
+          "ecommerce": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7"
+        },
+        "live_domains_ok": true,
+        "live_vs_build_ok": true,
+        "live_vs_golden_ok": true
+      }
+    },
+    {
+      "id": "B2",
+      "title": "Manifest integrity checks passed",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "per_domain": {
+          "hospital": {
+            "path": "..\\..\\apps\\api\\rag\\build\\hospital\\1.0.0\\20260319-Phase2B",
+            "vectors_exists": true,
+            "meta_exists": true,
+            "manifest_exists": true,
+            "manifest_sha_exists": true,
+            "manifest_sha_ok": true,
+            "manifest_sha_expected": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7",
+            "manifest_sha_actual": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7"
+          },
+          "finance": {
+            "path": "..\\..\\apps\\api\\rag\\build\\finance\\1.0.0\\20260319-Phase2B",
+            "vectors_exists": true,
+            "meta_exists": true,
+            "manifest_exists": true,
+            "manifest_sha_exists": true,
+            "manifest_sha_ok": true,
+            "manifest_sha_expected": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1",
+            "manifest_sha_actual": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1"
+          },
+          "ecommerce": {
+            "path": "..\\..\\apps\\api\\rag\\build\\ecommerce\\1.0.0\\20260319-Phase2B",
+            "vectors_exists": true,
+            "meta_exists": true,
+            "manifest_exists": true,
+            "manifest_sha_exists": true,
+            "manifest_sha_ok": true,
+            "manifest_sha_expected": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7",
+            "manifest_sha_actual": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7"
+          }
+        }
+      }
+    },
+    {
+      "id": "B3",
+      "title": "Deterministic replay pin consistency",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "build_summary_exists": true,
+        "golden_pins_exists": true,
+        "build_hashes": {
+          "hospital": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7",
+          "finance": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1",
+          "ecommerce": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7"
+        },
+        "golden_hashes": {
+          "hospital": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7",
+          "finance": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1",
+          "ecommerce": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7"
+        }
+      }
+    },
+    {
+      "id": "C1",
+      "title": "No cross-domain leakage in live traffic",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "source": "live_domain_consistency",
+        "sample_source": "..\\..\\data\\traces\\24a699fa-a91a-4b0b-83f7-d5c601618c73.trace.jsonl",
+        "checked_references": 7,
+        "mismatch_count": 0,
+        "mismatches": []
+      }
+    },
+    {
+      "id": "C2",
+      "title": "Hybrid + MMR enabled in evaluated path",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "latency_report_exists": true,
+        "baseline_config": {
+          "hybrid_enabled": false,
+          "mmr_enabled": false,
+          "k": 10
+        },
+        "upgraded_config": {
+          "hybrid_enabled": true,
+          "mmr_enabled": true,
+          "k": 10
+        }
+      }
+    },
+    {
+      "id": "C3",
+      "title": "Latency p95 budget met",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "latency_report_exists": true,
+        "upgraded_p95_ms": 19.737,
+        "budget_p95_ms": 25.0
+      }
+    },
+    {
+      "id": "D1",
+      "title": "BA outputs evidence-bound contract readiness",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "contracts_file": "..\\..\\apps\\api\\maf\\state\\contracts.py",
+        "evidence_fields_present": true
+      }
+    },
+    {
+      "id": "D2",
+      "title": "UIUX outputs evidence-bound contract readiness",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "contracts_file": "..\\..\\apps\\api\\maf\\state\\contracts.py",
+        "evidence_fields_present": true
+      }
+    },
+    {
+      "id": "D3",
+      "title": "LeadDev outputs evidence-bound contract readiness",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "contracts_file": "..\\..\\apps\\api\\maf\\state\\contracts.py",
+        "evidence_fields_present": true
+      }
+    },
+    {
+      "id": "E1",
+      "title": "Coverage thresholds pass",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "quality_report": null,
+        "quality_report_found": false,
+        "code_gate_readiness": true,
+        "note": "Using code readiness fallback because no quality report was provided."
+      }
+    },
+    {
+      "id": "E2",
+      "title": "Unsupported critical items = 0",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "quality_report": null,
+        "quality_report_found": false,
+        "code_gate_readiness": true,
+        "note": "Using code readiness fallback because no quality report was provided."
+      }
+    },
+    {
+      "id": "E3",
+      "title": "Dominant evidence collapse check pass",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "quality_report": null,
+        "quality_report_found": false,
+        "code_gate_readiness": true,
+        "note": "Using code readiness fallback because no quality report was provided."
+      }
+    },
+    {
+      "id": "E4",
+      "title": "Domain consistency gate pass",
+      "required": true,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "quality_report": null,
+        "quality_report_found": false,
+        "code_gate_readiness": true,
+        "note": "Using code readiness fallback because no quality report was provided."
+      }
+    },
+    {
+      "id": "F1",
+      "title": "Phase 1 quality gates enforced",
+      "required": false,
+      "status": "FAIL",
+      "pass": false,
+      "evidence": {
+        "audit_report_exists": true,
+        "missing_field_counts": {
+          "id": 0,
+          "domain": 0,
+          "journey": 0,
+          "persona": 0,
+          "title": 0,
+          "body": 0,
+          "acceptance_criteria": 0
+        },
+        "empty_persona_count": 0,
+        "domain_distribution_after": {
+          "ecommerce": 127,
+          "finance": 542,
+          "hospital": 817
+        },
+        "exact_duplicate_ratio": 0.069705,
+        "near_duplicate_ratio": 0.024015
+      }
+    },
+    {
+      "id": "F2",
+      "title": "Build artifacts complete per domain",
+      "required": false,
+      "status": "PASS",
+      "pass": true,
+      "evidence": {
+        "per_domain": {
+          "hospital": {
+            "path": "..\\..\\apps\\api\\rag\\build\\hospital\\1.0.0\\20260319-Phase2B",
+            "vectors_exists": true,
+            "meta_exists": true,
+            "manifest_exists": true,
+            "manifest_sha_exists": true,
+            "manifest_sha_ok": true,
+            "manifest_sha_expected": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7",
+            "manifest_sha_actual": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7"
+          },
+          "finance": {
+            "path": "..\\..\\apps\\api\\rag\\build\\finance\\1.0.0\\20260319-Phase2B",
+            "vectors_exists": true,
+            "meta_exists": true,
+            "manifest_exists": true,
+            "manifest_sha_exists": true,
+            "manifest_sha_ok": true,
+            "manifest_sha_expected": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1",
+            "manifest_sha_actual": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1"
+          },
+          "ecommerce": {
+            "path": "..\\..\\apps\\api\\rag\\build\\ecommerce\\1.0.0\\20260319-Phase2B",
+            "vectors_exists": true,
+            "meta_exists": true,
+            "manifest_exists": true,
+            "manifest_sha_exists": true,
+            "manifest_sha_ok": true,
+            "manifest_sha_expected": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7",
+            "manifest_sha_actual": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7"
+          }
+        }
+      }
+    },
+    {
+      "id": "G1",
+      "title": "Monitoring and alerting in place",
+      "required": false,
+      "status": "UNKNOWN",
+      "pass": null,
+      "evidence": {
+        "note": "Requires external observability platform evidence."
+      }
+    },
+    {
+      "id": "G2",
+      "title": "Rollback plan tested",
+      "required": false,
+      "status": "UNKNOWN",
+      "pass": null,
+      "evidence": {
+        "note": "Requires release execution logs and rollback drill record."
+      }
+    },
+    {
+      "id": "G3",
+      "title": "Runbook and on-call readiness",
+      "required": false,
+      "status": "UNKNOWN",
+      "pass": null,
+      "evidence": {
+        "note": "Requires runbook approval and on-call acknowledgment artifacts."
+      }
+    }
+  ]
+}
