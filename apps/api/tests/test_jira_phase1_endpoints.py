@@ -303,3 +303,36 @@ def test_jira_service_allows_repeat_pull_when_flag_enabled(monkeypatch):
 
     # Should not raise when bypass flag is enabled.
     service._assert_not_already_pulled(db=db, run_id="run-xyz")
+
+
+def test_build_custom_fields_uses_default_keys_when_env_missing(monkeypatch):
+    for key in [
+        "JIRA_CF_ACCEPTANCE_CRITERIA",
+        "JIRA_CF_PERSONA",
+        "JIRA_CF_JOURNEY",
+        "JIRA_CF_OBJECTIVE",
+        "JIRA_CF_RUN_ID",
+        "JIRA_CF_STORY_ID",
+        "JIRA_CF_EXTERNAL_SYNC_KEY",
+        "JIRA_CF_ARTIFACT_LINK",
+        "JIRA_CF_RAG_EVIDENCE_IDS",
+    ]:
+        monkeypatch.delenv(key, raising=False)
+
+    story = SimpleNamespace(
+        story_id="story-001",
+        objective="Improve uptime",
+        ac=["Has complete history"],
+        persona="Biomedical Engineer",
+        journey="Maintenance",
+    )
+
+    fields = jira_sync_service._build_custom_fields(
+        run_id="run-xyz",
+        story=story,
+        external_sync_key="run-xyz:story-001",
+    )
+
+    assert fields["customfield_10075"] == "run-xyz"
+    assert fields["customfield_10076"] == "story-001"
+    assert fields["customfield_10078"] == "run-xyz:story-001"

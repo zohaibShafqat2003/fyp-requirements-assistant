@@ -36,6 +36,20 @@ EXPORT_ELIGIBLE_STATUSES = {
 JIRA_PULL_REPORT_KIND = "jira_pull_report_json"
 JIRA_ISSUE_MAPPING_KIND = "jira_issue_mapping_json"
 
+# Pilot fallback mapping for team-fyp Jira instance.
+# Env variables still take precedence when provided.
+DEFAULT_JIRA_CUSTOM_FIELDS = {
+    "JIRA_CF_ACCEPTANCE_CRITERIA": "customfield_10074",
+    "JIRA_CF_PERSONA": "customfield_10071",
+    "JIRA_CF_JOURNEY": "customfield_10072",
+    "JIRA_CF_OBJECTIVE": "customfield_10077",
+    "JIRA_CF_RUN_ID": "customfield_10075",
+    "JIRA_CF_STORY_ID": "customfield_10076",
+    "JIRA_CF_EXTERNAL_SYNC_KEY": "customfield_10078",
+    "JIRA_CF_ARTIFACT_LINK": "customfield_10073",
+    "JIRA_CF_RAG_EVIDENCE_IDS": "customfield_10079",
+}
+
 PULL_EVENT_METRIC = MetricNames.JIRA_PULL_EVENTS_TOTAL
 PULL_LATENCY_METRIC = MetricNames.JIRA_PULL_DURATION_MS
 
@@ -494,7 +508,7 @@ def _build_custom_fields(*, run_id: str, story: Any, external_sync_key: str) -> 
 
     custom_fields: dict[str, str] = {}
     for env_name, value in field_values.items():
-        field_key = str(os.getenv(env_name, "")).strip()
+        field_key = str(os.getenv(env_name, "")).strip() or DEFAULT_JIRA_CUSTOM_FIELDS.get(env_name, "")
         if not field_key or not value:
             continue
         custom_fields[field_key] = value
