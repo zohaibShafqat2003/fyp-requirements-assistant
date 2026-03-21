@@ -102,6 +102,11 @@ class JiraSyncService:
                             external_sync_key=item.external_sync_key,
                         ),
                         labels=_story_labels(story),
+                        custom_fields=_build_custom_fields(
+                            run_id=run_id,
+                            story=story,
+                            external_sync_key=item.external_sync_key,
+                        ),
                     )
                     created.append(
                         JiraCreatedIssue(
@@ -468,6 +473,37 @@ def _build_issue_description(*, run_id: str, story: Any, external_sync_key: str)
         "\n".join(ac_lines) if ac_lines else "None",
     ]
     return "\n".join(body_lines).strip()
+
+
+def _build_custom_fields(*, run_id: str, story: Any, external_sync_key: str) -> dict[str, str]:
+    acceptance_criteria = _format_acceptance_criteria(story.ac)
+    field_values = {
+        "JIRA_CF_ACCEPTANCE_CRITERIA": acceptance_criteria,
+        "JIRA_CF_PERSONA": str(story.persona or "").strip(),
+        "JIRA_CF_JOURNEY": str(story.journey or "").strip(),
+        "JIRA_CF_OBJECTIVE": str(story.objective or "").strip(),
+        "JIRA_CF_RUN_ID": str(run_id).strip(),
+        "JIRA_CF_STORY_ID": str(story.story_id or "").strip(),
+        "JIRA_CF_EXTERNAL_SYNC_KEY": str(external_sync_key).strip(),
+        "JIRA_CF_ARTIFACT_LINK": str(os.getenv("JIRA_ARTIFACT_LINK", "")).strip(),
+        "JIRA_CF_RAG_EVIDENCE_IDS": str(os.getenv("JIRA_RAG_EVIDENCE_IDS", "")).strip(),
+    }
+
+    custom_fields: dict[str, str] = {}
+    for env_name, value in field_values.items():
+        field_key = str(os.getenv(env_name, "")).strip()
+        if not field_key or not value:
+            continue
+        custom_fields[field_key] = value
+
+    return custom_fields
+
+
+def _format_acceptance_criteria(ac: list[Any] | None) -> str:
+    if not ac:
+        return ""
+    lines = [f"{idx}. {criterion}" for idx, criterion in enumerate(ac, start=1)]
+    return "\n".join(lines)
 
 
 @dataclass

@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import integrations.jira.jira_sync_service as jira_sync_service
+
 # Add apps/api to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -253,3 +255,35 @@ def test_jira_pull_endpoint_forbidden_without_role_header():
     assert body["error"]["code"] == "JIRA_FORBIDDEN"
 
     app.dependency_overrides.clear()
+
+
+def test_build_custom_fields_maps_story_metadata(monkeypatch):
+    monkeypatch.setenv("JIRA_CF_ACCEPTANCE_CRITERIA", "customfield_10001")
+    monkeypatch.setenv("JIRA_CF_PERSONA", "customfield_10002")
+    monkeypatch.setenv("JIRA_CF_JOURNEY", "customfield_10003")
+    monkeypatch.setenv("JIRA_CF_OBJECTIVE", "customfield_10004")
+    monkeypatch.setenv("JIRA_CF_RUN_ID", "customfield_10005")
+    monkeypatch.setenv("JIRA_CF_STORY_ID", "customfield_10006")
+    monkeypatch.setenv("JIRA_CF_EXTERNAL_SYNC_KEY", "customfield_10007")
+
+    story = SimpleNamespace(
+        story_id="story-001",
+        objective="Improve uptime",
+        ac=["Has complete history", "Restrict by role"],
+        persona="Biomedical Engineer",
+        journey="Maintenance",
+    )
+
+    fields = jira_sync_service._build_custom_fields(
+        run_id="run-xyz",
+        story=story,
+        external_sync_key="run-xyz:story-001",
+    )
+
+    assert fields["customfield_10001"].startswith("1. Has complete history")
+    assert fields["customfield_10002"] == "Biomedical Engineer"
+    assert fields["customfield_10003"] == "Maintenance"
+    assert fields["customfield_10004"] == "Improve uptime"
+    assert fields["customfield_10005"] == "run-xyz"
+    assert fields["customfield_10006"] == "story-001"
+    assert fields["customfield_10007"] == "run-xyz:story-001"

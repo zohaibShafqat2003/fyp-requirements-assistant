@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import time
 from dataclasses import dataclass
+from typing import Any
 
 import requests
 
@@ -87,18 +88,21 @@ class JiraProvider:
         summary: str,
         description: str,
         labels: list[str] | None = None,
+        custom_fields: dict[str, Any] | None = None,
     ) -> JiraIssueCreateResponse:
         self.validate_config()
 
-        payload = {
-            "fields": {
-                "project": {"key": self.project_key},
-                "summary": summary,
-                "description": _to_adf_paragraph(description),
-                "issuetype": {"name": self.story_issue_type},
-                "labels": labels or [],
-            }
+        fields_payload = {
+            "project": {"key": self.project_key},
+            "summary": summary,
+            "description": _to_adf_paragraph(description),
+            "issuetype": {"name": self.story_issue_type},
+            "labels": labels or [],
         }
+        if custom_fields:
+            fields_payload.update(custom_fields)
+
+        payload = {"fields": fields_payload}
 
         url = f"{self.base_url}/rest/api/3/issue"
         headers = {
