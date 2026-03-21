@@ -172,7 +172,9 @@ def test_jira_service_dry_run_is_deterministic_order():
     assert result.items[0].external_sync_key == "run-xyz:story-001"
 
 
-def test_jira_service_blocks_second_pull_for_same_run():
+def test_jira_service_blocks_second_pull_for_same_run(monkeypatch):
+    monkeypatch.setenv("JIRA_ALLOW_REPEAT_PULLS", "0")
+
     run = SimpleNamespace(status="persisted_storage")
     # Existing pull report artifact should trigger one-time guard
     artifacts = [SimpleNamespace(kind="jira_pull_report_json")]

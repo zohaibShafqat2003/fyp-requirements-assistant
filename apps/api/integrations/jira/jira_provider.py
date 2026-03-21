@@ -152,6 +152,15 @@ class JiraProvider:
                     details={"response": body},
                 )
 
+            _update_issue_custom_fields(
+                base_url=self.base_url,
+                email=self.email,
+                api_token=self.api_token,
+                timeout_seconds=self.timeout_seconds,
+                issue_key=issue_key,
+                custom_fields=custom_fields or {},
+            )
+
             return JiraIssueCreateResponse(
                 issue_key=issue_key,
                 issue_url=f"{self.base_url}/browse/{issue_key}",
@@ -169,6 +178,53 @@ def _safe_json_or_text(resp: requests.Response):
         return resp.json()
     except Exception:
         return resp.text
+
+
+def _update_issue_custom_fields(
+    *,
+    base_url: str,
+    email: str,
+    api_token: str,
+    timeout_seconds: float,
+    issue_key: str,
+    custom_fields: dict[str, Any],
+) -> None:
+    if not custom_fields:
+        return
+
+    url = f"{base_url}/rest/api/3/issue/{issue_key}"
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    }
+    payload = {"fields": custom_fields}
+
+    try:
+        resp = requests.put(
+            url,
+            json=payload,
+            headers=headers,
+            auth=(email, api_token),
+            timeout=timeout_seconds,
+        )
+    except requests.RequestException as exc:
+        raise JiraSyncError(
+            code="JIRA_UPDATE_FIELDS_FAILED",
+            message="Jira issue custom field update failed.",
+            details={"issue_key": issue_key, "error": str(exc)},
+        )
+
+    if resp.status_code >= 400:
+        raise JiraSyncError(
+            code="JIRA_UPDATE_FIELDS_FAILED",
+            message="Jira issue custom field update failed.",
+            details={
+                "issue_key": issue_key,
+                "status_code": resp.status_code,
+                "response": _safe_json_or_text(resp),
+                "custom_field_keys": sorted(custom_fields.keys()),
+            },
+        )
 
 
 def _to_adf_paragraph(text: str) -> dict:

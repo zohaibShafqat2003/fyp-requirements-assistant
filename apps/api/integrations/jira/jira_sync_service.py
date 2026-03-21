@@ -481,15 +481,15 @@ def _build_issue_description(*, run_id: str, story: Any, external_sync_key: str)
 def _build_custom_fields(*, run_id: str, story: Any, external_sync_key: str) -> dict[str, str]:
     acceptance_criteria = _format_acceptance_criteria(story.ac)
     field_values = {
-        "JIRA_CF_ACCEPTANCE_CRITERIA": acceptance_criteria,
-        "JIRA_CF_PERSONA": str(story.persona or "").strip(),
-        "JIRA_CF_JOURNEY": str(story.journey or "").strip(),
-        "JIRA_CF_OBJECTIVE": str(story.objective or "").strip(),
-        "JIRA_CF_RUN_ID": str(run_id).strip(),
-        "JIRA_CF_STORY_ID": str(story.story_id or "").strip(),
-        "JIRA_CF_EXTERNAL_SYNC_KEY": str(external_sync_key).strip(),
-        "JIRA_CF_ARTIFACT_LINK": str(os.getenv("JIRA_ARTIFACT_LINK", "")).strip(),
-        "JIRA_CF_RAG_EVIDENCE_IDS": str(os.getenv("JIRA_RAG_EVIDENCE_IDS", "")).strip(),
+        "JIRA_CF_ACCEPTANCE_CRITERIA": _jira_short_text(acceptance_criteria),
+        "JIRA_CF_PERSONA": _jira_short_text(str(story.persona or "").strip()),
+        "JIRA_CF_JOURNEY": _jira_short_text(str(story.journey or "").strip()),
+        "JIRA_CF_OBJECTIVE": _jira_short_text(str(story.objective or "").strip()),
+        "JIRA_CF_RUN_ID": _jira_short_text(str(run_id).strip()),
+        "JIRA_CF_STORY_ID": _jira_short_text(str(story.story_id or "").strip()),
+        "JIRA_CF_EXTERNAL_SYNC_KEY": _jira_short_text(str(external_sync_key).strip()),
+        "JIRA_CF_ARTIFACT_LINK": _jira_short_text(str(os.getenv("JIRA_ARTIFACT_LINK", "")).strip()),
+        "JIRA_CF_RAG_EVIDENCE_IDS": _jira_short_text(str(os.getenv("JIRA_RAG_EVIDENCE_IDS", "")).strip()),
     }
 
     custom_fields: dict[str, str] = {}
@@ -507,6 +507,13 @@ def _format_acceptance_criteria(ac: list[Any] | None) -> str:
         return ""
     lines = [f"{idx}. {criterion}" for idx, criterion in enumerate(ac, start=1)]
     return "\n".join(lines)
+
+
+def _jira_short_text(value: str, max_len: int = 255) -> str:
+    value = (value or "").strip()
+    if len(value) <= max_len:
+        return value
+    return value[: max_len - 1].rstrip() + "..."
 
 
 @dataclass
