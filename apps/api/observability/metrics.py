@@ -356,3 +356,8 @@ class MetricNames:
     # Jira integration
     JIRA_PULL_EVENTS_TOTAL = "jira_pull_events_total"
     JIRA_PULL_DURATION_MS = "jira_pull_duration_ms"
+    JIRA_EPICS_CREATED_TOTAL = "jira_epics_created_total"
+    JIRA_SPRINTS_CREATED_TOTAL = "jira_sprints_created_total"
+    JIRA_STORY_EPIC_ASSIGN_FAILED_TOTAL = "jira_story_epic_assign_failed_total"
+    JIRA_STORY_SPRINT_ASSIGN_FAILED_TOTAL = "jira_story_sprint_assign_failed_total"
+    JIRA_PLANNING_DURATION_MS = "jira_planning_duration_ms"

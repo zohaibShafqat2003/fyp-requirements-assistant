@@ -21,6 +21,7 @@ function formatJourney(key: string): string {
 }
 
 export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps) {
+  const [jiraMode, setJiraMode] = useState<"simple" | "scrum" | "kanban">("scrum");
   const [filter, setFilter] = useState("");
   const [collapsedJourneys, setCollapsedJourneys] = useState<Set<string>>(
     new Set()
@@ -79,13 +80,43 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
       setJiraBusy(action);
       setJiraMessage("");
 
-      const payload = {
-        jira_base_url: jiraCreds.jira_base_url.trim() || undefined,
-        jira_email: jiraCreds.jira_email.trim() || undefined,
-        jira_api_token: jiraCreds.jira_api_token.trim() || undefined,
-        jira_project_key: jiraCreds.jira_project_key.trim() || undefined,
-        jira_story_issue_type: jiraCreds.jira_story_issue_type.trim() || undefined,
-      };
+      const payload =
+        jiraMode === "simple"
+          ? {
+              workflow: "simple",
+              jira_base_url: jiraCreds.jira_base_url.trim() || undefined,
+              jira_email: jiraCreds.jira_email.trim() || undefined,
+              jira_api_token: jiraCreds.jira_api_token.trim() || undefined,
+              jira_project_key: jiraCreds.jira_project_key.trim() || undefined,
+              jira_story_issue_type: jiraCreds.jira_story_issue_type.trim() || undefined,
+              enable_epic_creation: false,
+              enable_sprint_creation: false,
+            }
+          : jiraMode === "scrum"
+          ? {
+              workflow: "scrum",
+              jira_base_url: jiraCreds.jira_base_url.trim() || undefined,
+              jira_email: jiraCreds.jira_email.trim() || undefined,
+              jira_api_token: jiraCreds.jira_api_token.trim() || undefined,
+              jira_project_key: jiraCreds.jira_project_key.trim() || undefined,
+              jira_story_issue_type: jiraCreds.jira_story_issue_type.trim() || undefined,
+              enable_epic_creation: true,
+              enable_sprint_creation: true,
+              auto_group_epics: true,
+              auto_plan_sprints: true,
+            }
+          : {
+              workflow: "kanban",
+              jira_base_url: jiraCreds.jira_base_url.trim() || undefined,
+              jira_email: jiraCreds.jira_email.trim() || undefined,
+              jira_api_token: jiraCreds.jira_api_token.trim() || undefined,
+              jira_project_key: jiraCreds.jira_project_key.trim() || undefined,
+              jira_story_issue_type: jiraCreds.jira_story_issue_type.trim() || undefined,
+              enable_epic_creation: true,
+              enable_sprint_creation: false,
+              auto_group_epics: true,
+              auto_plan_sprints: false,
+            };
 
       const res = await fetch(`${apiBase}/integrations/jira/${action}/${runId}`, {
         method: "POST",
@@ -159,6 +190,34 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
 
         {showJiraForm && (
           <div className="mt-4 rounded-lg border border-slate-700 bg-slate-900/70 p-3 space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-slate-300">Jira Workflow:</span>
+              <Button
+                size="sm"
+                variant={jiraMode === "simple" ? "default" : "outline"}
+                onClick={() => setJiraMode("simple")}
+                className="h-7 px-3"
+              >
+                Simple
+              </Button>
+              <Button
+                size="sm"
+                variant={jiraMode === "scrum" ? "default" : "outline"}
+                onClick={() => setJiraMode("scrum")}
+                className="h-7 px-3"
+              >
+                Scrum
+              </Button>
+              <Button
+                size="sm"
+                variant={jiraMode === "kanban" ? "default" : "outline"}
+                onClick={() => setJiraMode("kanban")}
+                className="h-7 px-3"
+              >
+                Kanban
+              </Button>
+            </div>
+
             <p className="text-xs text-slate-300">
               Required Jira REST credentials: Base URL, Atlassian email, API token, project key.
             </p>
@@ -201,6 +260,14 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
                 onChange={(e) => setJiraCreds((p) => ({ ...p, role: e.target.value }))}
               />
             </div>
+
+            <p className="text-[11px] text-slate-400">
+              {jiraMode === "scrum"
+                ? "Scrum mode: creates epics and sprints, then assigns stories."
+                : jiraMode === "kanban"
+                ? "Kanban mode: creates epics, no sprint creation/assignment."
+                : "Simple mode: creates stories without epic/sprint automation."}
+            </p>
 
             <div className="flex items-center gap-2">
               <Button size="sm" variant="outline" disabled={jiraBusy !== null} onClick={() => triggerJira("dry-run")}>

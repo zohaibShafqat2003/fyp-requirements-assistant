@@ -32,6 +32,19 @@ def _status_for_error(code: str) -> int:
         "JIRA_PROJECT_NOT_ALLOWED": 403,
         "JIRA_NETWORK_ERROR": 502,
         "JIRA_CREATE_FAILED": 502,
+        "JIRA_UPDATE_FIELDS_FAILED": 502,
+        "JIRA_EPIC_CREATE_FAILED": 502,
+        "JIRA_SPRINT_CREATE_FAILED": 502,
+        "JIRA_STORY_EPIC_ASSIGN_FAILED": 502,
+        "JIRA_STORY_SPRINT_ASSIGN_FAILED": 502,
+        "JIRA_BOARD_NOT_FOUND": 404,
+        "JIRA_BOARD_LOOKUP_FAILED": 502,
+        "JIRA_BOARD_TYPE_UNKNOWN": 400,
+        "JIRA_BOARD_TYPE_MISMATCH": 409,
+        "JIRA_BOARD_ID_REQUIRED": 400,
+        "JIRA_EPIC_LINK_FIELD_NOT_CONFIGURED": 400,
+        "JIRA_EPIC_PILOT_PROJECT_NOT_ALLOWED": 403,
+        "JIRA_SPRINT_PILOT_BOARD_NOT_ALLOWED": 403,
     }
     return code_map.get(code, 400)
 
@@ -149,7 +162,7 @@ def jira_pull_status(run_id: str, db: DBSession = Depends(get_db)):
     service = JiraSyncService()
     try:
         data = service.get_pull_status(db=db, run_id=run_id)
-        for key in ["jira_pull_report", "jira_issue_mapping"]:
+        for key in ["jira_pull_report", "jira_issue_mapping", "jira_planning_preview"]:
             artifact = data["artifacts"].get(key)
             if artifact and artifact.get("storage_key"):
                 artifact["url"] = storage.signed_url(
