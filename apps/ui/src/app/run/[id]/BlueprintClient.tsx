@@ -121,6 +121,8 @@ export function BlueprintClient({ runId, apiBase }: Props) {
           <StoryTable
             stories={data!.stories}
             devPlan={data!.devPlan}
+            runId={runId}
+            apiBase={apiBase}
           />
         );
 

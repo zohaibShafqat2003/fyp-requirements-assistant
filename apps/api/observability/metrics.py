@@ -352,3 +352,7 @@ class MetricNames:
     # Tokens
     TOKENS_IN_TOTAL = "tokens_in_total"
     TOKENS_OUT_TOTAL = "tokens_out_total"
+
+    # Jira integration
+    JIRA_PULL_EVENTS_TOTAL = "jira_pull_events_total"
+    JIRA_PULL_DURATION_MS = "jira_pull_duration_ms"

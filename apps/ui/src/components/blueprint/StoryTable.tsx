@@ -3,6 +3,7 @@
 
 import { useState, useMemo } from "react";
 import { ClipboardList, ChevronDown, ChevronRight, Layers } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { StoryFilter } from "./StoryFilter";
 import { StoryRow } from "./StoryRow";
 import type { Story, DevPlan } from "@/types/blueprint";
@@ -10,6 +11,8 @@ import type { Story, DevPlan } from "@/types/blueprint";
 interface StoryTableProps {
   stories: Story[];
   devPlan: DevPlan | null;
+  runId: string;
+  apiBase: string;
 }
 
 // Format a snake_case journey key into a readable heading
@@ -17,25 +20,37 @@ function formatJourney(key: string): string {
   return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export function StoryTable({ stories, devPlan }: StoryTableProps) {
+export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps) {
   const [filter, setFilter] = useState("");
   const [collapsedJourneys, setCollapsedJourneys] = useState<Set<string>>(
     new Set()
   );
+  const [showJiraForm, setShowJiraForm] = useState(false);
+  const [jiraBusy, setJiraBusy] = useState<"dry-run" | "pull" | null>(null);
+  const [jiraMessage, setJiraMessage] = useState("");
+  const [jiraCreds, setJiraCreds] = useState({
+    jira_base_url: "",
+    jira_email: "",
+    jira_api_token: "",
+    jira_project_key: "",
+    jira_story_issue_type: "Story",
+    role: "admin",
+  });
 
   // ── Filter ──────────────────────────────────────────────────────────
   const q = filter.toLowerCase().trim();
 
   const filteredStories = useMemo(() => {
     if (!q) return stories;
+    const norm = (v: unknown) => String(v ?? "").toLowerCase();
     return stories.filter(
       (s) =>
-        s.id.toLowerCase().includes(q) ||
-        s.persona.toLowerCase().includes(q) ||
-        s.journey.toLowerCase().includes(q) ||
-        s.story.toLowerCase().includes(q) ||
-        (s.title?.toLowerCase().includes(q) ?? false) ||
-        s.tags.some((t) => t.toLowerCase().includes(q))
+        norm(s.id).includes(q) ||
+        norm(s.persona).includes(q) ||
+        norm(s.journey).includes(q) ||
+        norm(s.story).includes(q) ||
+        norm(s.title).includes(q) ||
+        (Array.isArray(s.tags) ? s.tags : []).some((t) => norm(t).includes(q))
     );
   }, [stories, q]);
 
@@ -59,6 +74,54 @@ export function StoryTable({ stories, devPlan }: StoryTableProps) {
     });
   };
 
+  async function triggerJira(action: "dry-run" | "pull") {
+    try {
+      setJiraBusy(action);
+      setJiraMessage("");
+
+      const payload = {
+        jira_base_url: jiraCreds.jira_base_url.trim() || undefined,
+        jira_email: jiraCreds.jira_email.trim() || undefined,
+        jira_api_token: jiraCreds.jira_api_token.trim() || undefined,
+        jira_project_key: jiraCreds.jira_project_key.trim() || undefined,
+        jira_story_issue_type: jiraCreds.jira_story_issue_type.trim() || undefined,
+      };
+
+      const res = await fetch(`${apiBase}/integrations/jira/${action}/${runId}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-User-Role": jiraCreds.role || "admin",
+        },
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json();
+
+      if (!res.ok || !body?.ok) {
+        const code = body?.error?.code ? ` [${body.error.code}]` : "";
+        const statusCode = body?.error?.details?.status_code
+          ? ` (jira_status=${body.error.details.status_code})`
+          : "";
+        const details = body?.error?.details?.response
+          ? ` ${JSON.stringify(body.error.details.response)}`
+          : "";
+        throw new Error(
+          `${body?.error?.message ?? `Jira ${action} failed`}${code}${statusCode}${details}`
+        );
+      }
+
+      if (action === "dry-run") {
+        setJiraMessage(`Dry-run ready: create=${body.data.create_count}, skip=${body.data.skip_count}`);
+      } else {
+        setJiraMessage(`Pull complete: created=${body.data.created_count}, failed=${body.data.failed_count}`);
+      }
+    } catch (err) {
+      setJiraMessage(String((err as Error)?.message ?? err));
+    } finally {
+      setJiraBusy(null);
+    }
+  }
+
   return (
     <div className="h-full flex flex-col overflow-hidden">
 
@@ -76,13 +139,84 @@ export function StoryTable({ stories, devPlan }: StoryTableProps) {
               </p>
             </div>
           </div>
-          <StoryFilter
-            value={filter}
-            onChange={setFilter}
-            totalCount={stories.length}
-            filteredCount={filteredStories.length}
-          />
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setShowJiraForm((v) => !v)}
+              className="border-cyan-400/40 text-cyan-300"
+            >
+              JIRA PULL
+            </Button>
+            <StoryFilter
+              value={filter}
+              onChange={setFilter}
+              totalCount={stories.length}
+              filteredCount={filteredStories.length}
+            />
+          </div>
         </div>
+
+        {showJiraForm && (
+          <div className="mt-4 rounded-lg border border-slate-700 bg-slate-900/70 p-3 space-y-3">
+            <p className="text-xs text-slate-300">
+              Required Jira REST credentials: Base URL, Atlassian email, API token, project key.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              <input
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                placeholder="JIRA_BASE_URL (https://yourorg.atlassian.net)"
+                value={jiraCreds.jira_base_url}
+                onChange={(e) => setJiraCreds((p) => ({ ...p, jira_base_url: e.target.value }))}
+              />
+              <input
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                placeholder="JIRA_EMAIL"
+                value={jiraCreds.jira_email}
+                onChange={(e) => setJiraCreds((p) => ({ ...p, jira_email: e.target.value }))}
+              />
+              <input
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                placeholder="JIRA_API_TOKEN"
+                type="password"
+                value={jiraCreds.jira_api_token}
+                onChange={(e) => setJiraCreds((p) => ({ ...p, jira_api_token: e.target.value }))}
+              />
+              <input
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                placeholder="JIRA_PROJECT_KEY (e.g. HE)"
+                value={jiraCreds.jira_project_key}
+                onChange={(e) => setJiraCreds((p) => ({ ...p, jira_project_key: e.target.value.toUpperCase() }))}
+              />
+              <input
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                placeholder="JIRA_STORY_ISSUE_TYPE (default Story)"
+                value={jiraCreds.jira_story_issue_type}
+                onChange={(e) => setJiraCreds((p) => ({ ...p, jira_story_issue_type: e.target.value }))}
+              />
+              <input
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                placeholder="X-User-Role (RBAC, e.g. admin)"
+                value={jiraCreds.role}
+                onChange={(e) => setJiraCreds((p) => ({ ...p, role: e.target.value }))}
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" disabled={jiraBusy !== null} onClick={() => triggerJira("dry-run")}>
+                {jiraBusy === "dry-run" ? "Running..." : "Dry-run"}
+              </Button>
+              <Button size="sm" disabled={jiraBusy !== null} onClick={() => triggerJira("pull")}>
+                {jiraBusy === "pull" ? "Pulling..." : "Pull to Jira"}
+              </Button>
+            </div>
+
+            <p className="text-[11px] text-slate-400">
+              REST auth used by backend: Basic auth with Atlassian email + API token to POST /rest/api/3/issue.
+            </p>
+            {jiraMessage && <p className="text-xs text-amber-300">{jiraMessage}</p>}
+          </div>
+        )}
       </div>
 
       {/* ── Scrollable journey groups ─────────────────────────────────── */}

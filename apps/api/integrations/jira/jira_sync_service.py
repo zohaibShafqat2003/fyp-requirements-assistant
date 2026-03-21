@@ -1,0 +1,481 @@
+from __future__ import annotations
+
+import json
+import os
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any
+
+import requests
+from sqlalchemy.orm import Session as DBSession
+
+from db.models import ArtifactDB, RunDB, StoryDB
+from observability.metrics import MetricNames, metrics
+from orchestrator.artifacts import store_artifact_bytes
+from storage.supabase import SupabaseStorage
+
+from .jira_contracts import (
+    JiraCreatedIssue,
+    JiraDryRunResult,
+    JiraPlanItem,
+    JiraPullRequestOptions,
+    JiraPullResult,
+    JiraSyncError,
+)
+from .jira_provider import JiraProvider
+
+
+EXPORT_ELIGIBLE_STATUSES = {
+    "persisted_storage",
+    "completed_with_storage_errors",
+    "completed",
+    "done",
+}
+
+JIRA_PULL_REPORT_KIND = "jira_pull_report_json"
+JIRA_ISSUE_MAPPING_KIND = "jira_issue_mapping_json"
+
+PULL_EVENT_METRIC = MetricNames.JIRA_PULL_EVENTS_TOTAL
+PULL_LATENCY_METRIC = MetricNames.JIRA_PULL_DURATION_MS
+
+
+class JiraSyncService:
+    def __init__(self, provider: JiraProvider | None = None):
+        self.provider = provider or JiraProvider()
+        self.storage = SupabaseStorage()
+
+    def dry_run(self, *, db: DBSession, run_id: str, options: JiraPullRequestOptions) -> JiraDryRunResult:
+        self._ensure_integration_enabled()
+        provider = self._provider_for_options(options)
+        provider.validate_config()
+        run = self._get_run_or_raise(db=db, run_id=run_id)
+        self._validate_export_eligibility(run)
+        self._validate_required_artifacts(db=db, run_id=run_id)
+        self._validate_policy_guard(db=db, run_id=run_id)
+
+        stories = self._get_stories(db=db, run_id=run_id, limit=options.limit)
+        items = [
+            JiraPlanItem(
+                story_id=s.story_id,
+                summary=s.title,
+                external_sync_key=f"{run_id}:{s.story_id}",
+                action="create",
+            )
+            for s in stories
+        ]
+
+        return JiraDryRunResult(
+            run_id=run_id,
+            project_key=provider.project_key or "",
+            eligible=True,
+            create_count=len(items),
+            skip_count=0,
+            items=items,
+        )
+
+    def pull(self, *, db: DBSession, run_id: str, options: JiraPullRequestOptions) -> JiraPullResult:
+        started_at = datetime.now(timezone.utc)
+        start_t = time.perf_counter()
+        metrics.counter_inc(PULL_EVENT_METRIC, labels={"event": "pull_started"})
+
+        try:
+            self._assert_not_already_pulled(db=db, run_id=run_id)
+            provider = self._provider_for_options(options)
+            plan = self.dry_run(db=db, run_id=run_id, options=options)
+            stories_by_id = {
+                s.story_id: s
+                for s in self._get_stories(db=db, run_id=run_id, limit=options.limit)
+            }
+
+            created: list[JiraCreatedIssue] = []
+            failures: list[dict[str, Any]] = []
+
+            for item in plan.items:
+                story = stories_by_id[item.story_id]
+                try:
+                    result = provider.create_issue(
+                        summary=story.title,
+                        description=_build_issue_description(
+                            run_id=run_id,
+                            story=story,
+                            external_sync_key=item.external_sync_key,
+                        ),
+                        labels=_story_labels(story),
+                    )
+                    created.append(
+                        JiraCreatedIssue(
+                            story_id=story.story_id,
+                            external_sync_key=item.external_sync_key,
+                            issue_key=result.issue_key,
+                            issue_url=result.issue_url,
+                        )
+                    )
+                except JiraSyncError as exc:
+                    failures.append(
+                        {
+                            "story_id": story.story_id,
+                            "code": exc.code,
+                            "message": exc.message,
+                            "details": exc.details,
+                        }
+                    )
+
+            if failures and not created:
+                first = failures[0]
+                raise JiraSyncError(
+                    code=first["code"],
+                    message=first["message"],
+                    details=first.get("details", {}),
+                )
+
+            finished_at = datetime.now(timezone.utc)
+            result = JiraPullResult(
+                run_id=run_id,
+                project_key=provider.project_key or "",
+                created_count=len(created),
+                failed_count=len(failures),
+                created=created,
+                failures=failures,
+            )
+            self._persist_pull_artifacts(
+                db=db,
+                run_id=run_id,
+                started_at=started_at,
+                finished_at=finished_at,
+                result=result,
+            )
+            metrics.counter_inc(PULL_EVENT_METRIC, labels={"event": "pull_completed"})
+            return result
+        except JiraSyncError:
+            metrics.counter_inc(PULL_EVENT_METRIC, labels={"event": "pull_failed"})
+            raise
+        finally:
+            elapsed_ms = (time.perf_counter() - start_t) * 1000.0
+            metrics.histogram_observe(PULL_LATENCY_METRIC, elapsed_ms)
+
+    def get_pull_status(self, *, db: DBSession, run_id: str) -> dict[str, Any]:
+        run = self._get_run_or_raise(db=db, run_id=run_id)
+        pull_report = self._artifact_for_kind(db=db, run_id=run_id, kind=JIRA_PULL_REPORT_KIND)
+        issue_mapping = self._artifact_for_kind(db=db, run_id=run_id, kind=JIRA_ISSUE_MAPPING_KIND)
+        stories_artifact = self._artifact_for_kind(db=db, run_id=run_id, kind="stories_md")
+
+        blocked_reasons: list[str] = []
+        if run.status not in EXPORT_ELIGIBLE_STATUSES:
+            blocked_reasons.append("run_not_export_eligible")
+        if stories_artifact is None:
+            blocked_reasons.append("missing_stories_artifact")
+        if pull_report is not None:
+            blocked_reasons.append("already_pulled")
+
+        return {
+            "run_id": run_id,
+            "eligible": run.status in EXPORT_ELIGIBLE_STATUSES,
+            "already_pulled": pull_report is not None,
+            "blocked_reasons": blocked_reasons,
+            "artifacts": {
+                "jira_pull_report": _artifact_meta(pull_report),
+                "jira_issue_mapping": _artifact_meta(issue_mapping),
+            },
+        }
+
+    def get_issue_mapping(self, *, db: DBSession, run_id: str) -> dict[str, Any]:
+        self._get_run_or_raise(db=db, run_id=run_id)
+        issue_mapping = self._artifact_for_kind(db=db, run_id=run_id, kind=JIRA_ISSUE_MAPPING_KIND)
+        if issue_mapping is None:
+            raise JiraSyncError(
+                code="JIRA_MAPPING_NOT_FOUND",
+                message="Jira issue mapping artifact not found for run.",
+                details={"run_id": run_id},
+            )
+        return {
+            "run_id": run_id,
+            "artifact": _artifact_meta(issue_mapping),
+        }
+
+    def _get_run_or_raise(self, *, db: DBSession, run_id: str) -> RunDB:
+        run = db.get(RunDB, run_id)
+        if not run:
+            raise JiraSyncError(
+                code="RUN_NOT_FOUND",
+                message="Run not found.",
+                details={"run_id": run_id},
+            )
+        return run
+
+    def _validate_export_eligibility(self, run: RunDB) -> None:
+        if run.status not in EXPORT_ELIGIBLE_STATUSES:
+            raise JiraSyncError(
+                code="RUN_NOT_EXPORT_ELIGIBLE",
+                message="Run status is not export-eligible.",
+                details={
+                    "status": run.status,
+                    "allowed_statuses": sorted(EXPORT_ELIGIBLE_STATUSES),
+                },
+            )
+
+    def _validate_required_artifacts(self, *, db: DBSession, run_id: str) -> None:
+        stories_artifact = (
+            db.query(ArtifactDB)
+            .filter(ArtifactDB.run_id == run_id)
+            .filter(ArtifactDB.kind == "stories_md")
+            .first()
+        )
+        if not stories_artifact:
+            raise JiraSyncError(
+                code="MISSING_REQUIRED_ARTIFACTS",
+                message="Required stories artifact is missing.",
+                details={"required_kind": "stories_md", "run_id": run_id},
+            )
+
+    def _validate_policy_guard(self, *, db: DBSession, run_id: str) -> None:
+        policy_enabled = os.getenv("JIRA_REQUIRE_VALIDATION_PASS", "0") == "1"
+        if not policy_enabled:
+            return
+
+        quality_artifact = (
+            db.query(ArtifactDB)
+            .filter(ArtifactDB.run_id == run_id)
+            .filter(ArtifactDB.kind.in_(["quality_report_json", "quality_json"]))
+            .first()
+        )
+        if not quality_artifact:
+            raise JiraSyncError(
+                code="VALIDATION_POLICY_BLOCKED",
+                message="Validation policy requires a quality report artifact.",
+                details={"run_id": run_id},
+            )
+
+    def _assert_not_already_pulled(self, *, db: DBSession, run_id: str) -> None:
+        existing_report = self._artifact_for_kind(db=db, run_id=run_id, kind=JIRA_PULL_REPORT_KIND)
+        if existing_report is not None:
+            raise JiraSyncError(
+                code="JIRA_PULL_ALREADY_COMPLETED",
+                message="Jira pull has already been completed for this run.",
+                details={"run_id": run_id, "artifact_kind": JIRA_PULL_REPORT_KIND},
+            )
+
+    def _artifact_for_kind(self, *, db: DBSession, run_id: str, kind: str) -> ArtifactDB | None:
+        return (
+            db.query(ArtifactDB)
+            .filter(ArtifactDB.run_id == run_id)
+            .filter(ArtifactDB.kind == kind)
+            .first()
+        )
+
+    def _get_stories(self, *, db: DBSession, run_id: str, limit: int | None) -> list[Any]:
+        q = (
+            db.query(StoryDB)
+            .filter(StoryDB.run_id == run_id)
+            .filter(StoryDB.deleted_at.is_(None))
+            .order_by(StoryDB.story_id.asc())
+        )
+        if limit is not None:
+            q = q.limit(limit)
+        stories = q.all()
+        if stories:
+            return stories
+
+        # Fallback path for runs where normalized StoryDB rows are unavailable
+        # but stories.json artifact exists.
+        stories = self._get_stories_from_artifact(db=db, run_id=run_id, limit=limit)
+        if not stories:
+            raise JiraSyncError(
+                code="NO_STORIES_FOUND",
+                message="No stories found for run.",
+                details={"run_id": run_id},
+            )
+        return stories
+
+    def _get_stories_from_artifact(self, *, db: DBSession, run_id: str, limit: int | None) -> list[Any]:
+        stories_json_artifact = self._artifact_for_kind(db=db, run_id=run_id, kind="stories_json")
+        if stories_json_artifact is None:
+            return []
+
+        try:
+            url = self.storage.signed_url(key=stories_json_artifact.storage_key, expires_in=120)
+            if not url:
+                return []
+            resp = requests.get(url, timeout=20)
+            resp.raise_for_status()
+            payload = resp.json()
+            raw_stories = payload.get("stories") if isinstance(payload, dict) else None
+            if not isinstance(raw_stories, list):
+                return []
+
+            rows = [
+                _StoryLike(
+                    story_id=str(row.get("id") or row.get("story_id") or "").strip(),
+                    title=str(row.get("title") or "Untitled Story"),
+                    objective=str(row.get("objective") or ""),
+                    story=str(row.get("story") or row.get("description") or ""),
+                    ac=row.get("ac") if isinstance(row.get("ac"), list) else [],
+                    persona=str(row.get("persona") or ""),
+                    journey=str(row.get("journey") or ""),
+                )
+                for row in raw_stories
+                if isinstance(row, dict)
+            ]
+            rows = [r for r in rows if r.story_id]
+            rows.sort(key=lambda s: s.story_id)
+            if limit is not None:
+                rows = rows[:limit]
+            return rows
+        except Exception:
+            return []
+
+    def _provider_for_options(self, options: JiraPullRequestOptions) -> JiraProvider:
+        if (
+            options.jira_base_url
+            or options.jira_email
+            or options.jira_api_token
+            or options.jira_project_key
+            or options.jira_story_issue_type
+        ):
+            return JiraProvider.from_options(options)
+        return self.provider
+
+    def _persist_pull_artifacts(
+        self,
+        *,
+        db: DBSession,
+        run_id: str,
+        started_at: datetime,
+        finished_at: datetime,
+        result: JiraPullResult,
+    ) -> None:
+        report_payload = {
+            "run_id": run_id,
+            "project_key": result.project_key,
+            "started_at": started_at.isoformat(),
+            "finished_at": finished_at.isoformat(),
+            "dry_run": False,
+            "summary": {
+                "created": result.created_count,
+                "skipped": 0,
+                "failed": result.failed_count,
+            },
+            "items": [
+                {
+                    "story_id": item.story_id,
+                    "external_sync_key": item.external_sync_key,
+                    "action": "created",
+                    "jira_issue_key": item.issue_key,
+                    "jira_issue_url": item.issue_url,
+                    "status": "ok",
+                    "error": None,
+                }
+                for item in result.created
+            ]
+            + [
+                {
+                    "story_id": failure.get("story_id"),
+                    "external_sync_key": f"{run_id}:{failure.get('story_id')}",
+                    "action": "failed",
+                    "jira_issue_key": None,
+                    "jira_issue_url": None,
+                    "status": "error",
+                    "error": {
+                        "code": failure.get("code"),
+                        "message": failure.get("message"),
+                    },
+                }
+                for failure in result.failures
+            ],
+        }
+
+        mapping_payload = {
+            "run_id": run_id,
+            "project_key": result.project_key,
+            "items": [
+                {
+                    "story_id": item.story_id,
+                    "external_sync_key": item.external_sync_key,
+                    "issue_key": item.issue_key,
+                    "issue_url": item.issue_url,
+                }
+                for item in result.created
+            ],
+        }
+
+        store_artifact_bytes(
+            db=db,
+            run_id=run_id,
+            kind=JIRA_PULL_REPORT_KIND,
+            filename="jira_pull_report.json",
+            data=json.dumps(report_payload, indent=2).encode("utf-8"),
+            content_type="application/json",
+        )
+        store_artifact_bytes(
+            db=db,
+            run_id=run_id,
+            kind=JIRA_ISSUE_MAPPING_KIND,
+            filename="jira_issue_mapping.json",
+            data=json.dumps(mapping_payload, indent=2).encode("utf-8"),
+            content_type="application/json",
+        )
+
+    def _ensure_integration_enabled(self) -> None:
+        if os.getenv("INTEGRATIONS_JIRA_ENABLED", "1") != "1":
+            raise JiraSyncError(
+                code="JIRA_INTEGRATION_DISABLED",
+                message="Jira integration is disabled by feature flag.",
+                details={"flag": "INTEGRATIONS_JIRA_ENABLED"},
+            )
+
+
+def _artifact_meta(artifact: ArtifactDB | None) -> dict[str, Any] | None:
+    if artifact is None:
+        return None
+    return {
+        "kind": artifact.kind,
+        "storage_key": artifact.storage_key,
+        "content_type": artifact.content_type,
+        "bytes": artifact.bytes,
+        "sha256": artifact.sha256,
+        "created_at": artifact.created_at.isoformat() if artifact.created_at else None,
+    }
+
+
+def _story_labels(story: Any) -> list[str]:
+    labels: list[str] = []
+    for raw in [story.persona, story.journey]:
+        if not raw:
+            continue
+        normalized = str(raw).strip().lower().replace(" ", "-")
+        if normalized:
+            labels.append(normalized[:255])
+    return labels
+
+
+def _build_issue_description(*, run_id: str, story: Any, external_sync_key: str) -> str:
+    ac_lines = []
+    for idx, criterion in enumerate(story.ac or [], start=1):
+        ac_lines.append(f"{idx}. {criterion}")
+
+    body_lines = [
+        f"Story ID: {story.story_id}",
+        f"Run ID: {run_id}",
+        f"External Sync Key: {external_sync_key}",
+        "",
+        "Objective:",
+        story.objective or "",
+        "",
+        "Story:",
+        story.story or "",
+        "",
+        "Acceptance Criteria:",
+        "\n".join(ac_lines) if ac_lines else "None",
+    ]
+    return "\n".join(body_lines).strip()
+
+
+@dataclass
+class _StoryLike:
+    story_id: str
+    title: str
+    objective: str
+    story: str
+    ac: list[Any]
+    persona: str
+    journey: str
