@@ -252,6 +252,9 @@ class JiraSyncService:
             )
 
     def _assert_not_already_pulled(self, *, db: DBSession, run_id: str) -> None:
+        if os.getenv("JIRA_ALLOW_REPEAT_PULLS", "0") == "1":
+            return
+
         existing_report = self._artifact_for_kind(db=db, run_id=run_id, kind=JIRA_PULL_REPORT_KIND)
         if existing_report is not None:
             raise JiraSyncError(

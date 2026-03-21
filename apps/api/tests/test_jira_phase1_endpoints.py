@@ -287,3 +287,17 @@ def test_build_custom_fields_maps_story_metadata(monkeypatch):
     assert fields["customfield_10005"] == "run-xyz"
     assert fields["customfield_10006"] == "story-001"
     assert fields["customfield_10007"] == "run-xyz:story-001"
+
+
+def test_jira_service_allows_repeat_pull_when_flag_enabled(monkeypatch):
+    run = SimpleNamespace(status="persisted_storage")
+    artifacts = [SimpleNamespace(kind="jira_pull_report_json")]
+    stories = []
+    db = _FakeDB(run=run, artifacts=artifacts, stories=stories)
+    provider = SimpleNamespace(project_key="HE", validate_config=lambda: None)
+    service = JiraSyncService(provider=provider)
+
+    monkeypatch.setenv("JIRA_ALLOW_REPEAT_PULLS", "1")
+
+    # Should not raise when bypass flag is enabled.
+    service._assert_not_already_pulled(db=db, run_id="run-xyz")
