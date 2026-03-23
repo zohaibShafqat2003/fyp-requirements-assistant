@@ -24,7 +24,7 @@ class JiraPullRequestOptions(BaseModel):
     board_id: int | None = Field(default=None, ge=1)
     epic_name_prefix: str | None = None
     sprint_name_prefix: str | None = None
-    epic_link_mode: Literal["parent", "epic_link"] = "epic_link"
+    epic_link_mode: Literal["parent", "epic_link"] = "parent"
 
 
 class JiraPlanItem(BaseModel):

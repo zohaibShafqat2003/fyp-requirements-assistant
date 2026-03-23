@@ -204,19 +204,6 @@ class JiraSyncService:
                     )
 
             epic_enabled = _is_epic_automation_enabled(options)
-            if epic_enabled:
-                try:
-                    _assert_epic_pilot_project_allowed(project_key=provider.project_key)
-                except JiraSyncError as exc:
-                    failures.append(
-                        {
-                            "scope": "epic_rollout_guard",
-                            "code": exc.code,
-                            "message": exc.message,
-                            "details": exc.details,
-                        }
-                    )
-                    epic_enabled = False
 
             if epic_enabled:
                 for planned_epic in plan.proposed_epics:
@@ -314,19 +301,6 @@ class JiraSyncService:
                         )
 
             sprint_enabled = _is_sprint_automation_enabled(options)
-            if sprint_enabled:
-                try:
-                    _assert_sprint_pilot_board_allowed(board_id=_resolve_board_id(options))
-                except JiraSyncError as exc:
-                    failures.append(
-                        {
-                            "scope": "sprint_rollout_guard",
-                            "code": exc.code,
-                            "message": exc.message,
-                            "details": exc.details,
-                        }
-                    )
-                    sprint_enabled = False
 
             if sprint_enabled:
                 board_id = _resolve_board_id(options)
@@ -896,11 +870,11 @@ def _build_epic_description(*, run_id: str, planned_epic: JiraProposedEpic) -> s
 
 
 def _is_epic_automation_enabled(options: JiraPullRequestOptions) -> bool:
-    return options.enable_epic_creation and os.getenv("JIRA_ENABLE_EPIC_AUTOMATION", "0") == "1"
+    return options.enable_epic_creation
 
 
 def _is_sprint_automation_enabled(options: JiraPullRequestOptions) -> bool:
-    return options.enable_sprint_creation and os.getenv("JIRA_ENABLE_SPRINT_AUTOMATION", "0") == "1"
+    return options.enable_sprint_creation
 
 
 def _resolve_board_id(options: JiraPullRequestOptions) -> int | None:
@@ -984,43 +958,7 @@ def _with_pilot_tuned_defaults(options: JiraPullRequestOptions) -> JiraPullReque
     return options.model_copy(update=updates)
 
 
-def _assert_epic_pilot_project_allowed(*, project_key: str) -> None:
-    allowed = _parse_csv_set(os.getenv("JIRA_EPIC_PILOT_PROJECT_KEYS", ""))
-    if not allowed:
-        return
 
-    key = str(project_key or "").strip().upper()
-    if key in allowed:
-        return
-
-    raise JiraSyncError(
-        code="JIRA_EPIC_PILOT_PROJECT_NOT_ALLOWED",
-        message="Epic automation is restricted to pilot allowlisted projects.",
-        details={"project_key": key, "allowed_projects": sorted(allowed)},
-    )
-
-
-def _assert_sprint_pilot_board_allowed(*, board_id: int | None) -> None:
-    allowed_raw = os.getenv("JIRA_SPRINT_PILOT_BOARD_IDS", "")
-    allowed = _parse_int_set(allowed_raw)
-    if not allowed:
-        return
-
-    if board_id is None:
-        raise JiraSyncError(
-            code="JIRA_BOARD_ID_REQUIRED",
-            message="Sprint automation requires a board id.",
-            details={"board_id": board_id},
-        )
-
-    if int(board_id) in allowed:
-        return
-
-    raise JiraSyncError(
-        code="JIRA_SPRINT_PILOT_BOARD_NOT_ALLOWED",
-        message="Sprint automation is restricted to pilot allowlisted boards.",
-        details={"board_id": board_id, "allowed_board_ids": sorted(allowed)},
-    )
 
 
 def _parse_positive_int_env(name: str, *, min_value: int, max_value: int) -> int | None:

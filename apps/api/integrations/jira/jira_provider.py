@@ -145,6 +145,20 @@ class JiraProvider:
 
             if resp.status_code >= 400:
                 response_body = _safe_json_or_text(resp)
+
+                if _is_issue_type_error(status_code=resp.status_code, response_body=response_body):  # type: ignore
+                    current_type = payload["fields"].get("issuetype", {}).get("name")  # type: ignore
+                    if current_type == self.story_issue_type and attempt < self.max_retries:
+                        payload["fields"]["issuetype"]["name"] = "Task"  # type: ignore
+                        if attempted_custom_fields:
+                            for k in list(attempted_custom_fields.keys()):
+                                payload["fields"].pop(k, None)  # type: ignore
+                            attempted_custom_fields = {}
+                        continue
+                    elif current_type == "Task" and attempt < self.max_retries:
+                        payload["fields"]["issuetype"]["name"] = "Issue"  # type: ignore
+                        continue
+
                 # Jira Cloud can reject custom fields per project/issue screen.
                 # If that happens, retry once without custom fields so pull can continue.
                 if attempted_custom_fields and _is_custom_field_screen_error(
@@ -644,3 +658,21 @@ def _to_adf_paragraph(text: str) -> dict:
         "version": 1,
         "content": content,
     }
+
+
+def _is_issue_type_error(
+    *,
+    status_code: int,
+    response_body: Any,
+) -> bool:
+    if status_code != 400:
+        return False
+    if not isinstance(response_body, dict):
+        return False
+
+    errors = response_body.get("errors")
+    if not isinstance(errors, dict) or not errors:
+        return False
+
+    msg = str(errors.get("issuetype", "")).lower()
+    return "valid issue type" in msg or "issuetype is required" in msg

@@ -1,0 +1,8 @@
+{
+  "source_directories": [
+    "apps/api"
+  ],
+  "search_path": [
+    "apps/api"
+  ]
+}
