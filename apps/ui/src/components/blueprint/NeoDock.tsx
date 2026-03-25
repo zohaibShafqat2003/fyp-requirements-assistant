@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { motion } from "framer-motion";
 import { LayoutDashboard, Network, Layers, Target, Activity } from "lucide-react";

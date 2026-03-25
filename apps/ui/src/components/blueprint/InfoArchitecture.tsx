@@ -1,5 +1,5 @@
 // apps/ui/src/components/blueprint/InfoArchitecture.tsx
-import { Network, Navigation } from "lucide-react";
+import { Network, Navigation, ChevronRight } from "lucide-react";
 import type { InformationArchitecture } from "@/types/blueprint";
 
 interface InfoArchitectureProps {
@@ -11,72 +11,75 @@ export function InfoArchitecture({ ia }: InfoArchitectureProps) {
   const navigation = ia.navigation ?? [];
 
   return (
-    <div className="rounded-xl border border-white/5 bg-zinc-900/40 overflow-hidden shadow-sm">
-      {/* Header */}
-      <div className="flex items-center gap-3 px-6 py-4 bg-zinc-900/40 border-b border-white/5">
-        <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_0_8px_rgba(59,130,246,0.2)]">
-          <Network className="h-4 w-4 text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.5)]" />
+    <div className="space-y-12">
+      {/* ── Hierarchy Mapping ── */}
+      <div className="space-y-6">
+        <div className="flex items-center gap-3 px-1">
+          <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,1)]" />
+          <h3 className="text-[11px] font-black text-zinc-500 uppercase tracking-[0.3em]">Hierarchical Segmentation</h3>
+          <div className="h-px flex-1 bg-white/5 ml-4" />
         </div>
-        <h3 className="text-[13px] font-bold text-zinc-100 uppercase tracking-widest">Information Architecture</h3>
-        <span className="ml-auto text-[10px] uppercase font-bold text-zinc-500 tracking-wider">
-          {sections.length} Section{sections.length !== 1 ? "s" : ""}
-        </span>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {sections.map((section, i) => (
+            <div
+              key={section.name ?? i}
+              className="group relative p-6 rounded-2xl border border-white/5 bg-zinc-900/40 hover:bg-zinc-900/60 hover:border-emerald-500/30 transition-all duration-500 shadow-xl ring-1 ring-white/5"
+            >
+              <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-30 transition-opacity">
+                <Network className="w-12 h-12 text-emerald-500" />
+              </div>
+              
+              <div className="flex items-center gap-4 mb-4">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-[11px] font-black text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.1)] group-hover:scale-110 group-hover:bg-emerald-500/20 transition-all">
+                  {String(i + 1).padStart(2, "0")}
+                </div>
+                <h4 className="text-[14px] font-black text-zinc-100 uppercase tracking-widest">{section.name}</h4>
+              </div>
+              
+              {section.purpose && (
+                <p className="text-[12px] font-bold text-zinc-500 leading-relaxed uppercase tracking-tight group-hover:text-zinc-400 transition-colors">
+                  {section.purpose}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
 
-      <div className="p-6 space-y-7">
-        {/* IA Sections */}
-        {sections.length > 0 && (
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-3.5">
-              Sections
-            </p>
-            <div className="flex flex-wrap gap-3">
-              {sections.map((section, i) => (
-                <div
-                  key={section.name ?? i}
-                  className="flex items-start gap-3 rounded-xl bg-zinc-900/50 hover:bg-zinc-800/40 transition-colors border border-white/5 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)] px-4 py-3 max-w-xs"
-                >
-                  <div className="shrink-0 w-6 h-6 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center mt-0.5 shadow-sm">
-                    <span className="text-[10px] font-black text-blue-400">{i + 1}</span>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-bold text-zinc-200 leading-snug">
-                      {section.name}
-                    </p>
-                    {section.purpose && (
-                      <p className="text-[11px] font-medium text-zinc-400 mt-1 leading-snug">
-                        {section.purpose}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+      {/* ── Navigation Conduit ── */}
+      {navigation.length > 0 && (
+        <div className="space-y-6">
+          <div className="flex items-center gap-3 px-1">
+            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,1)]" />
+            <h3 className="text-[11px] font-black text-zinc-500 uppercase tracking-[0.3em]">Access Path Blueprint</h3>
+            <div className="h-px flex-1 bg-white/5 ml-4" />
           </div>
-        )}
 
-        {/* Navigation */}
-        {navigation.length > 0 && (
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-3.5 flex items-center gap-2">
-              <Navigation className="h-3.5 w-3.5 text-blue-400" />
-              Navigation Flow
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              {navigation.map((item, i) => (
-                <div key={item + i} className="flex items-center gap-2">
-                  <div className="flex items-center gap-1.5 rounded-md border border-white/5 bg-zinc-900/40 px-3.5 py-1.5 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]">
-                    <span className="text-[12px] font-bold text-zinc-300 tracking-wide">{item}</span>
+          <div className="p-8 rounded-3xl border border-white/5 bg-zinc-950/60 flex flex-wrap items-center gap-4 relative overflow-hidden shadow-inner">
+             {/* Abstract background graphics */}
+             <div className="absolute inset-0 opacity-[0.03] pointer-events-none">
+                <div className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_20%_30%,#10b981_0%,transparent_50%)]" />
+             </div>
+
+            {navigation.map((item, i) => (
+              <div key={item + i} className="flex items-center gap-4 group">
+                <div className="relative">
+                  <div className="px-5 py-2.5 rounded-xl border border-white/10 bg-zinc-900 shadow-2xl group-hover:border-emerald-500/40 group-hover:shadow-[0_0_20px_rgba(16,185,129,0.15)] transition-all duration-300">
+                    <span className="text-[12px] font-black text-zinc-200 uppercase tracking-[0.1em] group-hover:text-white transition-colors">{item}</span>
                   </div>
-                  {i < navigation.length - 1 && (
-                    <span className="text-zinc-600 font-bold px-1 select-none">→</span>
-                  )}
                 </div>
-              ))}
-            </div>
+                {i < navigation.length - 1 && (
+                  <div className="flex items-center">
+                    <div className="w-6 h-[2px] bg-gradient-to-r from-emerald-500/40 to-emerald-500/10" />
+                    <ChevronRight className="w-3.5 h-3.5 text-emerald-500/40 animate-pulse" />
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
