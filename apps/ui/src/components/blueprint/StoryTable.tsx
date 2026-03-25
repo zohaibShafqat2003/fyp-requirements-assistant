@@ -157,27 +157,28 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
     <div className="h-full flex flex-col overflow-hidden">
 
       {/* ── Header bar ───────────────────────────────────────────────── */}
-      <div className="shrink-0 px-6 py-5 border-b border-slate-700/50 bg-slate-900/30">
-        <div className="flex items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-blue-500/15 border border-blue-500/20">
-              <ClipboardList className="h-4.5 w-4.5 text-blue-400" />
+      <div className="shrink-0 px-8 py-6 border-b border-white/5 bg-zinc-950/60 relative overflow-hidden">
+        <div className="absolute inset-0 bg-blue-500/[0.03] animate-pulse pointer-events-none" />
+        <div className="flex items-center justify-between gap-6 relative z-10">
+          <div className="flex items-center gap-4">
+            <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-blue-600/10 border border-blue-500/20 shadow-[0_0_15px_rgba(59,130,246,0.15)] ring-1 ring-blue-500/20">
+              <ClipboardList className="h-5 w-5 text-blue-400 drop-shadow-sm" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-slate-50">User Stories</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {journeyGroups.length} journey{journeyGroups.length !== 1 ? "s" : ""} &middot; grouped by user flow
+              <h2 className="text-sm font-black text-white tracking-[0.1em] uppercase">Requirements Engine</h2>
+              <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mt-1">
+                {journeyGroups.length} Active Journeys &middot; {stories.length} Unit Specs
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <Button
               size="sm"
               variant="outline"
               onClick={() => setShowJiraForm((v) => !v)}
-              className="border-cyan-400/40 text-cyan-300"
+              className="bg-blue-500/5 border-blue-500/30 text-blue-400 hover:bg-blue-500/10 hover:border-blue-500/50 font-black text-[10px] tracking-widest uppercase transition-all"
             >
-              JIRA PULL
+              JIRA SYNC
             </Button>
             <StoryFilter
               value={filter}
@@ -304,33 +305,34 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
                 {/* Journey heading */}
                 <button
                   onClick={() => toggleJourney(journey)}
-                  className="w-full flex items-center gap-3 px-5 py-3.5 bg-slate-800/40 hover:bg-slate-800/60 transition-colors text-left border-b border-slate-700/30"
+                  className="w-full flex items-center gap-3 px-5 py-3.5 bg-zinc-900/60 hover:bg-zinc-800/80 transition-all text-left border-b border-white/5 border-l-2 border-blue-500/30 group/journey"
                 >
-                  <div className="flex items-center justify-center w-6 h-6 rounded-md bg-indigo-500/10">
+                  <div className="flex items-center justify-center w-6 h-6 rounded-md bg-blue-500/10 border border-blue-500/20 shadow-[0_0_10px_rgba(59,130,246,0.1)]">
                     {isCollapsed ? (
-                      <ChevronRight className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+                      <ChevronRight className="h-3.5 w-3.5 text-blue-400 shrink-0" />
                     ) : (
-                      <ChevronDown className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+                      <ChevronDown className="h-3.5 w-3.5 text-blue-400 shrink-0" />
                     )}
                   </div>
-                  <Layers className="h-3.5 w-3.5 text-slate-500" />
-                  <span className="text-sm font-semibold tracking-wide text-slate-200">
+                  <Layers className="h-3.5 w-3.5 text-blue-500/50 group-hover/journey:text-blue-400 transition-colors" />
+                  <span className="text-sm font-black tracking-widest uppercase text-zinc-100 drop-shadow-sm">
                     {formatJourney(journey)}
                   </span>
-                  <span className="ml-auto text-xs font-medium text-slate-500 bg-slate-800/60 px-2.5 py-0.5 rounded-full">
+                  <span className="ml-auto text-[10px] font-black tabular-nums text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-lg shadow-sm">
                     {journeyStories.length}{" "}
-                    stor{journeyStories.length !== 1 ? "ies" : "y"}
+                    {journeyStories.length !== 1 ? "UNITS" : "UNIT"}
                   </span>
                 </button>
 
                 {/* Column headers row inside each journey group */}
                 {!isCollapsed && (
                   <>
-                    <div className="px-5 py-2 border-b border-slate-700/20 grid grid-cols-[90px_1fr_64px_28px] gap-4">
-                      {(["ID", "STORY", "PRIORITY", ""] as const).map((h) => (
+                    <div className="px-5 py-2.5 border-b border-white/5 bg-zinc-950/40 relative grid grid-cols-[90px_1fr_64px_28px] gap-4">
+                      <div className="absolute inset-0 bg-blue-500/[0.02] pointer-events-none" />
+                      {(["UID", "SPECIFICATION", "STATUS", ""] as const).map((h) => (
                         <span
                           key={h}
-                          className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase"
+                          className="text-[9px] font-black tracking-[0.2em] text-zinc-500 uppercase relative z-10"
                         >
                           {h}
                         </span>

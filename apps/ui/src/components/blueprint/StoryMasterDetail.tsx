@@ -215,13 +215,13 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
             journeyGroups.map(([journey, groupStories], idx) => (
               <div key={journey}>
                 {/* Visual Category Divider */}
-                <div className={cn("sticky top-0 bg-zinc-950/95 backdrop-blur-md z-10 px-4 py-2.5 flex items-center gap-3", idx > 0 && "mt-2")}>
-                  <div className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-zinc-700/80" />
-                    <span className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">{formatJourney(journey)}</span>
+                <div className={cn("sticky top-0 bg-zinc-950/98 backdrop-blur-xl z-20 px-5 py-3 flex items-center gap-3", idx > 0 && "mt-4")}>
+                  <div className="flex items-center gap-2.5 px-0.5">
+                    <div className="w-1.5 h-1.5 rounded-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.8)] border border-white/10 ring-1 ring-blue-500/20" />
+                    <span className="text-[10px] font-black uppercase tracking-[0.25em] text-blue-400/80 drop-shadow-sm">{formatJourney(journey)}</span>
                   </div>
-                  <div className="h-px flex-1 bg-gradient-to-r from-zinc-800/60 to-transparent" />
-                  <span className="text-[9px] font-black bg-zinc-900 border border-zinc-800/80 text-zinc-500 px-1.5 py-0.5 rounded-md shadow-sm">{groupStories.length}</span>
+                  <div className="h-px flex-1 bg-gradient-to-r from-blue-500/20 via-blue-500/5 to-transparent" />
+                  <span className="text-[9px] font-black bg-blue-500/10 border border-blue-500/20 text-blue-400 px-2 py-0.5 rounded shadow-sm">{groupStories.length}</span>
                 </div>
 
                 <div className="flex flex-col">
@@ -235,36 +235,36 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                         key={story.id}
                         onClick={() => setSelectedId(story.id)}
                         className={cn(
-                          "w-full text-left p-3.5 transition-all duration-300 relative flex items-start gap-3 group border-b border-white/[0.02] last:border-b-0",
+                          "w-full text-left p-4 transition-all duration-300 relative flex items-start gap-4 group border-b border-white/[0.03] last:border-b-0",
                           isSelected 
-                            ? "bg-blue-500/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]" 
-                            : "hover:bg-zinc-800/40"
+                            ? "bg-blue-500/5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]" 
+                            : "hover:bg-zinc-900/40"
                         )}
                       >
                         {/* Selected Glowing Indicator */}
                         {isSelected && (
-                          <motion.div layoutId="active-indicator" className="absolute left-0 top-0 bottom-0 w-[3px] bg-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.8)]" />
+                          <motion.div layoutId="active-indicator" className="absolute left-0 top-1/2 -translate-y-1/2 h-10 w-[4px] bg-blue-500 rounded-r-full shadow-[0_0_15px_rgba(59,130,246,1)] z-20" />
                         )}
                         {isSelected && (
-                          <div className="absolute inset-0 bg-gradient-to-r from-blue-500/5 to-transparent pointer-events-none" />
+                          <div className="absolute inset-0 bg-blue-500/5 backdrop-blur-3xl pointer-events-none" />
                         )}
 
-                        <div className="flex-1 min-w-0 flex flex-col gap-1.5 relative z-10">
-                          <span className={cn("text-[13px] font-bold line-clamp-2 leading-snug tracking-tight transition-colors", isSelected ? "text-zinc-100" : "text-zinc-300 group-hover:text-zinc-200")}>
+                        <div className="flex-1 min-w-0 flex flex-col gap-2 relative z-10 mx-1">
+                          <span className={cn("text-[14px] font-black leading-tight tracking-tight transition-colors uppercase", isSelected ? "text-white" : "text-zinc-400 group-hover:text-zinc-200")}>
                             {displayTitle}
                           </span>
-                          <div className="flex items-center gap-2.5 text-[10px] font-medium text-zinc-500">
-                            <span className="flex items-center gap-1.5 truncate">
-                              <User className="w-3 h-3 opacity-70" />
+                          <div className="flex items-center gap-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                            <span className="flex items-center gap-2 truncate">
+                              <User className="w-3.5 h-3.5 opacity-60 text-blue-500/50" />
                               {story.persona}
                             </span>
-                            <span className="text-zinc-700">&middot;</span>
-                            <span className={cn(pBadge.className, "px-1.5 py-0.5 rounded border text-[9px] font-black uppercase tracking-wider bg-opacity-10 border-opacity-20 shadow-sm")}>
+                            <span className="text-zinc-800 tracking-[0.5em]">&middot;</span>
+                            <span className={cn(pBadge.className, "px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-widest bg-opacity-10 border-opacity-30 shadow-sm")}>
                               {pBadge.label}
                             </span>
                           </div>
                         </div>
-                        {isSelected && <ChevronRight className="w-4 h-4 text-blue-400 shrink-0 self-center relative z-10 drop-shadow-[0_0_8px_rgba(59,130,246,0.5)]" />}
+                        {isSelected && <ChevronRight className="w-4 h-4 text-blue-400 shrink-0 self-center relative z-10 drop-shadow-[0_0_10px_rgba(59,130,246,0.6)]" />}
                       </button>
                     )
                   })}
@@ -281,66 +281,70 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
           {selectedStory ? (
             <motion.div
               key={selectedStory.id}
-              initial={{ opacity: 0, scale: 0.98, y: 15 }}
+              initial={{ opacity: 0, scale: 0.99, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.98, y: -15 }}
-              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-              className="flex-1 overflow-y-auto p-8 lg:p-14 space-y-10 max-w-5xl mx-auto w-full scrollbar-none"
+              exit={{ opacity: 0, scale: 0.99, y: -10 }}
+              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+              className="flex-1 overflow-y-auto p-8 lg:p-14 space-y-12 max-w-5xl mx-auto w-full scrollbar-none"
             >
               
               {/* Header */}
-              <div className="space-y-5">
-                <div className="flex flex-wrap gap-2.5 items-center">
-                  <span className="text-[10px] font-mono bg-zinc-900 border border-zinc-800/80 text-zinc-400 px-2 py-1 rounded-md shadow-sm select-all">{selectedStory.id}</span>
-                  <span className="text-[9px] font-black uppercase tracking-[0.2em] bg-blue-500/10 border border-blue-500/20 text-blue-400 px-2.5 py-1 rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">{formatJourney(selectedStory.journey)}</span>
+              <div className="space-y-6">
+                <div className="flex flex-wrap gap-3 items-center">
+                  <span className="text-[10px] font-black font-mono bg-zinc-900 border border-white/5 text-zinc-500 px-2.5 py-1 rounded-md shadow-inner select-all uppercase tracking-widest">{selectedStory.id}</span>
+                  <span className="text-[9px] font-black uppercase tracking-[0.25em] bg-blue-500/10 border border-blue-500/20 text-blue-400 px-3 py-1 rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] ring-1 ring-blue-500/20">{formatJourney(selectedStory.journey)}</span>
                 </div>
                 
-                <h1 className="text-[32px] font-black text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 via-zinc-200 to-zinc-400 tracking-tight leading-none drop-shadow-sm">
+                <h1 className="text-[36px] font-black text-white tracking-tight leading-[1.1] drop-shadow-2xl">
                   {selectedStory.title || "User Story"}
                 </h1>
                 
-                <div className="flex items-center gap-2.5 pt-1">
-                  <div className="flex items-center justify-center w-6 h-6 rounded-full bg-zinc-800 border border-zinc-700 shadow-sm">
-                    <User className="w-3 h-3 text-zinc-400" />
+                <div className="flex items-center gap-3 pt-2">
+                  <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 shadow-sm ring-1 ring-blue-500/10">
+                    <User className="w-3.5 h-3.5 text-blue-400" />
                   </div>
-                  <span className="font-bold text-[13px] text-zinc-300">{selectedStory.persona}</span>
+                  <span className="font-black text-[14px] text-zinc-300 uppercase tracking-widest">{selectedStory.persona}</span>
                 </div>
               </div>
 
               {/* The "As a" Statement Glass Panel */}
-              <div className="p-6 md:p-8 rounded-2xl border border-white/10 bg-zinc-900/60 backdrop-blur-xl relative overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_8px_32px_rgba(0,0,0,0.4)]">
+              <div className="p-8 md:p-10 rounded-3xl border border-white/10 bg-zinc-900/60 backdrop-blur-2xl relative overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.05)] ring-1 ring-white/5 group/panel">
+                <div className="absolute inset-0 bg-gradient-to-br from-blue-500/10 via-transparent to-transparent opacity-0 group-hover/panel:opacity-100 transition-opacity duration-700 pointer-events-none" />
                 {/* Background Giant Quote Icon */}
-                <div className="absolute -top-10 -left-6 text-[180px] font-serif text-blue-500/5 leading-none select-none pointer-events-none drop-shadow-[0_0_20px_rgba(59,130,246,0.1)]">
+                <div className="absolute -top-12 -left-8 text-[220px] font-serif text-blue-500/5 leading-none select-none pointer-events-none drop-shadow-[0_0_30px_rgba(59,130,246,0.2)] transition-transform group-hover/panel:scale-110 duration-700">
                   &ldquo;
                 </div>
                 <div className="relative z-10">
-                  <span className="inline-flex items-center gap-1.5 bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-md mb-4 text-[9px] font-black uppercase tracking-[0.25em] text-blue-400 shadow-sm">
-                    <div className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
-                    Requirement Statement
+                  <span className="inline-flex items-center gap-2 bg-blue-500/10 border border-blue-500/30 px-3 py-1.5 rounded-lg mb-6 text-[10px] font-black uppercase tracking-[0.3em] text-blue-400 shadow-lg ring-1 ring-blue-500/20">
+                    <div className="w-1.5 h-1.5 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(59,130,246,1)] animate-pulse" />
+                    Requirement Specification
                   </span>
-                  <p className="text-[17px] sm:text-[19px] text-zinc-300 leading-relaxed font-medium tracking-tight">
-                    <span className="text-blue-300 mr-1 italic">&ldquo;</span>
+                  <p className="text-[18px] sm:text-[22px] text-white leading-relaxed font-black tracking-tight drop-shadow-sm">
+                    <span className="text-blue-500 mr-2 italic opacity-60">&ldquo;</span>
                     {selectedStory.story}
-                    <span className="text-blue-300 ml-1 italic">&rdquo;</span>
+                    <span className="text-blue-500 ml-2 italic opacity-60">&rdquo;</span>
                   </p>
                 </div>
               </div>
 
               {/* Acceptance Criteria Bento */}
               {selectedStory.ac && selectedStory.ac.length > 0 && (
-                <div className="space-y-4">
-                  <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-zinc-500 flex items-center gap-2.5 ml-1">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    Acceptance Criteria
-                  </h3>
-                  <div className="grid grid-cols-1 gap-3">
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between px-1">
+                    <h3 className="text-[11px] font-black uppercase tracking-[0.3em] text-zinc-500 flex items-center gap-3">
+                      <CheckCircle2 className="w-4 h-4 text-blue-500 drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]" />
+                      Acceptance Criteria
+                    </h3>
+                    <div className="h-px flex-1 bg-white/5 ml-6" />
+                  </div>
+                  <div className="grid grid-cols-1 gap-4">
                     {selectedStory.ac.map((crit, i) => (
-                      <div key={i} className="flex gap-4 group p-4 rounded-xl border border-white/5 bg-zinc-900/40 hover:bg-zinc-900/60 hover:border-blue-500/30 transition-all duration-300 shadow-sm">
+                      <div key={i} className="flex gap-5 group p-5 rounded-2xl border border-white/5 bg-zinc-900/30 hover:bg-zinc-900/50 hover:border-blue-500/30 transition-all duration-500 shadow-xl ring-1 ring-white/5">
                         {/* Glorified Number Badge */}
-                        <span className="shrink-0 w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] flex items-center justify-center text-[12px] font-black text-blue-400 group-hover:scale-110 group-hover:bg-blue-500/20 transition-all">
+                        <span className="shrink-0 w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 shadow-[0_0_15px_rgba(59,130,246,0.1)] flex items-center justify-center text-[13px] font-black text-blue-400 group-hover:scale-110 group-hover:bg-blue-500/20 group-hover:text-white transition-all duration-300">
                           {i + 1}
                         </span>
-                        <span className="pt-0.5 text-[14px] font-medium text-zinc-300 leading-relaxed group-hover:text-zinc-200 transition-colors">
+                        <span className="pt-0.5 text-[15px] font-bold text-zinc-300 leading-relaxed group-hover:text-zinc-100 transition-colors">
                           {crit}
                         </span>
                       </div>
