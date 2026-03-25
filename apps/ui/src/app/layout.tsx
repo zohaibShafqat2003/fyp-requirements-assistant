@@ -15,10 +15,14 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
-      <body className={`${plusJakarta.variable} ${geistMono.variable} font-sans antialiased min-h-screen bg-page text-text-1`} suppressHydrationWarning>
+      <body className={`${plusJakarta.variable} ${geistMono.variable} font-sans antialiased h-screen overflow-hidden bg-page text-text-1`} suppressHydrationWarning>
         <ThemeProvider>
-          <NavBar />
-          {children}
+          <div className="flex flex-col h-full">
+            <NavBar />
+            <div className="flex-1 overflow-hidden">
+              {children}
+            </div>
+          </div>
         </ThemeProvider>
       </body>
     </html>

@@ -279,7 +279,8 @@ export const DOMAIN_CONFIGS: Record<DomainId, DomainConfig> = {
 /** Get config for a domain (with safe fallback). */
 export function getDomainConfig(domain: DomainId | string | undefined): DomainConfig | null {
   if (!domain) return null;
-  return DOMAIN_CONFIGS[domain as DomainId] ?? null;
+  const key = domain.trim().toLowerCase() as DomainId;
+  return DOMAIN_CONFIGS[key] ?? null;
 }
 
 /** Get module config by module_id from any domain. */

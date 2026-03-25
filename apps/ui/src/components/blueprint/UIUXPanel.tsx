@@ -19,28 +19,28 @@ export function UIUXPanel({ uiuxPack }: UIUXPanelProps) {
     (ia?.sections?.length ?? 0) > 0 || (ia?.navigation?.length ?? 0) > 0;
 
   return (
-    <div className="h-full flex flex-col overflow-hidden">
+    <div className="h-full flex flex-col overflow-hidden bg-zinc-950">
 
-      {/* ── Header ─────────────────────────────────────────────── */}
-      <div className="shrink-0 px-6 py-5 border-b border-slate-700/50 bg-slate-900/30">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-green-500/12 border border-green-500/20">
-            <Paintbrush className="h-4 w-4 text-green-400" />
+      {/* ── Header ── */}
+      <div className="shrink-0 px-8 py-7 border-b border-white/5 shadow-md bg-zinc-900/40 backdrop-blur-xl relative z-10 transition-all">
+        <div className="flex items-center gap-5">
+          <div className="flex items-center justify-center w-14 h-14 rounded-2xl bg-blue-500/10 border border-blue-500/20 shadow-[0_0_20px_rgba(59,130,246,0.2),inset_0_1px_0_rgba(255,255,255,0.1)] relative group-hover:scale-105 transition-transform">
+            <Paintbrush className="h-7 w-7 text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
           </div>
-          <div>
-            <h2 className="text-base font-semibold text-slate-50">UI/UX Specifications</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {screens.length} screen{screens.length !== 1 ? "s" : ""}
+          <div className="flex flex-col gap-0.5">
+            <h2 className="text-[20px] font-black text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 tracking-tight drop-shadow-sm">UI/UX Layer</h2>
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">
+              {screens.length} Screen{screens.length !== 1 ? "s" : ""} Selected
               {(ia?.sections?.length ?? 0) > 0 &&
-                ` · ${ia.sections.length} IA sections`}
-              {uiContracts.length > 0 && ` · ${uiContracts.length} contracts`}
+                ` · ${ia.sections.length} IA Sections`}
+              {uiContracts.length > 0 && ` · ${uiContracts.length} Contracts`}
             </p>
           </div>
         </div>
       </div>
 
-      {/* ── Scrollable content ──────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto px-4 py-5 space-y-5">
+      {/* ── Scrollable content ── */}
+      <div className="flex-1 overflow-y-auto px-6 py-6 space-y-8 scrollbar-none">
 
         {/* Information Architecture */}
         {hasIA && <InfoArchitecture ia={ia} />}
@@ -114,9 +114,11 @@ export function UIUXPanel({ uiuxPack }: UIUXPanelProps) {
 
         {/* Empty state */}
         {screens.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-56 text-slate-500 gap-3">
-            <Paintbrush className="h-10 w-10 opacity-20" />
-            <p className="text-sm">No screen specs available for this run.</p>
+          <div className="flex flex-col items-center justify-center h-[60vh] text-slate-500 gap-4">
+            <div className="w-20 h-20 rounded-full bg-slate-900/80 border border-slate-800 flex items-center justify-center">
+              <Paintbrush className="h-8 w-8 text-slate-600" />
+            </div>
+            <p className="text-sm font-semibold uppercase tracking-widest">No screen specs available</p>
           </div>
         )}
       </div>

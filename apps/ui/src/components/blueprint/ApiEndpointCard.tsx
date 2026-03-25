@@ -6,11 +6,11 @@ import { ChevronDown, ChevronRight, Lock } from "lucide-react";
 import type { ApiEndpoint } from "@/types/blueprint";
 
 const METHOD_COLORS: Record<string, string> = {
-  GET:    "bg-sky-500/20 text-sky-300 border border-sky-500/30",
-  POST:   "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30",
-  PUT:    "bg-amber-500/20 text-amber-300 border border-amber-500/30",
-  PATCH:  "bg-orange-500/20 text-orange-300 border border-orange-500/30",
-  DELETE: "bg-red-500/20 text-red-300 border border-red-500/30",
+  GET:    "bg-sky-500/10 text-sky-400 border border-sky-500/20 shadow-[0_0_8px_rgba(14,165,233,0.15)]",
+  POST:   "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-[0_0_8px_rgba(16,185,129,0.15)]",
+  PUT:    "bg-amber-500/10 text-amber-400 border border-amber-500/20 shadow-[0_0_8px_rgba(245,158,11,0.15)]",
+  PATCH:  "bg-orange-500/10 text-orange-400 border border-orange-500/20 shadow-[0_0_8px_rgba(249,115,22,0.15)]",
+  DELETE: "bg-red-500/10 text-red-400 border border-red-500/20 shadow-[0_0_8px_rgba(239,68,68,0.15)]",
 };
 
 export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
@@ -30,89 +30,79 @@ export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
   );
 
   return (
-    <div className="rounded-lg border border-slate-700/50 bg-slate-800/40 overflow-hidden">
+    <div className="rounded-xl border border-white/5 bg-zinc-900/40 overflow-hidden shadow-sm transition-colors hover:border-zinc-700/60">
       {/* Header — always visible */}
       <button
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-slate-700/30 transition-colors"
+        className="w-full flex items-center gap-4 px-5 py-4 text-left hover:bg-zinc-800/30 transition-colors"
       >
         <span
-          className={`shrink-0 rounded px-2 py-0.5 text-xs font-bold font-mono ${methodColor}`}
+          className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] tracking-wider uppercase font-black ${methodColor}`}
         >
           {endpoint.method?.toUpperCase()}
         </span>
-        <span className="font-mono text-sm text-slate-200 flex-1 truncate">
+        <span className="font-mono text-[13px] font-bold text-zinc-200 flex-1 truncate">
           {endpoint.path}
         </span>
         {(endpoint.authz ?? []).length > 0 && (
           <Lock className="shrink-0 h-3.5 w-3.5 text-amber-400" />
         )}
-        {open ? (
-          <ChevronDown className="shrink-0 h-4 w-4 text-slate-500" />
-        ) : (
-          <ChevronRight className="shrink-0 h-4 w-4 text-slate-500" />
-        )}
+        <div className="w-6 h-6 rounded-full bg-zinc-800/40 flex items-center justify-center border border-zinc-700/50">
+          {open ? (
+            <ChevronDown className="shrink-0 h-4 w-4 text-zinc-400" />
+          ) : (
+            <ChevronRight className="shrink-0 h-4 w-4 text-zinc-400" />
+          )}
+        </div>
       </button>
 
       {/* Purpose line */}
       {endpoint.purpose && (
-        <p className="px-4 pb-2 text-xs text-slate-400 leading-relaxed">
+        <p className="px-5 pb-3 pt-0 text-[12px] font-medium text-zinc-400 leading-relaxed">
           {endpoint.purpose}
         </p>
       )}
 
       {/* Expanded detail */}
       {open && (
-        <div className="border-t border-slate-700/50 px-4 py-3 space-y-3">
+        <div className="border-t border-white/5 bg-zinc-950/40 px-5 py-5 space-y-6">
           {/* Auth roles */}
           {(endpoint.authz ?? []).length > 0 && (
-            <div className="flex flex-wrap gap-1.5 items-center">
-              <span className="text-xs text-slate-500 mr-1">Auth:</span>
-              {endpoint.authz.map((role) => (
-                <span
-                  key={role}
-                  className="rounded px-1.5 py-0.5 text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/25"
-                >
-                  {role}
-                </span>
-              ))}
-            </div>
+             <div className="flex flex-wrap gap-2 items-center">
+               <span className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600 mr-1.5">Authorization:</span>
+               {endpoint.authz.map((role) => (
+                 <span
+                   key={role}
+                   className="rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/20 shadow-[0_0_8px_rgba(245,158,11,0.15)]"
+                 >
+                   {role}
+                 </span>
+               ))}
+             </div>
           )}
 
           {/* Request schema */}
           {reqEntries.length > 0 && (
             <div>
-              <p className="text-xs font-semibold text-slate-400 mb-1.5">
-                Request
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-2.5">
+                Payload Schema
               </p>
-              <div className="rounded bg-slate-900/60 border border-slate-700/40 overflow-hidden">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-700/40">
-                      <th className="px-3 py-1.5 text-left text-slate-500 font-medium">
-                        field
-                      </th>
-                      <th className="px-3 py-1.5 text-left text-slate-500 font-medium">
-                        type
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {reqEntries.map(([field, type]) => (
-                      <tr
-                        key={field}
-                        className="border-b border-slate-800/60 last:border-0"
-                      >
-                        <td className="px-3 py-1.5 font-mono text-slate-300">
-                          {field}
-                        </td>
-                        <td className="px-3 py-1.5 font-mono text-violet-400">
-                          {type}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="rounded-xl bg-zinc-950 border border-white/5 overflow-hidden shadow-[inset_0_2px_8px_rgba(0,0,0,0.5)]">
+                <div className="flex flex-col">
+                  {reqEntries.map(([field, type]) => (
+                    <div
+                      key={field}
+                      className="flex items-center justify-between px-4 py-2 border-b border-white/5 last:border-0"
+                    >
+                      <span className="font-mono text-[12px] font-bold text-zinc-300">
+                        {field}
+                      </span>
+                      <span className="font-mono text-[11px] font-black tracking-widest text-violet-400 bg-violet-500/10 px-2 py-0.5 rounded border border-violet-500/20 uppercase">
+                        {type}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -120,44 +110,32 @@ export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
           {/* Response schema */}
           {resEntries.length > 0 && (
             <div>
-              <p className="text-xs font-semibold text-slate-400 mb-1.5">
-                Response
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-2.5">
+                Response Schema
               </p>
-              <div className="rounded bg-slate-900/60 border border-slate-700/40 overflow-hidden">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-700/40">
-                      <th className="px-3 py-1.5 text-left text-slate-500 font-medium">
-                        field
-                      </th>
-                      <th className="px-3 py-1.5 text-left text-slate-500 font-medium">
-                        type
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {resEntries.map(([field, type]) => (
-                      <tr
-                        key={field}
-                        className="border-b border-slate-800/60 last:border-0"
-                      >
-                        <td className="px-3 py-1.5 font-mono text-slate-300">
-                          {field}
-                        </td>
-                        <td className="px-3 py-1.5 font-mono text-emerald-400">
-                          {type}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="rounded-xl bg-zinc-950 border border-white/5 overflow-hidden shadow-[inset_0_2px_8px_rgba(0,0,0,0.5)]">
+                <div className="flex flex-col">
+                  {resEntries.map(([field, type]) => (
+                    <div
+                      key={field}
+                      className="flex items-center justify-between px-4 py-2 border-b border-white/5 last:border-0"
+                    >
+                      <span className="font-mono text-[12px] font-bold text-zinc-300">
+                        {field}
+                      </span>
+                      <span className="font-mono text-[11px] font-black tracking-widest text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 uppercase">
+                        {type}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
 
           {/* Empty schemas fallback */}
           {reqEntries.length === 0 && resEntries.length === 0 && (
-            <p className="text-xs text-slate-600 italic">No schema defined.</p>
+            <p className="text-[11px] font-medium text-zinc-600 italic">No inbound or outbound schema modeled.</p>
           )}
         </div>
       )}

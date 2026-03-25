@@ -23,40 +23,40 @@ export function DesignTokens({ tokens }: DesignTokensProps) {
   if (!hasContent) return null;
 
   return (
-    <div className="rounded-xl border border-slate-700/40 bg-slate-900/40 overflow-hidden">
-      <div className="flex items-center gap-3 px-5 py-3.5 bg-slate-800/40 border-b border-slate-700/30">
-        <div className="flex items-center justify-center w-7 h-7 rounded-md bg-pink-500/10 border border-pink-500/20">
-          <Palette className="h-3.5 w-3.5 text-pink-400" />
+    <div className="rounded-xl border border-white/5 bg-zinc-900/40 overflow-hidden shadow-sm">
+      <div className="flex items-center gap-3 px-6 py-4 bg-zinc-900/40 border-b border-white/5">
+        <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_0_8px_rgba(59,130,246,0.2)]">
+          <Palette className="h-4 w-4 text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.5)]" />
         </div>
-        <h3 className="text-sm font-semibold text-slate-100">Design Tokens</h3>
+        <h3 className="text-[13px] font-bold text-zinc-100 uppercase tracking-widest">Design Tokens</h3>
       </div>
 
-      <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
 
         {/* Colors */}
         {colors.length > 0 && (
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-              <Palette className="h-3 w-3" />
-              Colors ({colors.length})
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-3.5 flex items-center gap-2">
+              <Palette className="h-3.5 w-3.5 text-blue-400" />
+              Color Palette ({colors.length})
             </p>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {colors.map((token, i) => {
                 const color = extractColor(token);
                 return (
                   <div
                     key={i}
-                    className="flex items-center gap-2.5 rounded-md bg-slate-800/50 border border-slate-700/30 px-3 py-2"
+                    className="flex items-center gap-3 rounded-lg bg-zinc-900/50 border border-white/5 px-3.5 py-2.5 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]"
                   >
                     {color ? (
                       <div
-                        className="w-5 h-5 rounded-md border border-slate-600/40 shrink-0"
+                        className="w-5 h-5 rounded-md border border-white/10 shrink-0 shadow-inner"
                         style={{ backgroundColor: color }}
                       />
                     ) : (
-                      <div className="w-5 h-5 rounded-md border border-slate-700/40 bg-slate-700/40 shrink-0" />
+                      <div className="w-5 h-5 rounded-md border border-white/5 bg-zinc-800/40 shrink-0" />
                     )}
-                    <span className="text-xs text-slate-300 truncate">{token}</span>
+                    <span className="text-[12px] font-mono tracking-wide text-zinc-300 truncate">{token}</span>
                   </div>
                 );
               })}
@@ -67,18 +67,18 @@ export function DesignTokens({ tokens }: DesignTokensProps) {
         {/* Typography */}
         {typography.length > 0 && (
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-              <Type className="h-3 w-3" />
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-3.5 flex items-center gap-2">
+              <Type className="h-3.5 w-3.5 text-blue-400" />
               Typography ({typography.length})
             </p>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {typography.map((token, i) => (
                 <div
                   key={i}
-                  className="flex items-center gap-2 rounded-md bg-slate-800/50 border border-slate-700/30 px-3 py-2"
+                  className="flex items-center gap-3 rounded-lg bg-zinc-900/50 border border-white/5 px-3.5 py-2.5 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]"
                 >
-                  <Type className="h-3.5 w-3.5 text-blue-400 shrink-0" />
-                  <span className="text-xs text-slate-300 truncate">{token}</span>
+                  <Type className="h-4 w-4 text-blue-400 opacity-60 shrink-0" />
+                  <span className="text-[12px] font-medium text-zinc-300 truncate">{token}</span>
                 </div>
               ))}
             </div>
@@ -88,18 +88,18 @@ export function DesignTokens({ tokens }: DesignTokensProps) {
         {/* Spacing */}
         {spacing.length > 0 && (
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-              <Ruler className="h-3 w-3" />
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-3.5 flex items-center gap-2">
+              <Ruler className="h-3.5 w-3.5 text-blue-400" />
               Spacing ({spacing.length})
             </p>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {spacing.map((token, i) => (
                 <div
                   key={i}
-                  className="flex items-center gap-2 rounded-md bg-slate-800/50 border border-slate-700/30 px-3 py-2"
+                  className="flex items-center gap-3 rounded-lg bg-zinc-900/50 border border-white/5 px-3.5 py-2.5 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]"
                 >
-                  <Ruler className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                  <span className="text-xs text-slate-300 truncate">{token}</span>
+                  <Ruler className="h-4 w-4 text-blue-400 opacity-60 shrink-0" />
+                  <span className="text-[12px] font-mono tracking-wider text-zinc-300 truncate">{token}</span>
                 </div>
               ))}
             </div>

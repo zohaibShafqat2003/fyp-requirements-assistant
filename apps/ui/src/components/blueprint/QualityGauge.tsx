@@ -52,7 +52,7 @@ export function QualityGauge({ score, size = 120 }: Props) {
         <path
           d={trackPath}
           fill="none"
-          stroke="#334155" /* slate-700 */
+          stroke="rgba(255,255,255,0.05)" /* zinc-800 equivalent */
           strokeWidth="8"
           strokeLinecap="round"
         />
@@ -69,17 +69,18 @@ export function QualityGauge({ score, size = 120 }: Props) {
         {/* Center percentage */}
         <text
           x={cx}
-          y={cy + 6}
+          y={cy + 8}
           textAnchor="middle"
-          fontSize="20"
-          fontWeight="bold"
+          fontSize="24"
+          fontWeight="900"
           fill={color}
-          fontFamily="monospace"
+          style={{ letterSpacing: "-0.05em" }}
+          className="drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
         >
           {pct}%
         </text>
       </svg>
-      <p className="text-xs text-slate-400 font-medium">Quality Score</p>
+      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600 mt-2">Sys Quality</p>
     </div>
   );
 }

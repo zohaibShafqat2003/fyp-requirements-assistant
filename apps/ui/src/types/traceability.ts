@@ -21,6 +21,7 @@ export type ScreenNodeData = {
   componentCount: number;
   components: string[];
   permissions: string[];
+  domain?: string;
 };
 
 export type ApiNodeData = {
