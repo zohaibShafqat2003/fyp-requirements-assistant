@@ -18,13 +18,15 @@ import { DesignTokens } from "./DesignTokens";
 import { ScreenCard } from "./ScreenCard";
 import { UIContractCard } from "./UIContractCard";
 import type { UIUXPack } from "@/types/blueprint";
+import type { BlueprintData } from "@/types/blueprint";
 import { cn } from "@/lib/utils";
 
 interface UIUXPanelProps {
   uiuxPack: UIUXPack;
+  data: BlueprintData;
 }
 
-export function UIUXPanel({ uiuxPack }: UIUXPanelProps) {
+export function UIUXPanel({ uiuxPack, data }: UIUXPanelProps) {
   const screens = uiuxPack.screens ?? [];
   const risks = uiuxPack.risks ?? [];
   const uiContracts = uiuxPack.ui_contracts ?? [];
@@ -236,7 +238,12 @@ export function UIUXPanel({ uiuxPack }: UIUXPanelProps) {
                     </div>
                     <div className="space-y-4">
                       {uiContracts.filter(c => c.screen_name === activeScreen.name).map((contract) => (
-                        <UIContractCard key={contract.screen_name} contract={contract} />
+                        <UIContractCard 
+                          key={contract.screen_name} 
+                          contract={contract} 
+                          blueprintData={data}
+                          screenSpec={activeScreen}
+                        />
                       ))}
                     </div>
                   </div>

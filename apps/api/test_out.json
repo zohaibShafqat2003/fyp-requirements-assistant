@@ -1,0 +1,15 @@
+{
+  "content": [
+    {
+      "text": "{\"name\":\"projects/7490150567311126644\",\"title\":\"FYP-Blueprint\",\"visibility\":\"PRIVATE\",\"projectType\":\"PROJECT_DESIGN\",\"origin\":\"STITCH\"}",
+      "type": "text"
+    }
+  ],
+  "structuredContent": {
+    "name": "projects/7490150567311126644",
+    "origin": "STITCH",
+    "projectType": "PROJECT_DESIGN",
+    "title": "FYP-Blueprint",
+    "visibility": "PRIVATE"
+  }
+}

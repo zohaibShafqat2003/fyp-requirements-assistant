@@ -5,6 +5,7 @@ import { X, ExternalLink, Layers, Activity, Database, ShieldAlert } from "lucide
 import type { BlueprintData } from "@/types/blueprint";
 import { StoryMasterDetail } from "./StoryMasterDetail";
 import { WireframeGenerator } from "./WireframeGenerator";
+import { useStitchStore } from "@/stores/useStitchStore";
 
 interface Props {
   data: BlueprintData;
@@ -19,6 +20,9 @@ export function MasterDrawer({ data, selectedNode, onClose }: Props) {
   const screen = selectedNode?.type === "screen" ? data.uiuxPack?.screens.find(s => `screen__${s.name}` === selectedNode.id) : null;
   const datamodel = selectedNode?.type === "datamodel" ? data.devPlan?.data_models.find(dm => `dm__${dm.name}` === selectedNode.id) : null;
   const nfr = selectedNode?.type === "nfr" ? data.devPlan?.nfr_controls.find(n => `nfr__${n.category.toLowerCase()}` === selectedNode.id) : null;
+
+  // Track global generation state for the selected screen
+  const jobState = useStitchStore(state => state.getJobState(screen?.name || ""));
 
   return (
     <AnimatePresence>
@@ -137,9 +141,29 @@ export function MasterDrawer({ data, selectedNode, onClose }: Props) {
                     <p className="text-slate-400 mt-2 text-center max-w-md z-10">{screen.purpose}</p>
                     
                     
-                    {/* Algorithmic Wireframe shapes */}
-                    <div className="mt-8 w-3/4 max-w-lg min-h-[240px] z-10 shadow-2xl">
-                      <WireframeGenerator components={screen.components} className="w-full h-full shadow-[0_0_50px_rgba(99,102,241,0.2)]" />
+                    {/* Algorithmic Wireframe shapes OR High Fidelity Mockup */}
+                    <div className="mt-8 w-3/4 max-w-lg min-h-[240px] z-10 shadow-2xl relative rounded-xl overflow-hidden group">
+                      {jobState.status === "complete" && jobState.imgUrl ? (
+                        <motion.img 
+                          initial={{ opacity: 0, scale: 0.95 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          src={jobState.imgUrl} 
+                          alt={screen.name} 
+                          className="w-full h-full object-cover shadow-[0_0_50px_rgba(16,185,129,0.3)] ring-1 ring-emerald-500/50" 
+                        />
+                      ) : (
+                        <div className="w-full h-full relative">
+                          <WireframeGenerator components={screen.components} className="w-full h-full shadow-[0_0_50px_rgba(99,102,241,0.4)] mix-blend-screen" />
+                          {jobState.status === "generating" && (
+                            <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[2px] border border-blue-500/20 flex flex-col items-center justify-center rounded-xl animate-pulse">
+                              <span className="text-[10px] uppercase tracking-widest text-blue-400 font-bold mb-2">Generating Backend Node...</span>
+                              <div className="w-32 h-1 bg-slate-800 rounded-full overflow-hidden">
+                                <div className="h-full bg-blue-500 w-1/2 animate-[progress_1.5s_ease-in-out_infinite]"></div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 

@@ -136,7 +136,7 @@ export function BlueprintClient({ runId, apiBase }: Props) {
                 apiBase={apiBase}
               />
             )}
-            {activeModule === "uiux" && data.uiuxPack && <UIUXPanel uiuxPack={data.uiuxPack} />}
+            {activeModule === "uiux" && data.uiuxPack && <UIUXPanel uiuxPack={data.uiuxPack} data={data} />}
             {activeModule === "technical" && data.devPlan && <TechnicalPanel devPlan={data.devPlan} />}
             {activeModule === "quality" && (
               <QualitySection
