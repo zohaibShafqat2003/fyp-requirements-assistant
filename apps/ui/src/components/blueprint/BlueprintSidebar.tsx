@@ -14,7 +14,8 @@ import {
   PieChart,
   ChevronRight,
   ChevronLeft,
-  Network
+  Network,
+  Sparkles
 } from "lucide-react";
 
 interface Module {
@@ -50,6 +51,13 @@ const MODULE_GROUPS: ModuleGroup[] = [
     items: [
       { id: "quality",   label: "Quality Report",  description: "Validation Layer",     icon: ShieldCheck },
       { id: "artifacts", label: "Artifacts",       description: "Output Layer",         icon: Package },
+    ]
+  },
+  {
+    groupLabel: "PROTOTYPE LAYER",
+    items: [
+      { id: "native_prototype", label: "View Prototype", description: "Stitch HTML Viewer", icon: Sparkles },
+      { id: "prototype", label: "Prototype (v0)", description: "Pro Platform Embed", icon: Sparkles },
     ]
   },
   {

@@ -3,11 +3,14 @@
 
 import { Monitor, Radio, ShieldCheck, Sparkles, Loader2, AlertCircle } from "lucide-react";
 import type { UIContract, BlueprintData, ScreenSpec } from "@/types/blueprint";
+import { triggerStitchGeneration } from "@/lib/triggerStitchGeneration";
 
 import { cn } from "@/lib/utils";
 import { useStitchStore } from "@/stores/useStitchStore";
 import { useState, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+
+import { NativeAppShell } from "./NativeAppShell";
 
 const METHOD_COLORS: Record<string, string> = {
   GET:    "bg-sky-500/10 text-sky-400 border border-sky-500/20 shadow-[0_0_8px_rgba(14,165,233,0.15)]",
@@ -22,9 +25,10 @@ interface UIContractCardProps {
   hideHeader?: boolean;
   blueprintData?: BlueprintData;
   screenSpec?: ScreenSpec;
+  apiBase?: string;
 }
 
-export function UIContractCard({ contract, hideHeader = false, blueprintData, screenSpec }: UIContractCardProps) {
+export function UIContractCard({ contract, hideHeader = false, blueprintData, screenSpec, apiBase }: UIContractCardProps) {
   const apiCalls = contract.api_calls ?? [];
   const auditEvents = contract.audit_events_emitted ?? [];
   const permissions = contract.permissions_required ?? [];
@@ -35,92 +39,17 @@ export function UIContractCard({ contract, hideHeader = false, blueprintData, sc
   const genStatus = jobState.status;
   const jobId = jobState.jobId;
   const imgUrl = jobState.imgUrl;
+  const htmlUrl = jobState.htmlUrl;
 
   const handleGenerate = async () => {
     setJobState(contract.screen_name, { status: "generating" });
-    try {
-      // ── Resolve real domain from blueprint metadata ──────────────────────────
-      const domain = (blueprintData as any)?.metadata?.domain ?? "SaaS";
-
-      // ── Resolve real design tokens from UIUXPack ─────────────────────────────
-      const designTokens = blueprintData?.uiuxPack?.design_tokens ?? {
-        colors: ["#09090b", "#3b82f6", "#10b981"],
-        typography: ["Inter", "font-black"],
-        spacing: ["8px"],
-      };
-
-      // ── Resolve UI acceptance criteria for this screen ───────────────────────
-      const uiAc: string[] = [
-        ...(blueprintData?.uiuxPack?.ui_acceptance_criteria?.[contract.screen_name] ?? []),
-      ];
-
-      // ── Resolve linked user stories ──────────────────────────────────────────
-      const storyIds = contract.derived_from_story_ids ?? [];
-      const allStories = blueprintData?.stories ?? [];
-      const linkedStories = storyIds
-        .map(id => allStories.find(s => s.id === id))
-        .filter(Boolean)
-        .map(s => ({
-          id: s!.id,
-          title: s!.title,
-          persona: s!.persona ?? "",
-          story: s!.story ?? "",
-          objective: s!.objective ?? "",
-          flow: (s as any).flow ?? [],
-          ac: s!.ac ?? [],
-          preconditions: (s as any).preconditions ?? [],
-          postconditions: (s as any).postconditions ?? [],
-        }));
-
-      const res = await fetch("http://localhost:8000/api/stitch/generate-screen", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          screen_name: contract.screen_name,
-          purpose: screenSpec?.purpose ?? "Main screen",
-          components: screenSpec?.components ?? ["Layout", "Container", "Header"],
-          domain,
-          journey: screenSpec?.journey ?? null,
-          states: screenSpec?.states ?? {},
-          permissions_required: permissions,
-          design_tokens: designTokens,
-          ui_acceptance_criteria: uiAc,
-          linked_stories: linkedStories,
-        })
-      });
-      if (!res.ok) throw new Error("Failed to trigger API");
-      const json = await res.json();
-      setJobState(contract.screen_name, { jobId: json.job_id });
-    } catch (err) {
-      console.error(err);
+    const jobId = await triggerStitchGeneration(contract, screenSpec, blueprintData, undefined, undefined, apiBase);
+    if (jobId) {
+      setJobState(contract.screen_name, { jobId });
+    } else {
       setJobState(contract.screen_name, { status: "failed" });
     }
   };
-
-  useEffect(() => {
-    let interval: NodeJS.Timeout;
-    const pollStatus = async () => {
-      if (!jobId || genStatus !== "generating") return;
-      try {
-        const res = await fetch(`http://localhost:8000/api/stitch/screen-status?job_id=${jobId}`);
-        if (!res.ok) return;
-        const json = await res.json();
-        if (json.status === "COMPLETE" && json.screenshot_url) {
-          setJobState(contract.screen_name, { imgUrl: json.screenshot_url, status: "complete" });
-          if (interval) clearInterval(interval);
-        } else if (json.status === "FAILED") {
-          setJobState(contract.screen_name, { status: "failed" });
-          if (interval) clearInterval(interval);
-        }
-      } catch (err) {
-        console.error("Polling error:", err);
-      }
-    };
-    if (genStatus === "generating" && jobId) {
-      interval = setInterval(pollStatus, 10000); // Poll every 10s
-    }
-    return () => clearInterval(interval);
-  }, [jobId, genStatus, contract.screen_name, setJobState]);
 
   return (
     <div className="rounded-2xl border border-white/5 bg-zinc-900/40 hover:bg-zinc-900/60 hover:border-emerald-500/20 transition-all duration-500 p-6 space-y-6 shadow-xl ring-1 ring-white/5 group/contract">
@@ -176,15 +105,32 @@ export function UIContractCard({ contract, hideHeader = false, blueprintData, sc
         )}
       </div>
 
-      {imgUrl && (
+      {(htmlUrl || imgUrl) && (
         <AnimatePresence>
           <motion.div 
              initial={{ opacity: 0, scale: 0.95 }}
              animate={{ opacity: 1, scale: 1 }}
-             className="w-full rounded-xl overflow-hidden border border-emerald-500/20 shadow-2xl ring-1 ring-emerald-500/50 mt-4 relative bg-black/50"
+             className="w-full mt-4"
           >
-             {/* eslint-disable-next-line @next/next/no-img-element */}
-             <img src={imgUrl} alt={contract.screen_name} className="w-full h-auto max-h-[400px] object-contain object-top" />
+            <NativeAppShell blueprintData={blueprintData} activeScreenName={contract.screen_name}>
+              {htmlUrl ? (
+                <iframe
+                  src={`${(apiBase ?? "").replace(/\/$/, "") || "http://localhost:8000"}/api/stitch/proxy-html?url=${encodeURIComponent(htmlUrl)}`}
+                  className="w-full min-h-[800px] border-0 rounded shadow-[0_20px_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10"
+                  title={`HTML Prototype for ${contract.screen_name}`}
+                />
+              ) : (
+                <div className="min-w-[1200px] w-full origin-top-left pb-10">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img 
+                    src={imgUrl!} 
+                    alt={contract.screen_name} 
+                    className="w-full h-auto rounded shadow-xl ring-1 ring-white/10 object-top" 
+                    style={{ imageRendering: "crisp-edges" }}
+                  />
+                </div>
+              )}
+            </NativeAppShell>
           </motion.div>
         </AnimatePresence>
       )}

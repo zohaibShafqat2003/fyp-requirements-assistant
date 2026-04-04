@@ -7,7 +7,7 @@ import { useStitchStore } from "@/stores/useStitchStore";
  * to ensure that bulk generations (30+ screens) are tracked even if the
  * individual screen cards are not mounted.
  */
-export function useStitchPolling(intervalMs: number = 10000) {
+export function useStitchPolling(apiBase: string, intervalMs: number = 10000) {
   const pollActiveJobs = useStitchStore((state) => state.pollActiveJobs);
   const jobs = useStitchStore((state) => state.jobs);
   
@@ -18,12 +18,12 @@ export function useStitchPolling(intervalMs: number = 10000) {
     if (!hasActiveJobs) return;
     
     // Initial poll
-    pollActiveJobs();
+    pollActiveJobs(apiBase);
     
     const interval = setInterval(() => {
-      pollActiveJobs();
+      pollActiveJobs(apiBase);
     }, intervalMs);
     
     return () => clearInterval(interval);
-  }, [hasActiveJobs, pollActiveJobs, intervalMs]);
+  }, [hasActiveJobs, pollActiveJobs, intervalMs, apiBase]);
 }

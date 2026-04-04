@@ -228,6 +228,8 @@ export type ModuleId =
   | "technical"
   | "quality"
   | "artifacts"
+  | "prototype"
+  | "native_prototype"
   | "traceability";
 
 // ─── Blueprint View Modes ─────────────────────────────────────────────────────

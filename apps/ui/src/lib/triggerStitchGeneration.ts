@@ -13,7 +13,8 @@ export async function triggerStitchGeneration(
   screenSpec: ScreenSpec | undefined,
   blueprintData: BlueprintData | undefined,
   projectName?: string,
-  referenceImageUrl?: string
+  referenceImageUrl?: string,
+  apiBase?: string
 ): Promise<string | null> {
   try {
     // ── Real domain from blueprint metadata ──────────────────────────────────
@@ -91,7 +92,8 @@ export async function triggerStitchGeneration(
       font_family: designTokens.typography?.[0] ?? "Inter",
     } : null;
 
-    const res = await fetch("http://localhost:8000/api/stitch/generate-screen", {
+    const base = (apiBase ?? "").replace(/\/$/, "") || "http://localhost:8000";
+    const res = await fetch(`${base}/api/stitch/generate-screen`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

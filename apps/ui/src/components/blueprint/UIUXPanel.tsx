@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { 
   Paintbrush, 
   Monitor, 
@@ -10,23 +10,29 @@ import {
   Palette, 
   AlertTriangle,
   Layers,
-  Search
+  Search,
+  Sparkles,
+  Loader2
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { InfoArchitecture } from "./InfoArchitecture";
 import { DesignTokens } from "./DesignTokens";
 import { ScreenCard } from "./ScreenCard";
 import { UIContractCard } from "./UIContractCard";
+import { GenerateAllDialog } from "./GenerateAllDialog";
 import type { UIUXPack } from "@/types/blueprint";
 import type { BlueprintData } from "@/types/blueprint";
+import { useStitchStore } from "@/stores/useStitchStore";
+import { triggerStitchGeneration } from "@/lib/triggerStitchGeneration";
 import { cn } from "@/lib/utils";
 
 interface UIUXPanelProps {
   uiuxPack: UIUXPack;
   data: BlueprintData;
+  apiBase: string;
 }
 
-export function UIUXPanel({ uiuxPack, data }: UIUXPanelProps) {
+export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
   const screens = uiuxPack.screens ?? [];
   const risks = uiuxPack.risks ?? [];
   const uiContracts = uiuxPack.ui_contracts ?? [];
@@ -35,6 +41,138 @@ export function UIUXPanel({ uiuxPack, data }: UIUXPanelProps) {
 
   const [selectedId, setSelectedId] = useState<string>("ia");
   const [filter, setFilter] = useState("");
+  const [showGenerateDialog, setShowGenerateDialog] = useState(false);
+  const [isBulkRunning, setIsBulkRunning] = useState(false);
+  const [bulkScreenNames, setBulkScreenNames] = useState<string[]>([]);
+
+  const getBulkProgress = useStitchStore(state => state.getBulkProgress);
+  const setJobState = useStitchStore(state => state.setJobState);
+  const bulkSetGenerating = useStitchStore(state => state.bulkSetGenerating);
+
+  const progress = isBulkRunning ? getBulkProgress(bulkScreenNames) : null;
+
+  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+  const handleBulkConfirm = useCallback(async (selectedNames: string[], concurrency: number) => {
+    setShowGenerateDialog(false);
+    setIsBulkRunning(true);
+    setBulkScreenNames(selectedNames);
+    bulkSetGenerating(selectedNames);
+
+    const queue = [...selectedNames];
+    const projectName = data?.meta?.domain ?? "AIMARES Project";
+    
+    // ── Design Anchoring ──
+    // We'll use the first COMPLETED screen's image as the guide for all others.
+    let masterAnchorUrl: string | undefined = undefined;
+
+    // Check if any screen is ALREADY complete (e.g. user generated a master manually)
+    for (const name of selectedNames) {
+      const state = useStitchStore.getState().jobs[name];
+      if (state?.status === "complete" && state.imgUrl) {
+        masterAnchorUrl = state.imgUrl;
+        break;
+      }
+    }
+
+    // 🚨 PIONEER GENERATION: If no anchor exists, we MUST generate the first screen 
+    // synchronously to establish the visual rules for the rest of the batch.
+    if (!masterAnchorUrl && queue.length > 0) {
+      const pioneer = queue.shift()!;
+      console.log(`[Stitch Bulk] No Master Anchor found. Proceeding with Pioneer Generation for ${pioneer}...`);
+      
+      const pContract = uiContracts.find(c => c.screen_name === pioneer);
+      const pSpec = screens.find(s => s.name === pioneer);
+      
+      if (pContract) {
+        const jobId = await triggerStitchGeneration(pContract, pSpec, data, projectName, undefined, apiBase);
+        if (jobId) {
+          setJobState(pioneer, { jobId });
+          
+          // Wait specifically for the pioneer to complete
+          let pioneerComplete = false;
+          while (!pioneerComplete) {
+            const pState = useStitchStore.getState().jobs[pioneer];
+            if (pState?.status === "complete" && pState.imgUrl) {
+              masterAnchorUrl = pState.imgUrl;
+              console.log(`[Stitch Bulk] Pioneer Master Anchor established: ${masterAnchorUrl}`);
+              pioneerComplete = true;
+            } else if (pState?.status === "failed") {
+              console.warn(`[Stitch Bulk] Pioneer Generation failed. Proceeding without anchor.`);
+              pioneerComplete = true; // Break loop but no anchor
+            } else {
+              await sleep(2000);
+            }
+          }
+        } else {
+          setJobState(pioneer, { status: "failed" });
+        }
+      }
+    }
+
+    // At this point, we either have a master anchor or the pioneer failed.
+    // Proceed with max concurrency for the remaining queue.
+    const worker = async () => {
+      while (queue.length > 0) {
+        const screenName = queue.shift();
+        if (!screenName) break;
+
+        const contract = uiContracts.find(c => c.screen_name === screenName);
+        const spec = screens.find(s => s.name === screenName);
+        if (!contract) continue;
+
+        console.log(`[Stitch Bulk] Triggering ${screenName} (Anchor: ${masterAnchorUrl ? "Yes" : "No"})`);
+        
+        const jobId = await triggerStitchGeneration(
+          contract, 
+          spec, 
+          data, 
+          projectName, 
+          masterAnchorUrl,
+          apiBase
+        );
+
+        if (jobId) {
+          setJobState(screenName, { jobId });
+        } else {
+          setJobState(screenName, { status: "failed" });
+        }
+
+        // Brief delay to prevent browser fetch congestion
+        await sleep(500);
+      }
+    };
+
+    // Launch workers to trigger the remaining generations
+    const workers = Array.from({ length: Math.min(concurrency, queue.length) }, () => worker());
+    await Promise.all(workers);
+
+    // ── Terminal State Wait Loop ──
+    // The workers only triggered the jobs. We must now wait for the Store's 
+    // Global Polling (useStitchPolling) to reach a terminal state for all of them.
+    let allFinished = false;
+    while (!allFinished) {
+      const stats = useStitchStore.getState().getBulkProgress(selectedNames);
+      
+      // If we don't have a master anchor yet, check if one just finished
+      if (!masterAnchorUrl) {
+        const finished = Object.entries(useStitchStore.getState().jobs)
+          .find(([name, state]) => selectedNames.includes(name) && state.status === "complete" && state.imgUrl);
+        if (finished) {
+          masterAnchorUrl = finished[1].imgUrl!;
+          console.log(`[Stitch Bulk] Master Anchor established from ${finished[0]}`);
+        }
+      }
+
+      if (stats.done === stats.total) {
+        allFinished = true;
+      } else {
+        await sleep(2000); // Check progress every 2s
+      }
+    }
+
+    setIsBulkRunning(false);
+  }, [uiContracts, screens, data, bulkSetGenerating, setJobState]);
 
   const filteredScreens = useMemo(() => {
     if (!filter) return screens;
@@ -68,6 +206,39 @@ export function UIUXPanel({ uiuxPack, data }: UIUXPanelProps) {
               </p>
             </div>
           </div>
+
+          {/* Generate All Button + Progress HUD */}
+          {uiContracts.length > 0 && (
+            <div className="space-y-2">
+              {isBulkRunning && progress ? (
+                <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-emerald-500/8 border border-emerald-500/20">
+                  <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[10px] font-bold text-emerald-300">
+                        Generating {progress.done + progress.active} / {progress.total}
+                      </span>
+                      <span className="text-[10px] text-zinc-500">{progress.done} done</span>
+                    </div>
+                    <div className="w-full bg-zinc-800 rounded-full h-1">
+                      <div
+                        className="bg-emerald-500 h-1 rounded-full transition-all duration-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]"
+                        style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setShowGenerateDialog(true)}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 hover:bg-emerald-500/20 hover:border-emerald-500/40 transition-all text-[10px] font-black uppercase tracking-widest shadow-[0_0_12px_rgba(16,185,129,0.1)] hover:shadow-[0_0_18px_rgba(16,185,129,0.2)]"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  ⚡ Generate All Mockups
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="relative group">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-600 group-focus-within:text-emerald-400 transition-colors" />
@@ -243,6 +414,7 @@ export function UIUXPanel({ uiuxPack, data }: UIUXPanelProps) {
                           contract={contract} 
                           blueprintData={data}
                           screenSpec={activeScreen}
+                          apiBase={apiBase}
                         />
                       ))}
                     </div>
@@ -283,6 +455,17 @@ export function UIUXPanel({ uiuxPack, data }: UIUXPanelProps) {
           </AnimatePresence>
         </div>
       </div>
+      {/* Generate All Dialog */}
+      <AnimatePresence>
+        {showGenerateDialog && (
+          <GenerateAllDialog
+            contracts={uiContracts}
+            onConfirm={handleBulkConfirm}
+            onClose={() => setShowGenerateDialog(false)}
+          />
+        )}
+      </AnimatePresence>
+
     </div>
   );
 }
