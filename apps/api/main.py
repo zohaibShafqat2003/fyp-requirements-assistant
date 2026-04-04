@@ -96,13 +96,111 @@ if os.getenv("RAG_ENABLED", "true").lower() == "true":
 
 # Import strategy:
 
+# -*- coding: utf-8 -*-
+from fastapi import FastAPI, Request
+
+from fastapi.middleware.cors import CORSMiddleware
+
+from fastapi.responses import JSONResponse
+
+from fastapi.exceptions import RequestValidationError
+
+import os
+
+import sys
+
+import logging
+
+from pathlib import Path
+
+
+
+from dotenv import load_dotenv
+
+
+
+# Load .env from apps/api directory (not workspace root)
+
+API_ROOT = Path(__file__).resolve().parent
+
+
+
+# Allow running both:
+
+# - `uvicorn main:app` from `apps/api`
+
+# - `uvicorn apps.api.main:app` from repo root
+
+# by ensuring `apps/api` is on sys.path so imports like `routers` and `schemas` work.
+
+api_root_s = str(API_ROOT)
+
+if api_root_s not in sys.path:
+
+    sys.path.insert(0, api_root_s)
+
+load_dotenv(API_ROOT / ".env")
+
+
+
+# Configure structured logging
+
+logging.basicConfig(
+
+    level=logging.INFO,
+
+    format="%(message)s",  # JSON logs from middleware
+
+    handlers=[logging.StreamHandler()],
+
+)
+
+
+
+# Startup env sanity check
+
+print("\n=== Environment Variables ===")
+
+print(f"SUPABASE_URL set: {bool(os.getenv('SUPABASE_URL'))}")
+
+print(f"SUPABASE_SERVICE_KEY set: {bool(os.getenv('SUPABASE_SERVICE_KEY'))}")
+
+print(f"DATABASE_URL set: {bool(os.getenv('DATABASE_URL'))}")
+
+if not os.getenv('STITCH_API_KEY', '').strip():
+    print("[WARN] STITCH_API_KEY is not set. POST /api/stitch/generate-screen will return 503.")
+else:
+    print("[OK] STITCH_API_KEY set (Stitch MCP integration active)")
+
+print("============================\n")
+
+
+
+# Preload torch to stabilize DLL init on Windows (prevents mid-run failures)
+
+if os.getenv("RAG_ENABLED", "true").lower() == "true":
+
+    try:
+
+        import torch
+
+        print(f"[OK] torch preloaded: {torch.__version__}")
+
+    except Exception as e:
+
+        print(f"[WARN] torch preload failed: {repr(e)}")
+
+
+
+# Import strategy:
+
 # - Support running from `apps/api` (e.g. `uvicorn main:app`)
 
 # - Support running from repo root (e.g. `uvicorn apps.api.main:app`)
 
 try:
 
-    from routers import sessions, crew, trace, download, dda, rag, validate, runs, health, maf, af, jira_integration, stitch
+    from routers import sessions, crew, trace, download, dda, rag, validate, runs, health, maf, af, jira_integration, stitch, v0, proxy
 
     from schemas import ErrorEnvelope, ErrorObj
 
@@ -114,7 +212,7 @@ try:
 
 except ModuleNotFoundError:
 
-    from apps.api.routers import sessions, crew, trace, download, dda, rag, validate, runs, health, maf, af, jira_integration, stitch
+    from apps.api.routers import sessions, crew, trace, download, dda, rag, validate, runs, health, maf, af, jira_integration, stitch, v0, proxy
 
     from apps.api.schemas import ErrorEnvelope, ErrorObj
 
@@ -533,3 +631,9 @@ app.include_router(jira_integration.router, prefix="/integrations/jira", tags=["
 # ⭐ Stitch MCP Router (Phase 1: Backend Foundation)
 
 app.include_router(stitch.router, prefix="/api/stitch", tags=["stitch"])
+
+# ⭐ Vercel v0 Prototype Router (Phase 21)
+app.include_router(v0.router, prefix="/api/v0", tags=["v0"])
+
+# ⭐ Native Sandbox Prototype Router (Phase 28)
+app.include_router(proxy.router)

@@ -9,8 +9,9 @@ Routes:
 import os
 import logging
 import httpx
+from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, BackgroundTasks
+from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends, Header
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -49,6 +50,20 @@ class DesignTokensInput(BaseModel):
     spacing: list[str] = []
 
 
+class GlobalContext(BaseModel):
+    model_config = {"extra": "ignore"}
+    app_name: str = ""
+    domain: str = ""
+    layout: str = "left-sidebar"
+    nav_items: list[str] = []
+    active_nav: str = ""
+    header_left: str = "App Logo + Project Name"
+    header_right: str = "Search + Notification Bell + User Avatar"
+    primary_color: str = "#0ea5e9"
+    surface_color: str = "#1e293b"
+    font_family: str = "Inter"
+
+
 class LinkedStory(BaseModel):
     """
     Represents a User Story linked to the screen via derived_from_story_ids.
@@ -66,15 +81,24 @@ class LinkedStory(BaseModel):
 
 
 class GenerateScreenRequest(BaseModel):
+    model_config = {"extra": "ignore"}  # silently drop unknown fields
     # ── Core screen spec fields (from ScreenSpec in blueprint.ts) ──
     screen_name: str
     purpose: str
     components: list[str] = []
     domain: str = "general"
     permissions_required: list[str] = []
-    ui_acceptance_criteria: list[str] = []   # screen-level UI ACs from UIUXPack
-    states: dict[str, str] = {}              # e.g. { "loading": "Show spinner" }
+    ui_acceptance_criteria: list[str] = []
+    states: dict[str, Any] = {}          # relaxed: values may be str, list, or object
     journey: str | None = None
+    
+    # ── Consistency & Context ──
+    project_name: str | None = None
+    reference_image_url: str | None = None
+    theme: str = "dark"
+
+    # ── Global App Shell (derived from Blueprint IA) ──
+    global_context: GlobalContext | None = None
 
     # ── Design system (from design_tokens in UIUXPack) ──
     design_tokens: DesignTokensInput = DesignTokensInput()
@@ -193,11 +217,15 @@ def _build_prompt(req: GenerateScreenRequest) -> str:
     """
     Constructs a rich, fully spec-aware prompt from the screen's complete
     UI/UX artifact AND its linked user story context.
+    Ensures visual consistency via reference anchors and deterministic navigation via Action IDs.
     """
     components_str = ", ".join(req.components) if req.components else "Standard layout"
     colors_str = ", ".join(req.design_tokens.colors) if req.design_tokens.colors else "Dark zinc, high-contrast"
     typography_str = ", ".join(req.design_tokens.typography) if req.design_tokens.typography else "Inter, sans-serif"
     access_str = ", ".join(req.permissions_required) if req.permissions_required else "Public"
+
+    # ── Context (Project Name) ──────────────────────────────────
+    project_prefix = f"For the Project '{req.project_name}':\n" if req.project_name else ""
 
     # ── Build user story sections ───────────────────────────────
     story_sections = ""
@@ -232,25 +260,77 @@ def _build_prompt(req: GenerateScreenRequest) -> str:
         states_section = "\n\nCOMPONENT STATES TO DESIGN FOR:\n"
         states_section += "\n".join(f"  [{state}]: {desc}" for state, desc in req.states.items())
 
+    # ── Global App Shell (Blueprint-Derived) ───────────────────
+    shell_section = ""
+    if req.global_context and req.global_context.nav_items:
+        gc = req.global_context
+        shell_section = f"""
+
+COMPOSABILITY REQUIREMENT:
+You are generating a strict INNER CONTENT panel that will be embedded inside an existing native React App Shell.
+DO NOT generate a left sidebar. DO NOT generate a top navigation header. DO NOT generate an overarching App Shell. 
+Start your layout directly with the main screen content (e.g., page title, breadcrumbs, content cards, grids).
+The external React application will handle global navigation.
+"""
+
+    # ── Semantic color map ───────────────────────────────────────
+    colors = req.design_tokens.colors
+    gc = req.global_context
+    
+    # 🌟 STRICT COLOR ENFORCEMENT 🌟
+    # If dark mode, background MUST be #0f172a and surface #1e293b. Do not let surface bleed into bg.
+    color_bg       = "#0f172a" if req.theme == "dark" else "#f8fafc"
+    color_surface  = gc.surface_color if gc and gc.surface_color else (colors[0] if len(colors) > 0 else "#1e293b")
+    # If surface accidentally is identical to bg, distinguish them
+    if color_surface == color_bg:
+        color_surface = "#1e293b" if req.theme == "dark" else "#ffffff"
+
+    color_accent   = gc.primary_color if gc and gc.primary_color else (colors[1] if len(colors) > 1 else "#0ea5e9")
+    color_accent2  = "#38bdf8" if req.theme == "dark" else "#0284c7"
+    color_text     = "#f8fafc" if req.theme == "dark" else "#0f172a"
+    color_text_muted = "#94a3b8" if req.theme == "dark" else "#64748b"
+    color_border   = "#334155" if req.theme == "dark" else "#e2e8f0"
+
+    semantic_colors = f"""
+MANDATORY COLOR SYSTEM:
+- Page background: {color_bg}
+- Surface/Cards: {color_surface}
+- Primary Accent: {color_accent}
+- Secondary Action: {color_accent2}
+- Primary Text: {color_text}
+- Muted Text: {color_text_muted}
+- Borders/Dividers: {color_border}
+
+CRITICAL REQUIREMENT:
+You must strictly use these exact hex colors in your CSS variables. 
+The absolute main body background MUST be a solid {color_bg} exactly. DO NOT use gradients for the main background.
+The text must be {color_text}.
+"""
+
     # ── Journey context ─────────────────────────────────────────
     journey_section = f"\nUSER JOURNEY: {req.journey}" if req.journey else ""
 
-    return f"""Generate a high-fidelity desktop UI mockup for the "{req.screen_name}" screen in a {req.domain} application.
+    return f"""{project_prefix}Generate a high-fidelity desktop UI mockup for the "{req.screen_name}" screen in a {req.domain} application.{shell_section}
 
 SCREEN PURPOSE: {req.purpose}{journey_section}
 
 UI COMPONENTS TO RENDER: {components_str}
 
 DESIGN SYSTEM:
-  Colors: {colors_str}
   Typography: {typography_str}
   Spacing: {", ".join(req.design_tokens.spacing) if req.design_tokens.spacing else "8px base grid"}
-
+{semantic_colors}
 ACCESS CONTROL: {access_str}{story_sections}{ui_ac_section}{states_section}
+
+INTERACTION RULES:
+  - Wrap all primary navigable elements (buttons, nav links) in a descriptive 'data-action-id' attribute.
+  - The 'data-action-id' should follow the screen ID or action name (e.g., data-action-id="patient_profile").
+  - Do NOT use generic links; everything must be traceable via Action IDs.
 
 VISUAL STYLE REQUIREMENTS:
   - Professional, data-dense {req.domain} application interface
-  - Dark-themed, high contrast, minimal clutter
+  - Theme: {req.theme.upper()} MODE (Ensure background and text contrast strictly follow this)
+  - Minimal clutter, high-quality layout
   - Strong visual hierarchy — primary actions prominent
   - All listed UI components must appear in the layout
   - Respect the acceptance criteria as hard layout constraints
@@ -267,85 +347,109 @@ _jobs: dict[str, Any] = {}
 
 
 async def _run_stitch_generation(api_key: str, job_id: str, req: GenerateScreenRequest):
-    """
-    Background worker that runs the 5-minute blocking Stitch generation call.
-    """
-    try:
-        project_id = await _resolve_project(api_key)
-        prompt = _build_prompt(req)
-        
-        logger.info(f"[Stitch Worker] Job {job_id} starting generation for {req.screen_name}")
-        logger.info(f"[Stitch Prompt]\n{'='*60}\n{prompt}\n{'='*60}")
-        
-        # This call blocks for up to 5 minutes!
-        result = await _call_tool(api_key, "generate_screen_from_text", {
-            "projectId": project_id,
-            "prompt": prompt,
-            "deviceType": "DESKTOP"
-        }, timeout=400.0)
-        
-        # Extract screenshot from outputComponents -> design -> screens
-        found_url = None
-        html_url = None
-        for item in result.get("outputComponents", []):
-            if "design" in item:
-                screens = item["design"].get("screens", [])
-                if screens:
-                    found_url = screens[0].get("screenshot", {}).get("downloadUrl")
-                    html_url = screens[0].get("htmlCode", {}).get("downloadUrl")
-                    break
-                    
-        if found_url:
-            logger.info(f"[Stitch Worker] Job {job_id} complete!")
-            import urllib.parse
-            # Store a proxied URL so the browser can load the image without CORS issues
-            encoded_url = urllib.parse.quote_plus(found_url)
-            proxied_url = f"http://localhost:8000/api/stitch/proxy-image?url={encoded_url}"
-            _jobs[job_id] = {
-                "status": "COMPLETE",
-                "screenshot_url": proxied_url,
-                "html_url": html_url
-            }
-        else:
-            logger.error(f"[Stitch Worker] Job {job_id} returned no screen data.")
-            _jobs[job_id] = {
-                "status": "FAILED",
-                "status_message": "Generation completed but returned no screenshot."
-            }
+    """Background worker to call Stitch MCP with Auto-Retry logic."""
+    import time
+    import asyncio
+    worker_start = time.time()
+    logger.info(f"[Stitch Worker] Job {job_id} ({req.screen_name}) starting at {time.strftime('%H:%M:%S')}")
+    
+    max_attempts = 3
+    for attempt in range(1, max_attempts + 1):
+        try:
+            if attempt > 1:
+                wait_time = (attempt - 1) * 5
+                logger.info(f"[Stitch Worker] Job {job_id} retrying (Attempt {attempt}/{max_attempts}) in {wait_time}s...")
+                _jobs[job_id]["status"] = "RETRYING"
+                _jobs[job_id]["status_message"] = f"Attempt {attempt}/{max_attempts}..."
+                await asyncio.sleep(wait_time)
+
+            project_id = await _resolve_project(api_key)
+            prompt = _build_prompt(req)
             
-    except Exception as e:
-        logger.error(f"[Stitch Worker] Job {job_id} failed: {e}")
-        _jobs[job_id] = {
-            "status": "FAILED",
-            "status_message": str(e)
-        }
+            # Prepare call arguments
+            call_args = {
+                "projectId": project_id,
+                "prompt": prompt,
+                "deviceType": "DESKTOP"
+            }
+
+            # This call blocks for up to 5 minutes!
+            result = await _call_tool(api_key, "generate_screen_from_text", call_args, timeout=400.0)
+            
+            # Extract results
+            found_url = None
+            html_url = None
+            for item in result.get("outputComponents", []):
+                if "design" in item:
+                    screens = item["design"].get("screens", [])
+                    if screens:
+                        found_url = screens[0].get("screenshot", {}).get("downloadUrl")
+                        html_url = screens[0].get("htmlCode", {}).get("downloadUrl")
+                        break
+                        
+            if found_url:
+                logger.info(f"[Stitch Worker] Job {job_id} complete on attempt {attempt}!")
+                import urllib.parse
+                encoded_url = urllib.parse.quote_plus(found_url)
+                proxied_url = f"http://localhost:8000/api/stitch/proxy-image?url={encoded_url}"
+                _jobs[job_id] = {
+                    "status": "COMPLETE",
+                    "screenshot_url": proxied_url,
+                    "html_url": html_url,
+                    "job_id": job_id
+                }
+                return # SUCCESS
+            else:
+                raise Exception("Generation completed but returned no screen data.")
+
+        except Exception as e:
+            logger.error(f"[Stitch Worker] Job {job_id} failed on attempt {attempt}: {str(e)}")
+            if attempt == max_attempts:
+                _jobs[job_id] = {
+                    "status": "FAILED",
+                    "status_message": f"Final attempt failed: {str(e)}"
+                }
+            # Otherwise, loop continues to next attempt
+            pass
+            
+def _get_api_key() -> str:
+    """Reads the Stitch API key from server environment variables."""
+    key = os.getenv("STITCH_API_KEY", "")
+    if not key:
+        raise HTTPException(
+            status_code=503,
+            detail="STITCH_API_KEY is not configured. Add it to apps/api/.env."
+        )
+    return key
 
 
-# ── Routes ──────────────────────────────────────────────────────────────────────
+# ── Routes ────────────────────────────────────────────────────────────────────────
 
 @router.post("/generate-screen")
-async def generate_screen(req: GenerateScreenRequest, background_tasks: BackgroundTasks):
+async def generate_screen(
+    req: GenerateScreenRequest, 
+    background_tasks: BackgroundTasks,
+    api_key: str = Depends(_get_api_key)
+):
+
     """
     Phase 2 Endpoint: Triggers async Stitch generation using a FastAPI BackgroundTask.
     Returns immediately with a local `job_id`.
     Poll /screen-status?job_id=... for the final result.
     """
-    api_key = _get_api_key()
-
+    import time
+    start_time = time.time()
     job_id = str(uuid.uuid4())
     _jobs[job_id] = {
         "status": "IN_PROGRESS",
         "screenshot_url": None,
         "html_url": None
     }
-
-    logger.info(f"[Stitch] Dispatched background generation job: {job_id}")
+    
+    logger.info(f"[Stitch API] Received request for {req.screen_name} at {time.strftime('%H:%M:%S')}. JobID: {job_id}")
     background_tasks.add_task(_run_stitch_generation, api_key, job_id, req)
-
-    return {
-        "job_id": job_id,
-        "status": "IN_PROGRESS"
-    }
+    
+    return {"job_id": job_id, "status": "IN_PROGRESS", "received_at": start_time}
 
 
 @router.get("/screen-status")
@@ -394,3 +498,38 @@ async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
     except Exception as e:
         logger.error(f"[Stitch Proxy] Failed to proxy image: {e}")
         raise HTTPException(status_code=502, detail=f"Image proxy error: {str(e)}")
+
+
+import zipfile
+import io
+from fastapi.responses import HTMLResponse
+
+@router.get("/proxy-html")
+async def proxy_html(url: str = Query(..., description="HTML Zip URL to proxy")):
+    """
+    Downloads the HTML payload from Google, determines if it's a ZIP or raw HTML,
+    and returns its content directly to an iframe.
+    """
+    api_key = _get_api_key()
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.get(url, headers={"X-Goog-Api-Key": api_key}, follow_redirects=True)
+            response.raise_for_status()
+            
+            content_type = response.headers.get("content-type", "").lower()
+
+            # Some endpoints return pure HTML directly now
+            if "text/html" in content_type:
+                return HTMLResponse(content=response.text, status_code=200)
+
+            # Fallback for zipped payloads
+            with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+                html_filename = next((f for f in archive.namelist() if f.endswith(".html")), None)
+                if not html_filename:
+                    raise Exception("No HTML file found in ZIP")
+                html_content = archive.read(html_filename).decode("utf-8")
+                
+            return HTMLResponse(content=html_content, status_code=200)
+    except Exception as e:
+        logger.error(f"[Stitch Proxy] Failed to proxy HTML: {e}")
+        return HTMLResponse(content=f"<html><body><h2>Error loading prototype HTML: {str(e)}</h2></body></html>", status_code=502)

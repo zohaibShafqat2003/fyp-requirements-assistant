@@ -1,0 +1,8 @@
+{
+  "123faddc-04c0-49c9-af53-a6ad85359ba9": {
+    "status": "ERROR",
+    "created_at": 1774717265.7634573,
+    "error": "Client error '422 Unprocessable Entity' for url 'https://api.v0.dev/v1/chats'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/422",
+    "failed_at": 1774717266.680552
+  }
+}
