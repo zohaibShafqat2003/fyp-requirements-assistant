@@ -1,13 +1,13 @@
 // apps/ui/src/components/blueprint/UIContractCard.tsx
 "use client";
 
-import { Monitor, Radio, ShieldCheck, Sparkles, Loader2, AlertCircle } from "lucide-react";
+import { Monitor, Sparkles, Loader2, AlertCircle, ExternalLink, LayoutGrid } from "lucide-react";
 import type { UIContract, BlueprintData, ScreenSpec } from "@/types/blueprint";
 import { triggerStitchGeneration } from "@/lib/triggerStitchGeneration";
 
 import { cn } from "@/lib/utils";
 import { useStitchStore } from "@/stores/useStitchStore";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
 import { NativeAppShell } from "./NativeAppShell";
@@ -40,6 +40,13 @@ export function UIContractCard({ contract, hideHeader = false, blueprintData, sc
   const jobId = jobState.jobId;
   const imgUrl = jobState.imgUrl;
   const htmlUrl = jobState.htmlUrl;
+  const statusMessage = jobState.statusMessage;
+  const [previewMode, setPreviewMode] = useState<"shell" | "raw">("shell");
+
+  const proxiedHtmlUrl = htmlUrl
+    ? `${(apiBase ?? "").replace(/\/$/, "") || "http://localhost:8000"}/api/stitch/proxy-html?url=${encodeURIComponent(htmlUrl)}`
+    : null;
+  const rawPreviewUrl = proxiedHtmlUrl ?? imgUrl ?? null;
 
   const handleGenerate = async () => {
     setJobState(contract.screen_name, { status: "generating" });
@@ -100,7 +107,14 @@ export function UIContractCard({ contract, hideHeader = false, blueprintData, sc
         {genStatus === "failed" && (
           <div className="mt-2 flex items-center justify-center gap-1.5 text-rose-400 text-[10px] uppercase font-bold tracking-wider">
             <AlertCircle className="w-3.5 h-3.5" />
-            <span>Generation failed. See console.</span>
+            <span>{statusMessage ?? "Generation failed. Check retry reason."}</span>
+          </div>
+        )}
+
+        {genStatus === "complete" && (
+          <div className="mt-2 flex items-center justify-center gap-1.5 text-emerald-300 text-[10px] uppercase font-bold tracking-wider">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{statusMessage ?? "Generated and saved for this run"}</span>
           </div>
         )}
       </div>
@@ -112,25 +126,76 @@ export function UIContractCard({ contract, hideHeader = false, blueprintData, sc
              animate={{ opacity: 1, scale: 1 }}
              className="w-full mt-4"
           >
-            <NativeAppShell blueprintData={blueprintData} activeScreenName={contract.screen_name}>
-              {htmlUrl ? (
-                <iframe
-                  src={`${(apiBase ?? "").replace(/\/$/, "") || "http://localhost:8000"}/api/stitch/proxy-html?url=${encodeURIComponent(htmlUrl)}`}
-                  className="w-full min-h-[800px] border-0 rounded shadow-[0_20px_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10"
-                  title={`HTML Prototype for ${contract.screen_name}`}
-                />
-              ) : (
-                <div className="min-w-[1200px] w-full origin-top-left pb-10">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img 
-                    src={imgUrl!} 
-                    alt={contract.screen_name} 
-                    className="w-full h-auto rounded shadow-xl ring-1 ring-white/10 object-top" 
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="inline-flex items-center rounded-lg border border-white/10 bg-zinc-900/70 p-1">
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode("shell")}
+                  className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded ${previewMode === "shell" ? "bg-emerald-500/20 text-emerald-300" : "text-zinc-500 hover:text-zinc-300"}`}
+                >
+                  <LayoutGrid className="w-3 h-3 inline mr-1" /> Shell
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode("raw")}
+                  className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded ${previewMode === "raw" ? "bg-emerald-500/20 text-emerald-300" : "text-zinc-500 hover:text-zinc-300"}`}
+                >
+                  Raw
+                </button>
+              </div>
+              {rawPreviewUrl && (
+                <a
+                  href={rawPreviewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg border border-white/10 text-zinc-300 hover:bg-white/5"
+                >
+                  <ExternalLink className="w-3 h-3" /> Open Full Preview
+                </a>
+              )}
+            </div>
+
+            {previewMode === "shell" ? (
+              <NativeAppShell blueprintData={blueprintData} activeScreenName={contract.screen_name}>
+                {proxiedHtmlUrl ? (
+                  <div className="w-full overflow-x-auto pb-4">
+                    <iframe
+                      src={proxiedHtmlUrl}
+                      className="w-[1400px] min-w-[1200px] min-h-[900px] border-0 rounded shadow-[0_20px_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10"
+                      title={`HTML Prototype for ${contract.screen_name}`}
+                    />
+                  </div>
+                ) : (
+                  <div className="min-w-[1280px] w-full origin-top-left pb-10">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={imgUrl!}
+                      alt={contract.screen_name}
+                      className="w-full h-auto rounded shadow-xl ring-1 ring-white/10 object-top"
+                      style={{ imageRendering: "crisp-edges" }}
+                    />
+                  </div>
+                )}
+              </NativeAppShell>
+            ) : (
+              <div className="rounded-xl border border-white/10 bg-zinc-950/60 p-2 max-h-[82vh] overflow-x-auto overflow-y-auto">
+                {proxiedHtmlUrl ? (
+                  <iframe
+                    src={proxiedHtmlUrl}
+                    className="w-[1400px] min-w-[1200px] min-h-[1100px] border-0 rounded"
+                    title={`Raw HTML Prototype for ${contract.screen_name}`}
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={imgUrl!}
+                    alt={contract.screen_name}
+                    className="min-w-[1280px] h-auto rounded"
                     style={{ imageRendering: "crisp-edges" }}
                   />
-                </div>
-              )}
-            </NativeAppShell>
+                )}
+              </div>
+            )}
           </motion.div>
         </AnimatePresence>
       )}

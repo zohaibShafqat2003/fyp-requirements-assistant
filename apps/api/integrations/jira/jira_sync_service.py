@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -166,7 +167,7 @@ class JiraSyncService:
                 story = stories_by_id[item.story_id]
                 try:
                     result = provider.create_issue(
-                        summary=story.title,
+                        summary=_clean_jira_summary(story),
                         description=_build_issue_description(
                             run_id=run_id,
                             story=story,
@@ -1034,6 +1035,21 @@ def _jira_short_text(value: str, max_len: int = 255) -> str:
     if len(value) <= max_len:
         return value
     return value[: max_len - 1].rstrip() + "..."
+
+
+def _clean_jira_summary(story: Any, max_len: int = 120) -> str:
+    raw_title = str(getattr(story, "title", "") or "").strip()
+    fallback = str(getattr(story, "story_id", "") or "Untitled Story")
+    source = raw_title or fallback
+
+    cleaned = re.sub(r"[_|]+", " ", source)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" -")
+    if not cleaned:
+        cleaned = fallback
+
+    if len(cleaned) > max_len:
+        cleaned = cleaned[: max_len - 1].rstrip() + "…"
+    return cleaned
 
 
 @dataclass

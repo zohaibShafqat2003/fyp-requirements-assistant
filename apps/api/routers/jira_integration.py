@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header
@@ -13,6 +14,7 @@ from integrations.jira.jira_sync_service import JiraSyncService
 from storage.supabase import SupabaseStorage
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 storage = SupabaseStorage()
 SIGNED_URL_EXPIRES_SECONDS = int(os.getenv("SIGNED_URL_EXPIRES_SECONDS", "3600"))
 
@@ -100,6 +102,13 @@ def _require_jira_access(
 
 
 def _error_response(exc: JiraSyncError):
+    safe_details = _redact_details(exc.details)
+    logger.warning(
+        "[Jira Integration] %s: %s | details=%s",
+        exc.code,
+        exc.message,
+        safe_details,
+    )
     return JSONResponse(
         status_code=_status_for_error(exc.code),
         content={
@@ -107,7 +116,7 @@ def _error_response(exc: JiraSyncError):
             "error": {
                 "code": exc.code,
                 "message": exc.message,
-                "details": _redact_details(exc.details),
+                "details": safe_details,
             },
         },
     )

@@ -10,6 +10,7 @@ import os
 import logging
 import httpx
 from typing import Any
+import asyncio
 
 from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends, Header
 from fastapi.responses import StreamingResponse
@@ -23,6 +24,8 @@ router = APIRouter()
 
 STITCH_MCP_URL = "https://stitch.googleapis.com/mcp"
 STITCH_PROJECT_TITLE = "FYP-Blueprint"
+STITCH_MAX_CONCURRENT = int(os.getenv("STITCH_MAX_CONCURRENT", "12"))
+_STITCH_SEMAPHORE = asyncio.Semaphore(STITCH_MAX_CONCURRENT)
 
 
 def _get_api_key() -> str:
@@ -82,6 +85,7 @@ class LinkedStory(BaseModel):
 
 class GenerateScreenRequest(BaseModel):
     model_config = {"extra": "ignore"}  # silently drop unknown fields
+    run_id: str | None = None
     # ── Core screen spec fields (from ScreenSpec in blueprint.ts) ──
     screen_name: str
     purpose: str
@@ -213,6 +217,81 @@ async def _resolve_project(api_key: str) -> str:
     return name.split("/")[-1]
 
 
+def _slug(value: str, max_len: int = 40) -> str:
+    raw = (value or "").strip().lower()
+    if not raw:
+        return "run"
+    chars: list[str] = []
+    for ch in raw:
+        if ch.isalnum():
+            chars.append(ch)
+        else:
+            chars.append("-")
+    compact = "".join(chars)
+    while "--" in compact:
+        compact = compact.replace("--", "-")
+    compact = compact.strip("-")
+    return (compact[:max_len] or "run")
+
+
+async def _create_isolated_project(api_key: str, req: GenerateScreenRequest, job_id: str) -> str:
+    """
+    Create a unique Stitch project per generation job to avoid cross-screen/project
+    context bleed that can cause hallucinated domain layouts.
+    """
+    base_project = req.project_name or STITCH_PROJECT_TITLE
+    title = f"{_slug(base_project, 24)}-{_slug(req.screen_name, 20)}-{job_id[:8]}"
+    logger.info(f"[Stitch] Creating isolated project '{title}' for job {job_id}")
+
+    create_result = await _call_tool(api_key, "create_project", {"title": title})
+    if "structuredContent" in create_result:
+        create_result = create_result["structuredContent"]
+
+    name: str = create_result.get("name", "")
+    if not name:
+        raise HTTPException(status_code=502, detail=f"Stitch create_project did not return a project name. Got: {create_result}")
+    return name.split("/")[-1]
+
+
+_projects_by_run: dict[str, str] = {}
+_projects_lock = asyncio.Lock()
+
+
+async def _resolve_project_for_run(api_key: str, req: GenerateScreenRequest, job_id: str) -> str:
+        """
+        Ensures all screens in a pipeline run share one Stitch project, while
+        different runs get different projects.
+        """
+        if not req.run_id:
+            return await _create_isolated_project(api_key, req, job_id)
+
+        run_key = req.run_id
+        cached = _projects_by_run.get(run_key)
+        if cached:
+            return cached
+
+        async with _projects_lock:
+            cached = _projects_by_run.get(run_key)
+            if cached:
+                    return cached
+
+            base_project = req.project_name or STITCH_PROJECT_TITLE
+            title = f"{_slug(base_project, 24)}-run-{_slug(run_key, 20)}"
+            logger.info(f"[Stitch] Creating run-scoped project '{title}' for run {run_key}")
+
+            create_result = await _call_tool(api_key, "create_project", {"title": title})
+            if "structuredContent" in create_result:
+                    create_result = create_result["structuredContent"]
+
+            name: str = create_result.get("name", "")
+            if not name:
+                    raise HTTPException(status_code=502, detail=f"Stitch create_project did not return a project name. Got: {create_result}")
+
+            project_id = name.split("/")[-1]
+            _projects_by_run[run_key] = project_id
+            return project_id
+
+
 def _build_prompt(req: GenerateScreenRequest) -> str:
     """
     Constructs a rich, fully spec-aware prompt from the screen's complete
@@ -324,7 +403,7 @@ ACCESS CONTROL: {access_str}{story_sections}{ui_ac_section}{states_section}
 
 INTERACTION RULES:
   - Wrap all primary navigable elements (buttons, nav links) in a descriptive 'data-action-id' attribute.
-  - The 'data-action-id' should follow the screen ID or action name (e.g., data-action-id="patient_profile").
+    - The 'data-action-id' should follow the screen ID or action name (e.g., data-action-id="invoice_approval").
   - Do NOT use generic links; everything must be traceable via Action IDs.
 
 VISUAL STYLE REQUIREMENTS:
@@ -349,11 +428,10 @@ _jobs: dict[str, Any] = {}
 async def _run_stitch_generation(api_key: str, job_id: str, req: GenerateScreenRequest):
     """Background worker to call Stitch MCP with Auto-Retry logic."""
     import time
-    import asyncio
     worker_start = time.time()
     logger.info(f"[Stitch Worker] Job {job_id} ({req.screen_name}) starting at {time.strftime('%H:%M:%S')}")
     
-    max_attempts = 3
+    max_attempts = 2
     for attempt in range(1, max_attempts + 1):
         try:
             if attempt > 1:
@@ -363,18 +441,19 @@ async def _run_stitch_generation(api_key: str, job_id: str, req: GenerateScreenR
                 _jobs[job_id]["status_message"] = f"Attempt {attempt}/{max_attempts}..."
                 await asyncio.sleep(wait_time)
 
-            project_id = await _resolve_project(api_key)
-            prompt = _build_prompt(req)
-            
-            # Prepare call arguments
-            call_args = {
-                "projectId": project_id,
-                "prompt": prompt,
-                "deviceType": "DESKTOP"
-            }
+            async with _STITCH_SEMAPHORE:
+                project_id = await _resolve_project_for_run(api_key, req, job_id)
+                prompt = _build_prompt(req)
 
-            # This call blocks for up to 5 minutes!
-            result = await _call_tool(api_key, "generate_screen_from_text", call_args, timeout=400.0)
+                # Prepare call arguments
+                call_args = {
+                    "projectId": project_id,
+                    "prompt": prompt,
+                    "deviceType": "DESKTOP"
+                }
+
+                # This call may block for several minutes for complex screens.
+                result = await _call_tool(api_key, "generate_screen_from_text", call_args, timeout=360.0)
             
             # Extract results
             found_url = None
@@ -403,11 +482,12 @@ async def _run_stitch_generation(api_key: str, job_id: str, req: GenerateScreenR
                 raise Exception("Generation completed but returned no screen data.")
 
         except Exception as e:
-            logger.error(f"[Stitch Worker] Job {job_id} failed on attempt {attempt}: {str(e)}")
+            logger.error(f"[Stitch Worker] Job {job_id} failed on attempt {attempt}: {type(e).__name__}: {str(e)}")
+            _jobs[job_id]["status_message"] = f"Attempt {attempt}/{max_attempts} failed: {type(e).__name__}: {str(e)}"
             if attempt == max_attempts:
                 _jobs[job_id] = {
                     "status": "FAILED",
-                    "status_message": f"Final attempt failed: {str(e)}"
+                    "status_message": f"Final attempt failed: {type(e).__name__}: {str(e)}"
                 }
             # Otherwise, loop continues to next attempt
             pass

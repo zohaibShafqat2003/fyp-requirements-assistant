@@ -11,19 +11,21 @@ import {
   useNodesState,
   useEdgesState,
   BackgroundVariant,
-  useReactFlow,
   ReactFlowProvider,
 } from "@xyflow/react";
+import { Canvas } from "@react-three/fiber";
+import { OrbitControls, Line, Stars } from "@react-three/drei";
 import "@xyflow/react/dist/style.css";
 
 import type { Node } from "@xyflow/react";
 import type { BlueprintData, Story, ScreenSpec, ApiEndpoint, DataModelEntity, NfrControl } from "@/types/blueprint";
-import type { TraceNodeData, TraceGraph } from "@/types/traceability";
+import type { TraceNodeData, TraceGraph, UniverseGraph, UniverseNode } from "@/types/traceability";
 import { buildTraceGraph, getJourneys } from "@/lib/buildTraceGraph";
+import { buildCoverageUniverse, type UniverseStoryInput } from "@/lib/buildCoverageUniverse";
 import { TraceNodeComponent } from "./nodes/TraceNode";
 
 // ── View modes ────────────────────────────────────────────────────────────────
-type TraceView = "chain" | "coverage" | "graph";
+type TraceView = "chain" | "coverage" | "graph" | "universe";
 
 // ── Story trace: all artifacts linked to a single story ───────────────────────
 interface StoryTrace {
@@ -478,6 +480,342 @@ function CoverageView({
   );
 }
 
+// ── Requirements Coverage Universe (3D) ─────────────────────────────────────
+function CoverageUniverseView({ traces }: { traces: StoryTrace[] }) {
+  const [riskyOnly, setRiskyOnly] = useState(false);
+  const [underCoveredOnly, setUnderCoveredOnly] = useState(false);
+  const [showNfrOverlay, setShowNfrOverlay] = useState(true);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+
+  const universeInput = useMemo<UniverseStoryInput[]>(() => traces.map(t => ({
+    id: t.story.id,
+    title: t.story.title || t.story.id,
+    journey: t.story.journey || "Other",
+    persona: t.story.persona || "Unknown",
+    screensCount: t.screens.length,
+    apisCount: t.apis.length,
+    modelsCount: t.models.length,
+    nfrCount: t.nfrs.length,
+  })), [traces]);
+
+  const universe = useMemo(() => buildCoverageUniverse(universeInput, {
+    riskyOnly,
+    underCoveredOnly,
+  }), [universeInput, riskyOnly, underCoveredOnly]);
+
+  const selectedNode = useMemo(
+    () => universe.nodes.find(n => n.id === selectedNodeId) ?? null,
+    [universe.nodes, selectedNodeId],
+  );
+
+  const highlightedIds = useMemo(() => {
+    const activeId = hoveredNodeId ?? selectedNodeId;
+    if (!activeId) return new Set<string>();
+    const set = new Set<string>([activeId]);
+    for (const link of universe.links) {
+      if (link.source === activeId) set.add(link.target);
+      if (link.target === activeId) set.add(link.source);
+    }
+    const active = universe.nodes.find(n => n.id === activeId);
+    if (active) {
+      for (const node of universe.nodes) {
+        if (node.journey === active.journey) set.add(node.id);
+      }
+    }
+    return set;
+  }, [hoveredNodeId, selectedNodeId, universe.links, universe.nodes]);
+
+  return (
+    <div className="flex-1 overflow-hidden bg-zinc-950 flex">
+      <div className="flex-1 min-w-0 flex flex-col">
+        <div className="shrink-0 px-5 py-3 border-b border-white/5 bg-zinc-900/40 space-y-3">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
+            <MetricCard label="Requirement Nodes" value={universe.summary.requirementNodes} tone="blue" />
+            <MetricCard label="Coverage Gaps" value={universe.summary.coverageGaps} tone="rose" />
+            <MetricCard label="Risky Nodes" value={universe.summary.riskyNodes} tone="amber" />
+            <MetricCard label="NFR Links" value={universe.summary.nfrLinks} tone="emerald" />
+            <MetricCard label="Avg Coverage" value={`${universe.summary.averageCoverage}%`} tone="indigo" />
+          </div>
+
+          <div className="flex items-center gap-3 flex-wrap">
+            <label className="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={riskyOnly}
+                onChange={(e) => setRiskyOnly(e.target.checked)}
+                className="accent-rose-500 w-3.5 h-3.5"
+              />
+              Risky only
+            </label>
+            <label className="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={underCoveredOnly}
+                onChange={(e) => setUnderCoveredOnly(e.target.checked)}
+                className="accent-amber-500 w-3.5 h-3.5"
+              />
+              Under-covered clusters
+            </label>
+            <label className="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showNfrOverlay}
+                onChange={(e) => setShowNfrOverlay(e.target.checked)}
+                className="accent-emerald-500 w-3.5 h-3.5"
+              />
+              NFR overlay
+            </label>
+          </div>
+        </div>
+
+        <div className="flex-1 relative">
+          {universe.nodes.length === 0 ? (
+            <div className="absolute inset-0 flex items-center justify-center text-zinc-500 text-sm font-semibold">
+              No requirement nodes available for the current filters.
+            </div>
+          ) : (
+            <Canvas camera={{ position: [0, 16, 34], fov: 50 }}>
+              <color attach="background" args={["#09090b"]} />
+              <ambientLight intensity={0.55} />
+              <pointLight position={[20, 26, 16]} intensity={2.2} color="#60a5fa" />
+              <pointLight position={[-16, -8, -18]} intensity={0.8} color="#f43f5e" />
+              <Stars radius={95} depth={40} count={1700} factor={3} saturation={0} fade speed={0.5} />
+
+              <UniverseLinks
+                graph={universe}
+                highlightedIds={highlightedIds}
+              />
+
+              <UniverseClusters graph={universe} />
+
+              <UniverseNodes
+                graph={universe}
+                highlightedIds={highlightedIds}
+                showNfrOverlay={showNfrOverlay}
+                selectedNodeId={selectedNodeId}
+                onHover={setHoveredNodeId}
+                onSelect={setSelectedNodeId}
+              />
+
+              <OrbitControls
+                makeDefault
+                enablePan
+                enableRotate
+                enableZoom
+                minDistance={12}
+                maxDistance={85}
+                maxPolarAngle={Math.PI * 0.49}
+              />
+            </Canvas>
+          )}
+        </div>
+      </div>
+
+      {selectedNode && (
+        <aside className="w-80 shrink-0 border-l border-white/5 bg-zinc-900/60 backdrop-blur-md p-4 overflow-y-auto">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-blue-300">Requirement Node</p>
+              <h3 className="text-sm font-black text-zinc-100 mt-1 leading-snug">{selectedNode.title}</h3>
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500 mt-1">{selectedNode.journey}</p>
+            </div>
+            <button
+              onClick={() => setSelectedNodeId(null)}
+              className="text-zinc-500 hover:text-zinc-200 w-6 h-6 flex items-center justify-center rounded hover:bg-zinc-800 transition-colors"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="mt-4 space-y-3 text-[11px]">
+            <div className="rounded-md border border-white/5 bg-zinc-950/60 p-2.5">
+              <p className="text-zinc-500 font-black uppercase tracking-widest text-[9px]">Coverage Score</p>
+              <p className="text-zinc-100 font-black text-lg tabular-nums mt-1">{selectedNode.coverageScore}%</p>
+            </div>
+
+            <div className="rounded-md border border-white/5 bg-zinc-950/60 p-2.5">
+              <p className="text-zinc-500 font-black uppercase tracking-widest text-[9px]">Risk Score</p>
+              <p className="text-rose-300 font-black text-lg tabular-nums mt-1">{Math.round(selectedNode.riskScore * 100)}%</p>
+            </div>
+
+            <div className="rounded-md border border-white/5 bg-zinc-950/60 p-2.5 space-y-1.5">
+              <p className="text-zinc-500 font-black uppercase tracking-widest text-[9px]">Coverage Matrix</p>
+              <CoverageRow label="UI" ok={selectedNode.coverage.ui} />
+              <CoverageRow label="API" ok={selectedNode.coverage.api} />
+              <CoverageRow label="Model" ok={selectedNode.coverage.model} />
+            </div>
+
+            <div className="rounded-md border border-white/5 bg-zinc-950/60 p-2.5">
+              <p className="text-zinc-500 font-black uppercase tracking-widest text-[9px]">Linked NFR Controls</p>
+              <p className="text-zinc-200 font-bold mt-1 tabular-nums">{selectedNode.nfrCount}</p>
+            </div>
+
+            <div className="rounded-md border border-white/5 bg-zinc-950/60 p-2.5">
+              <p className="text-zinc-500 font-black uppercase tracking-widest text-[9px]">Gap Reasons</p>
+              {selectedNode.gapReasons.length > 0 ? (
+                <ul className="mt-1.5 space-y-1">
+                  {selectedNode.gapReasons.map(reason => (
+                    <li key={reason} className="text-rose-300">• {reason}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-emerald-300 mt-1">No critical gaps.</p>
+              )}
+            </div>
+          </div>
+        </aside>
+      )}
+    </div>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string | number;
+  tone: "blue" | "rose" | "amber" | "emerald" | "indigo";
+}) {
+  const tones = {
+    blue: "border-blue-500/20 bg-blue-500/10 text-blue-200",
+    rose: "border-rose-500/20 bg-rose-500/10 text-rose-200",
+    amber: "border-amber-500/20 bg-amber-500/10 text-amber-200",
+    emerald: "border-emerald-500/20 bg-emerald-500/10 text-emerald-200",
+    indigo: "border-indigo-500/20 bg-indigo-500/10 text-indigo-200",
+  } as const;
+
+  return (
+    <div className={`rounded-lg border px-3 py-2 ${tones[tone]}`}>
+      <p className="text-[10px] font-black uppercase tracking-widest opacity-85">{label}</p>
+      <p className="text-xl font-black tabular-nums">{value}</p>
+    </div>
+  );
+}
+
+function CoverageRow({ label, ok }: { label: string; ok: boolean }) {
+  return (
+    <div className="flex items-center justify-between">
+      <span className="text-zinc-300">{label}</span>
+      <span className={`text-[10px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded ${ok ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}>
+        {ok ? "Linked" : "Missing"}
+      </span>
+    </div>
+  );
+}
+
+function UniverseClusters({ graph }: { graph: UniverseGraph }) {
+  return (
+    <group>
+      {graph.clusters.map((cluster) => (
+        <mesh key={cluster.id} position={cluster.position as [number, number, number]}>
+          <sphereGeometry args={[cluster.radius, 32, 32]} />
+          <meshStandardMaterial
+            color={cluster.averageCoverage >= 70 ? "#2563eb" : "#b45309"}
+            emissive={cluster.averageCoverage >= 70 ? "#1d4ed8" : "#7c2d12"}
+            emissiveIntensity={0.18}
+            transparent
+            opacity={0.09}
+            wireframe
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function UniverseLinks({
+  graph,
+  highlightedIds,
+}: {
+  graph: UniverseGraph;
+  highlightedIds: Set<string>;
+}) {
+  const nodeById = useMemo(() => new Map(graph.nodes.map(n => [n.id, n])), [graph.nodes]);
+
+  return (
+    <group>
+      {graph.links.map((link) => {
+        const a = nodeById.get(link.source);
+        const b = nodeById.get(link.target);
+        if (!a || !b) return null;
+        const highlighted = highlightedIds.size === 0 || (highlightedIds.has(a.id) && highlightedIds.has(b.id));
+        return (
+          <Line
+            key={`${link.source}-${link.target}`}
+            points={[a.position, b.position]}
+            color={highlighted ? "#818cf8" : "#3f3f46"}
+            lineWidth={highlighted ? 2.2 : 0.8}
+            opacity={highlighted ? 0.75 : 0.2}
+            transparent
+          />
+        );
+      })}
+    </group>
+  );
+}
+
+function UniverseNodes({
+  graph,
+  highlightedIds,
+  showNfrOverlay,
+  selectedNodeId,
+  onHover,
+  onSelect,
+}: {
+  graph: UniverseGraph;
+  highlightedIds: Set<string>;
+  showNfrOverlay: boolean;
+  selectedNodeId: string | null;
+  onHover: (id: string | null) => void;
+  onSelect: (id: string | null) => void;
+}) {
+  return (
+    <group>
+      {graph.nodes.map((node) => {
+        const highlighted = highlightedIds.size === 0 || highlightedIds.has(node.id);
+        const isSelected = selectedNodeId === node.id;
+        const baseRadius = 0.28 + node.coverageScore / 320;
+        const nfrRadius = baseRadius + Math.min(0.28, node.nfrCount * 0.04);
+
+        return (
+          <group key={node.id} position={node.position as [number, number, number]}>
+            {showNfrOverlay && node.nfrCount > 0 && (
+              <mesh>
+                <sphereGeometry args={[nfrRadius, 24, 24]} />
+                <meshBasicMaterial color="#10b981" transparent opacity={0.12} />
+              </mesh>
+            )}
+
+            <mesh
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                onHover(node.id);
+              }}
+              onPointerOut={() => onHover(null)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect(node.id);
+              }}
+            >
+              <sphereGeometry args={[baseRadius, 24, 24]} />
+              <meshStandardMaterial
+                color={node.coverageScore >= 80 ? "#22c55e" : node.coverageScore >= 50 ? "#f59e0b" : "#f43f5e"}
+                emissive={isSelected ? "#93c5fd" : "#000000"}
+                emissiveIntensity={isSelected ? 0.45 : 0.05}
+                transparent
+                opacity={highlighted ? 1 : 0.2}
+              />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 // ── Graph canvas ──────────────────────────────────────────────────────────────
 const NODE_TYPES = { traceNode: TraceNodeComponent } as const;
 const TYPE_COLORS: Record<string, string> = {
@@ -488,46 +826,51 @@ const TYPE_COLORS: Record<string, string> = {
 function GraphCanvas({
   graph,
   selectedNodeId,
+  hoveredNodeId,
+  onNodeHoverChange,
   onNodeClick,
   onPaneClick,
 }: {
   graph: TraceGraph;
   selectedNodeId: string | null;
+  hoveredNodeId: string | null;
+  onNodeHoverChange: (nodeId: string | null) => void;
   onNodeClick: (_e: React.MouseEvent, node: Node) => void;
   onPaneClick: () => void;
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState(graph.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(graph.edges);
-  const { setCenter, getNodes } = useReactFlow();
 
   // Sync incoming graph changes
   useEffect(() => {
     setNodes(graph.nodes);
     setEdges(graph.edges);
-  }, [graph, setNodes, setEdges]);
+  }, [graph]);
 
   // Apply Focus Mode (Dim non-connected nodes)
   useEffect(() => {
-    if (!selectedNodeId) {
+    const activeNodeId = hoveredNodeId ?? selectedNodeId;
+
+    if (!activeNodeId) {
       setNodes((nds) => nds.map((n) => ({ ...n, style: { ...n.style, opacity: 1, filter: 'none' } })));
       setEdges((eds) => eds.map((e) => ({ ...e, style: { ...e.style, opacity: 1 }, animated: false })));
       return;
     }
 
     // Find connected edges
-    const connectedEdges = edges.filter(e => e.source === selectedNodeId || e.target === selectedNodeId);
+    const connectedEdges = edges.filter(e => e.source === activeNodeId || e.target === activeNodeId);
     const connectedNodeIds = new Set<string>();
     connectedEdges.forEach(e => {
       connectedNodeIds.add(e.source);
       connectedNodeIds.add(e.target);
     });
-    connectedNodeIds.add(selectedNodeId);
+    connectedNodeIds.add(activeNodeId);
 
     setNodes((nds) => nds.map(n => ({
       ...n,
       style: {
         ...n.style,
-        opacity: connectedNodeIds.has(n.id) ? 1 : 0.12, 
+        opacity: connectedNodeIds.has(n.id) ? 1 : 0.12,
         filter: connectedNodeIds.has(n.id) ? 'drop-shadow(0 0 24px rgba(99,102,241,0.6))' : 'grayscale(100%) blur(2px)',
         transition: 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
         zIndex: connectedNodeIds.has(n.id) ? 1000 : 0
@@ -535,7 +878,7 @@ function GraphCanvas({
     })));
 
     setEdges((eds) => eds.map(e => {
-      const isConnected = e.source === selectedNodeId || e.target === selectedNodeId;
+      const isConnected = e.source === activeNodeId || e.target === activeNodeId;
       return {
         ...e,
         style: {
@@ -548,22 +891,16 @@ function GraphCanvas({
       };
     }));
 
-    // Cinematic Camera Flight (LR layout: node is left/center, drawer is on the right)
-    const activeNode = getNodes().find(n => n.id === selectedNodeId);
-    if (activeNode && activeNode.position) {
-      setCenter(
-        activeNode.position.x + 180, // Reduced X offset since we are in LR mode now and node width handles it better
-        activeNode.position.y + 80, 
-        { zoom: 1.15, duration: 800 }
-      );
-    }
-  }, [selectedNodeId, graph, getNodes, setCenter]);
+    // Removed automatic camera centering and zoom on node focus/hover.
+  }, [selectedNodeId, hoveredNodeId, graph]);
 
   return (
     <ReactFlow
       nodes={nodes} edges={edges}
       onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
       onNodeClick={onNodeClick}
+      onNodeMouseEnter={(_event, node) => onNodeHoverChange(node.id)}
+      onNodeMouseLeave={() => onNodeHoverChange(null)}
       onPaneClick={onPaneClick}
       nodeTypes={NODE_TYPES}
       fitView fitViewOptions={{ padding: 0.2 }}
@@ -607,6 +944,7 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
   // graph-only
   const [hideOrphans, setHideOrphans] = useState(true);
   const [graphSelectedNode, setGraphSelectedNode] = useState<TraceNodeData | null>(null);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
   const journeys = useMemo(() => getJourneys(data), [data]);
 
@@ -676,6 +1014,23 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
       {/* ── Toolbar ─────────────────────────────────────────────────────── */}
       <div className="shrink-0 border-b border-white/5 bg-zinc-950/80 backdrop-blur-xl px-5 py-3 flex items-center gap-4 flex-wrap z-20">
         <h2 className="text-[13px] font-black uppercase tracking-[0.1em] text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 shrink-0">Command Traces</h2>
+
+        <div className="flex items-center gap-1.5 p-1 rounded-lg border border-white/5 bg-zinc-900/60">
+          {([
+            { id: "graph", label: "Graph" },
+            { id: "chain", label: "Chain" },
+            { id: "coverage", label: "Coverage" },
+            { id: "universe", label: "Universe" },
+          ] as Array<{ id: TraceView; label: string }>).map(mode => (
+            <button
+              key={mode.id}
+              onClick={() => setView(mode.id)}
+              className={`px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest transition-all ${view === mode.id ? "bg-blue-600 text-white shadow-[0_0_10px_rgba(37,99,235,0.45)]" : "text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800/70"}`}
+            >
+              {mode.label}
+            </button>
+          ))}
+        </div>
 
         {/* Stats pills */}
         <div className="flex items-center gap-2 flex-wrap">
@@ -828,6 +1183,11 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
           <CoverageView traces={filteredTraces} activeJourney={activeJourney} />
         )}
 
+        {/* ── Universe View ───────────────────────────────────────────────── */}
+        {view === "universe" && (
+          <CoverageUniverseView traces={filteredTraces} />
+        )}
+
         {/* ── Graph View ──────────────────────────────────────────────────── */}
         {view === "graph" && (
           <>
@@ -839,6 +1199,8 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
                 <GraphCanvas 
                   graph={graph} 
                   selectedNodeId={selectedId ?? null}
+                  hoveredNodeId={hoveredNodeId}
+                  onNodeHoverChange={setHoveredNodeId}
                   onNodeClick={onGraphNodeClick} 
                   onPaneClick={() => onSelectNode && selectedId ? onSelectNode("", "") : null}
                 />

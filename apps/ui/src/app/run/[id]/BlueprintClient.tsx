@@ -22,8 +22,8 @@ import { TechnicalPanel } from "@/components/blueprint/TechnicalPanel";
 import { QualitySection } from "@/components/blueprint/QualitySection";
 import { ArtifactGrid } from "@/components/blueprint/ArtifactGrid";
 import { PrototypePanel } from "@/components/blueprint/PrototypePanel";
-import { StitchPrototypePanel } from "@/components/blueprint/StitchPrototypePanel";
 import { useStitchPolling } from "@/hooks/useStitchPolling";
+import { useStitchStore } from "@/stores/useStitchStore";
 import { Button } from "@/components/ui/button";
 import type { ViewMode, ModuleId } from "@/types/blueprint";
 import { AnimatePresence, motion } from "framer-motion";
@@ -46,6 +46,11 @@ export function BlueprintClient({ runId, apiBase }: Props) {
   const viewMode: ViewMode = isViewMode(rawView) ? rawView : "blueprint";
   const { data, isLoading, error, refetch, runStatus } = useBlueprintData(runId, apiBase);
   useStitchPolling(apiBase);
+  const setActiveStitchRun = useStitchStore((state) => state.setActiveRun);
+
+  useEffect(() => {
+    setActiveStitchRun(runId);
+  }, [runId, setActiveStitchRun]);
 
   // ── Dashboard state: active module panel ──────────────────────────────
   const [activeModule, setActiveModule] = useState<ModuleId>("overview");
@@ -154,7 +159,6 @@ export function BlueprintClient({ runId, apiBase }: Props) {
             {activeModule === "artifacts" && (
               <ArtifactGrid artifacts={data.artifacts} runId={runId} />
             )}
-            {activeModule === "native_prototype" && <StitchPrototypePanel data={data} apiBase={apiBase} />}
             {activeModule === "prototype" && <PrototypePanel data={data} apiBase={apiBase} />}
           </motion.main>
         )}

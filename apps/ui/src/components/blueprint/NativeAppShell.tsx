@@ -25,7 +25,7 @@ interface NativeAppShellProps {
 
 export function NativeAppShell({ blueprintData, activeScreenName, children }: NativeAppShellProps) {
   if (!blueprintData?.global_context) {
-    return <div className="relative w-full rounded-xl overflow-hidden">{children}</div>;
+    return <div className="relative w-full rounded-xl overflow-auto">{children}</div>;
   }
 
   const gc = blueprintData.global_context;
@@ -41,7 +41,7 @@ export function NativeAppShell({ blueprintData, activeScreenName, children }: Na
 
   return (
     <div 
-      className="flex w-full h-[600px] rounded-xl overflow-hidden border border-white/10 shadow-2xl relative"
+      className="flex w-full h-[78vh] min-h-[640px] max-h-[980px] rounded-xl overflow-hidden border border-white/10 shadow-2xl relative"
       style={{ fontFamily: gc.font_family || "Inter" }}
     >
       {/* Sidebar */}

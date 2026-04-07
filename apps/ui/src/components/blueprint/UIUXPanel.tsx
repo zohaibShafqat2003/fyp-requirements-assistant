@@ -47,7 +47,6 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
 
   const getBulkProgress = useStitchStore(state => state.getBulkProgress);
   const setJobState = useStitchStore(state => state.setJobState);
-  const bulkSetGenerating = useStitchStore(state => state.bulkSetGenerating);
 
   const progress = isBulkRunning ? getBulkProgress(bulkScreenNames) : null;
 
@@ -57,10 +56,9 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
     setShowGenerateDialog(false);
     setIsBulkRunning(true);
     setBulkScreenNames(selectedNames);
-    bulkSetGenerating(selectedNames);
 
     const queue = [...selectedNames];
-    const projectName = data?.meta?.domain ?? "AIMARES Project";
+    const projectName = (data?.brief as { title?: string } | null)?.title ?? data?.meta?.summary ?? "AIMARES Project";
     
     // ── Design Anchoring ──
     // We'll use the first COMPLETED screen's image as the guide for all others.
@@ -75,34 +73,33 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
       }
     }
 
-    // 🚨 PIONEER GENERATION: If no anchor exists, we MUST generate the first screen 
-    // synchronously to establish the visual rules for the rest of the batch.
+    // Trigger one pioneer first when no anchor exists, then wait for it to finish.
+    // This establishes a stable visual anchor before blasting the remaining queue.
     if (!masterAnchorUrl && queue.length > 0) {
       const pioneer = queue.shift()!;
-      console.log(`[Stitch Bulk] No Master Anchor found. Proceeding with Pioneer Generation for ${pioneer}...`);
+      console.log(`[Stitch Bulk] No Master Anchor found. Triggering pioneer ${pioneer} first...`);
       
       const pContract = uiContracts.find(c => c.screen_name === pioneer);
       const pSpec = screens.find(s => s.name === pioneer);
       
       if (pContract) {
+        setJobState(pioneer, { status: "generating", jobId: null, imgUrl: null, htmlUrl: null });
         const jobId = await triggerStitchGeneration(pContract, pSpec, data, projectName, undefined, apiBase);
         if (jobId) {
           setJobState(pioneer, { jobId });
-          
-          // Wait specifically for the pioneer to complete
-          let pioneerComplete = false;
-          while (!pioneerComplete) {
-            const pState = useStitchStore.getState().jobs[pioneer];
-            if (pState?.status === "complete" && pState.imgUrl) {
-              masterAnchorUrl = pState.imgUrl;
-              console.log(`[Stitch Bulk] Pioneer Master Anchor established: ${masterAnchorUrl}`);
-              pioneerComplete = true;
-            } else if (pState?.status === "failed") {
-              console.warn(`[Stitch Bulk] Pioneer Generation failed. Proceeding without anchor.`);
-              pioneerComplete = true; // Break loop but no anchor
-            } else {
-              await sleep(2000);
-            }
+
+          let terminal = false;
+          while (!terminal) {
+            const current = useStitchStore.getState().jobs[pioneer];
+            const status = current?.status;
+            terminal = status === "complete" || status === "failed";
+            if (!terminal) await sleep(1500);
+          }
+
+          const completed = useStitchStore.getState().jobs[pioneer];
+          if (completed?.status === "complete" && completed.imgUrl) {
+            masterAnchorUrl = completed.imgUrl;
+            console.log(`[Stitch Bulk] Master Anchor established from pioneer ${pioneer}`);
           }
         } else {
           setJobState(pioneer, { status: "failed" });
@@ -117,11 +114,21 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
         const screenName = queue.shift();
         if (!screenName) break;
 
+        if (!masterAnchorUrl) {
+          const finished = Object.entries(useStitchStore.getState().jobs)
+            .find(([name, state]) => selectedNames.includes(name) && state.status === "complete" && state.imgUrl);
+          if (finished) {
+            masterAnchorUrl = finished[1].imgUrl;
+            console.log(`[Stitch Bulk] Master Anchor established from ${finished[0]}`);
+          }
+        }
+
         const contract = uiContracts.find(c => c.screen_name === screenName);
         const spec = screens.find(s => s.name === screenName);
         if (!contract) continue;
 
         console.log(`[Stitch Bulk] Triggering ${screenName} (Anchor: ${masterAnchorUrl ? "Yes" : "No"})`);
+        setJobState(screenName, { status: "generating", jobId: null, imgUrl: null, htmlUrl: null });
         
         const jobId = await triggerStitchGeneration(
           contract, 
@@ -138,8 +145,9 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
           setJobState(screenName, { status: "failed" });
         }
 
-        // Brief delay to prevent browser fetch congestion
-        await sleep(500);
+        // Fire-and-continue mode: do not wait for completion before dequeuing next.
+        // Completion is tracked by global polling and handled in the terminal wait loop below.
+        await sleep(120);
       }
     };
 
@@ -172,7 +180,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
     }
 
     setIsBulkRunning(false);
-  }, [uiContracts, screens, data, bulkSetGenerating, setJobState]);
+  }, [uiContracts, screens, data, setJobState]);
 
   const filteredScreens = useMemo(() => {
     if (!filter) return screens;
@@ -214,18 +222,27 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                 <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-emerald-500/8 border border-emerald-500/20">
                   <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-bold text-emerald-300">
-                        Generating {progress.done + progress.active} / {progress.total}
-                      </span>
-                      <span className="text-[10px] text-zinc-500">{progress.done} done</span>
-                    </div>
-                    <div className="w-full bg-zinc-800 rounded-full h-1">
-                      <div
-                        className="bg-emerald-500 h-1 rounded-full transition-all duration-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]"
-                        style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
-                      />
-                    </div>
+                    {(() => {
+                      const queued = Math.max(0, progress.total - progress.done - progress.active);
+                      return (
+                        <>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-[10px] font-bold text-emerald-300">
+                              {progress.total} selected ({progress.active} active)
+                            </span>
+                            <span className="text-[10px] text-zinc-500">
+                              {progress.done} done · {queued} queued
+                            </span>
+                          </div>
+                          <div className="w-full bg-zinc-800 rounded-full h-1">
+                            <div
+                              className="bg-emerald-500 h-1 rounded-full transition-all duration-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]"
+                              style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
+                            />
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               ) : (

@@ -6,12 +6,12 @@
 // • Step completion micro-toast
 // • ⌘K command palette
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ChevronLeft, ChevronRight, Trash2, Sparkles,
-  CheckCircle2, AlertCircle, Keyboard, X, Search, Command,
+  CheckCircle2, AlertCircle, Keyboard, X, Search, Command, Sun, Moon,
 } from "lucide-react";
 
 import { StepNorthStar }          from "./stepsV2/StepNorthStar";
@@ -26,6 +26,7 @@ import { ArchitecturalConsequences } from "./ArchitecturalConsequences";
 import { ExpertModeEditor }          from "./ExpertModeEditor";
 import { ModeToggle }                from "./ModeToggle";
 import { DraftResumeBanner }         from "./DraftResumeBanner";
+import { useTheme }                  from "@/components/ThemeProvider";
 
 import {
   DEFAULT_INTAKE_V2, IntakeV2Schema,
@@ -316,30 +317,143 @@ function RailStep({ idx, label, status, isActive, onClick, summary, liveDesc, bl
 }
 
 // ── Launch overlay ─────────────────────────────────────────────────────────────
-function LaunchOverlay({ phase }: { phase: "compiling" | "sending" }) {
+function LaunchOverlay({ phase, intake }: { phase: "compiling" | "sending"; intake: IntakeV2 }) {
+  const particleCount = phase === "compiling" ? 24 : 40;
+
+  const streamItems = useMemo(() => {
+    const roles = allRoles(intake.roles);
+    const securityFlags = [
+      intake.quality.security.rbac && "RBAC",
+      intake.quality.security.mfa && "MFA",
+      intake.quality.security.audit_logs && "Audit Logs",
+      intake.quality.security.rate_limits && "Rate Limits",
+    ].filter(Boolean) as string[];
+
+    return [
+      intake.north_star.project_name.trim() ? `Project: ${intake.north_star.project_name.trim().slice(0, 26)}` : "Project Name",
+      intake.north_star.primary_objective.trim() ? `Goal: ${intake.north_star.primary_objective.trim().slice(0, 34)}` : "Primary Objective",
+      intake.domain ? `Domain: ${DOMAIN_CONFIGS[intake.domain as DomainId].label}` : "Domain",
+      intake.north_star.region ? `Region: ${intake.north_star.region}` : "Region",
+      `Roles: ${roles.length}`,
+      `Modules: ${intake.capabilities.length}`,
+      securityFlags.length > 0 ? `Security: ${securityFlags.slice(0, 2).join(" + ")}` : "Security Profile",
+      `Output: ${intake.output.pack} · ${intake.output.depth}`,
+    ];
+  }, [intake]);
+
+  const particles = useMemo(
+    () =>
+      Array.from({ length: particleCount }, (_, i) => {
+        const angle = (i / particleCount) * Math.PI * 2;
+        const ring = i % 2 === 0 ? 250 : 370;
+        const jitter = 20 + ((i * 13) % 80);
+        const x = Math.cos(angle) * ring + Math.sin(i * 0.85) * jitter;
+        const y = Math.sin(angle) * ring + Math.cos(i * 0.68) * (jitter * 0.8);
+        const z = -420 + ((i * 67) % 360);
+        const delay = (i % 12) * 0.07;
+        return { x, y, z, delay };
+      }),
+    [particleCount],
+  );
+
+  const title = phase === "compiling" ? "Compiling brief..." : "Sending to pipeline...";
+
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-page/95 backdrop-blur-md">
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 overflow-hidden"
+      style={{ perspective: 1200 }}
+    >
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(circle at 50% 45%, rgba(37,99,235,0.16), transparent 52%), radial-gradient(circle at 18% 22%, rgba(14,165,233,0.10), transparent 44%), radial-gradient(circle at 82% 78%, rgba(16,185,129,0.08), transparent 46%), rgba(5,8,14,0.86)",
+        }}
+      />
+
+      {particles.map((p, idx) => (
+        <motion.span
+          key={`particle-${idx}`}
+          className="absolute left-1/2 top-1/2 h-1.5 w-1.5 rounded-full"
+          style={{
+            background: idx % 3 === 0 ? "#38bdf8" : idx % 3 === 1 ? "#60a5fa" : "#22d3ee",
+            boxShadow: "0 0 14px rgba(56,189,248,0.85)",
+          }}
+          initial={{ x: p.x, y: p.y, z: p.z, opacity: 0, scale: 0.2 }}
+          animate={{ x: [p.x, 0, 0], y: [p.y, 0, 0], z: [p.z, 0, 80], opacity: [0, 0.95, 0], scale: [0.2, 1, 0.1] }}
+          transition={{ duration: phase === "compiling" ? 2.8 : 1.9, repeat: Infinity, ease: "easeInOut", delay: p.delay }}
+        />
+      ))}
+
+      {streamItems.map((item, i) => {
+        const angle = (i / streamItems.length) * Math.PI * 2;
+        const lane = 300 + (i % 3) * 52;
+        const startX = Math.cos(angle) * lane;
+        const startY = Math.sin(angle) * lane * 0.62;
+        const delay = i * 0.22;
+
+        return (
+          <motion.div
+            key={`stream-${item}-${i}`}
+            className="absolute left-1/2 top-1/2"
+            initial={{ x: startX, y: startY, opacity: 0, scale: 0.72, rotateX: -16, z: -180 }}
+            animate={{
+              x: [startX, startX * 0.45, 0],
+              y: [startY, startY * 0.35, 0],
+              opacity: [0, 0.98, 0],
+              scale: [0.72, 1, 0.24],
+              rotateX: [-16, 0, 14],
+              z: [-180, 28, 180],
+            }}
+            transition={{ duration: phase === "compiling" ? 3.2 : 2.3, repeat: Infinity, ease: "easeInOut", delay }}
+          >
+            <div className="relative -translate-x-1/2 -translate-y-1/2 rounded-full border border-sky-300/40 bg-sky-400/12 px-3 py-1 text-[11px] font-medium text-sky-100 backdrop-blur-sm">
+              <span className="absolute -left-2 top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.9)]" />
+              {item}
+            </div>
+          </motion.div>
+        );
+      })}
+
       <motion.div
-        animate={{ scale: [1, 1.08, 1], opacity: [0.7, 1, 0.7] }}
-        transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
-        className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6"
-        style={{ background: "var(--accent-bg)", boxShadow: "0 0 48px var(--btn-glow)" }}
-      >
-        <Sparkles className="w-8 h-8 text-accent" />
-      </motion.div>
-      <motion.p key={phase} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="text-xl font-bold text-text-1 mb-2">
-        {phase === "compiling" ? "Compiling brief…" : "Sending to pipeline…"}
-      </motion.p>
-      <p className="text-sm text-text-4">AIMARES is preparing your requirements run</p>
-      <div className="flex gap-1.5 mt-6">
-        {[0, 1, 2].map(i => (
-          <motion.div key={i}
-            animate={{ opacity: [0.3, 1, 0.3], scale: [0.8, 1.1, 0.8] }}
-            transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.2 }}
-            className="w-1.5 h-1.5 rounded-full bg-accent"
-          />
-        ))}
+        className="absolute left-1/2 top-1/2 h-[35rem] w-[35rem] -translate-x-1/2 -translate-y-1/2 rounded-full"
+        style={{ border: "1px solid rgba(148,163,184,0.2)" }}
+        animate={{ rotate: phase === "compiling" ? 360 : -360, scale: [0.92, 1.03, 0.92] }}
+        transition={{ rotate: { duration: 20, repeat: Infinity, ease: "linear" }, scale: { duration: 3.4, repeat: Infinity, ease: "easeInOut" } }}
+      />
+
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <motion.div
+          animate={{ scale: [1, 1.12, 1], opacity: [0.72, 1, 0.72] }}
+          transition={{ duration: phase === "compiling" ? 1.9 : 1.25, repeat: Infinity, ease: "easeInOut" }}
+          className="w-20 h-20 rounded-3xl flex items-center justify-center mb-6"
+          style={{
+            background: "linear-gradient(135deg, rgba(37,99,235,0.28), rgba(14,165,233,0.24))",
+            border: "1px solid rgba(125,211,252,0.45)",
+            boxShadow: "0 0 58px var(--btn-glow)",
+          }}
+        >
+          <Sparkles className="w-9 h-9 text-accent" />
+        </motion.div>
+
+        <motion.p key={phase} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="text-2xl font-bold text-text-1 mb-2">
+          {title}
+        </motion.p>
+        <p className="text-sm text-text-4">Prompt signals are converging into the orchestration pipeline</p>
+
+        <div className="flex gap-2 mt-5">
+          {[0, 1, 2].map(i => (
+            <motion.div
+              key={i}
+              animate={{ opacity: [0.3, 1, 0.3], scale: [0.75, 1.2, 0.75], y: [0, -3, 0] }}
+              transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.16 }}
+              className="w-2 h-2 rounded-full bg-accent"
+            />
+          ))}
+        </div>
       </div>
     </motion.div>
   );
@@ -379,13 +493,14 @@ const stepVariants = {
   exit:   { opacity: 0, scale: 0.99,  filter: "blur(3px)" },
 };
 
-const RAIL_TOP    = "top-12";
-const RAIL_HEIGHT = "h-[calc(100vh-48px)]";
+const RAIL_TOP    = "top-0";
+const RAIL_HEIGHT = "h-screen";
 
 // ── Wizard ─────────────────────────────────────────────────────────────────────
 export function RequirementsIntakeWizard() {
   const router  = useRouter();
   const mainRef = useRef<HTMLElement>(null);
+  const { theme, toggle } = useTheme();
 
   const [intake,        setIntake]        = useState<IntakeV2>(DEFAULT_INTAKE_V2);
   const [step,          setStep]          = useState(0);
@@ -397,6 +512,7 @@ export function RequirementsIntakeWizard() {
   const [domainBanner,  setDomainBanner]  = useState<DomainId | null>(null);
   const [saveState,     setSaveState]     = useState<"idle" | "saving" | "saved">("idle");
   const [toasts,        setToasts]        = useState<Toast[]>([]);
+  const [isRailClosed,  setIsRailClosed]  = useState(false);
   const saveTimer   = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const prevStatuses = useRef<StepStatusV2[]>([]);
 
@@ -438,9 +554,9 @@ export function RequirementsIntakeWizard() {
   const isFirst       = step === 0;
   const isLast        = step === STEPS.length - 1;
   const domain        = intake.domain as DomainId | undefined;
-  const domainCfg     = domain ? DOMAIN_CONFIGS[domain] : null;
   const isGuidedMode  = intake.mode === "guided";
-  const projectName   = intake.north_star.project_name.trim() || "New Requirements";
+  const showReviewDiagnostics = isGuidedMode && step === STEPS.length - 1;
+  const projectName   = intake.north_star.project_name.trim();
 
   function updateIntake(patch: Partial<IntakeV2>) {
     setIntake(prev => IntakeV2Schema.parse({ ...prev, ...patch }));
@@ -542,14 +658,14 @@ export function RequirementsIntakeWizard() {
 
       {/* Overlays */}
       <AnimatePresence>
-        {launchPhase !== "idle" && <LaunchOverlay phase={launchPhase} />}
+        {launchPhase !== "idle" && <LaunchOverlay phase={launchPhase} intake={intake} />}
         {showShortcuts && <ShortcutsOverlay onClose={() => setShowShortcuts(false)} />}
         {showPalette && <CommandPalette commands={paletteCommands} onClose={() => setShowPalette(false)} />}
       </AnimatePresence>
 
       {/* Draft banner */}
       {draft && (
-        <div className="sticky top-12 z-30">
+        <div className="sticky top-0 z-30">
           <DraftResumeBanner draftAge={formatAge(draft.savedAt)} onResume={handleResumeDraft} onDismiss={handleDiscardDraft} />
         </div>
       )}
@@ -559,7 +675,7 @@ export function RequirementsIntakeWizard() {
         {domainBanner && (
           <motion.div
             initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
-            className="sticky top-12 z-20 px-4 py-2 text-[12px] flex items-center gap-2 bg-accent-bg/80 border-b border-accent/20 text-accent backdrop-blur-sm"
+            className="sticky top-0 z-20 px-4 py-2 text-[12px] flex items-center gap-2 bg-accent-bg/80 border-b border-accent/20 text-accent backdrop-blur-sm"
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span>Smart defaults applied for <strong>{DOMAIN_CONFIGS[domainBanner].label}</strong> — quality toggles pre-filled in Step 5.</span>
@@ -571,21 +687,30 @@ export function RequirementsIntakeWizard() {
       <div className="flex">
         {/* LEFT RAIL */}
         {isGuidedMode && (
-          <aside className={`hidden lg:flex flex-col w-60 shrink-0 sticky ${RAIL_TOP} ${RAIL_HEIGHT} bg-nav border-r border-border-default/25 overflow-visible`}>
-            <div className="px-4 pt-5 pb-4 border-b border-border-default/25 shrink-0">
+          <aside className={[
+            "hidden lg:flex flex-col shrink-0 sticky",
+            RAIL_TOP,
+            RAIL_HEIGHT,
+            "bg-nav overflow-y-auto transition-all duration-300",
+            isRailClosed ? "w-0 opacity-0 pointer-events-none border-r-0" : "w-60 opacity-100 border-r border-border-default/25",
+          ].join(" ")}>
+            <div className="px-4 pt-4 pb-4 border-b border-border-default/25 shrink-0 space-y-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-accent-bg border border-accent/30 shrink-0" style={{ boxShadow: "0 0 10px var(--btn-glow)" }}>
                   <Sparkles className="w-3.5 h-3.5 text-accent" />
                 </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-text-1 truncate leading-tight">{projectName}</p>
-                  {domainCfg && <p className="text-[10px] text-accent/70 truncate">{domainCfg.emoji} {domainCfg.label}</p>}
-                </div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-text-4 leading-tight">AIMARES</p>
+              </div>
+
+              <div className="px-0.5">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-text-4">Project</p>
+                <p className="mt-1 text-[14px] font-semibold text-text-1 truncate leading-tight">{projectName}</p>
+                <div className="mt-2.5 h-px bg-gradient-to-r from-accent/40 via-border-default/40 to-transparent" />
               </div>
             </div>
 
             <nav className="flex-1 px-2 pt-4 pb-2 space-y-0.5 overflow-y-auto overflow-x-visible">
-              <p className="text-[9px] font-bold uppercase tracking-widest text-text-5 px-3 pb-2">Steps</p>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-text-4 px-3 pb-2">Steps</p>
               {STEPS.map((s, i) => {
                 // A step is "blocked" if the previous step is still empty
                 const prevStep = i > 0 ? STEPS[i - 1] : null;
@@ -603,18 +728,19 @@ export function RequirementsIntakeWizard() {
               })}
             </nav>
 
-            <div className="px-4 py-2.5 border-t border-border-default/20 shrink-0">
-              <div className="flex items-center justify-between text-[10px] font-mono">
-                <span className="flex items-center gap-1 text-success"><CheckCircle2 className="w-3 h-3" /> {doneCount}</span>
-                {warnCount > 0 && <span className="flex items-center gap-1 text-warning"><AlertCircle className="w-3 h-3" /> {warnCount}</span>}
-                <span className="text-text-5">{leftCount} left</span>
+            <div className="px-3 pb-4 pt-3 border-t border-border-default/25 space-y-3 shrink-0 bg-nav/70">
+              <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono">
+                <span className="flex items-center justify-center gap-1 rounded-md border border-success/20 bg-success/5 text-success h-6">
+                  <CheckCircle2 className="w-3 h-3" /> {doneCount}
+                </span>
+                <span className="flex items-center justify-center gap-1 rounded-md border border-warning/20 bg-warning/5 text-warning h-6">
+                  <AlertCircle className="w-3 h-3" /> {warnCount}
+                </span>
+                <span className="flex items-center justify-center rounded-md border border-border-default/30 bg-chip text-text-5 h-6">
+                  {leftCount} left
+                </span>
               </div>
-            </div>
 
-            {/* ── Rail footer ─────────────────────────────────────── */}
-            <div className="px-3 pb-4 pt-3 border-t border-border-default/25 space-y-3 shrink-0">
-
-              {/* Progress */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <p className="text-[10px] uppercase tracking-widest text-text-4 font-bold">Progress</p>
@@ -637,33 +763,56 @@ export function RequirementsIntakeWizard() {
                 </div>
               </div>
 
-              {/* Mode toggle — full width row */}
               <ModeToggle mode={intake.mode} onChange={m => { updateIntake({ mode: m }); if (m === "guided") setStep(0); }} />
 
-              {/* Bottom action row */}
-              <div className="flex items-center gap-1.5">
-                <AnimatePresence mode="wait">
-                  {saveState !== "idle" && (
-                    <motion.span key={saveState} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                      className={`text-[10px] flex-1 ${saveState === "saving" ? "text-text-5" : "text-success"}`}>
-                      {saveState === "saving" ? "saving…" : "saved ✓"}
-                    </motion.span>
-                  )}
-                  {saveState === "idle" && <span className="flex-1" />}
-                </AnimatePresence>
+              <a
+                href="/"
+                className="w-full h-8 rounded-lg flex items-center justify-center gap-1.5 text-[11px] font-semibold text-white bg-accent-solid hover:opacity-90 transition-opacity"
+                style={{ boxShadow: "0 0 12px var(--btn-glow)" }}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                New Run
+              </a>
+
+              <div className="grid grid-cols-4 gap-1.5">
                 <button type="button" onClick={handleClearAll}
-                  className="w-7 h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:bg-danger-bg hover:text-danger hover:border-danger/30 transition-all cursor-pointer" title="Clear all">
+                  className="h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:bg-danger-bg hover:text-danger hover:border-danger/30 transition-all cursor-pointer" title="Clear all">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
                 <button type="button" onClick={() => setShowPalette(true)}
-                  className="w-7 h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer" title="⌘K — Commands">
+                  className="h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer" title="⌘K — Commands">
                   <Search className="w-3.5 h-3.5" />
                 </button>
+                <button
+                  type="button"
+                  onClick={toggle}
+                  aria-label="Toggle theme"
+                  className="h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer"
+                  title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                >
+                  {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                </button>
                 <button type="button" onClick={() => setShowShortcuts(true)}
-                  className="w-7 h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer" title="? — Shortcuts">
+                  className="h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer" title="? — Shortcuts">
                   <Keyboard className="w-3.5 h-3.5" />
                 </button>
               </div>
+
+              <AnimatePresence mode="wait">
+                {saveState !== "idle" ? (
+                  <motion.p
+                    key={saveState}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className={`text-[10px] text-center ${saveState === "saving" ? "text-text-5" : "text-success"}`}
+                  >
+                    {saveState === "saving" ? "Saving draft..." : "Draft saved"}
+                  </motion.p>
+                ) : (
+                  <p className="text-[10px] text-center text-text-5">Tips: use Command palette and shortcuts</p>
+                )}
+              </AnimatePresence>
             </div>
           </aside>
         )}
@@ -671,8 +820,25 @@ export function RequirementsIntakeWizard() {
         {/* CENTER */}
         <main 
           ref={mainRef}
-          className={`relative flex-1 overflow-y-auto ${RAIL_HEIGHT} sticky ${RAIL_TOP} min-w-0 bg-page border-x border-border-default/20`}
+          className={`relative flex-1 overflow-y-auto overflow-x-hidden ${RAIL_HEIGHT} sticky ${RAIL_TOP} min-w-0 bg-page border-x border-border-default/20`}
         >
+          {isGuidedMode && (
+            <button
+              type="button"
+              onClick={() => setIsRailClosed((v) => !v)}
+              className={[
+                "hidden lg:flex absolute top-3 z-30 h-8 w-8 items-center justify-center rounded-full",
+                "border border-border-default/40 bg-nav/85 text-text-4 backdrop-blur-sm",
+                "hover:text-text-1 hover:border-accent/40 hover:bg-card transition-all duration-200 cursor-pointer",
+                isRailClosed ? "left-3" : "left-2",
+              ].join(" ")}
+              title={isRailClosed ? "Open navigation" : "Close navigation"}
+              aria-label={isRailClosed ? "Open navigation" : "Close navigation"}
+              style={{ boxShadow: "0 6px 18px rgba(0, 0, 0, 0.25)" }}
+            >
+              {isRailClosed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+            </button>
+          )}
           
           {/* Premium Ambient grid only */}
           <div className="absolute inset-0 pointer-events-none" style={{ 
@@ -683,7 +849,7 @@ export function RequirementsIntakeWizard() {
           }} />
 
           {/* Interactive Content Canvas */}
-          <div className="relative max-w-[860px] mx-auto px-6 lg:px-10 py-10 pb-24 z-10 min-h-full">
+          <div className={`relative ${showReviewDiagnostics ? "max-w-[860px]" : "max-w-[980px]"} mx-auto px-6 lg:px-10 py-10 pb-24 z-10 min-h-full`}>
 
             {!isGuidedMode && (
               <div className="flex items-center justify-between mb-8 pb-6 border-b border-border-default/25">
@@ -775,9 +941,11 @@ export function RequirementsIntakeWizard() {
         </main>
 
         {/* RIGHT RAIL */}
-        <aside className={`hidden xl:flex flex-col w-64 shrink-0 sticky ${RAIL_TOP} ${RAIL_HEIGHT} bg-nav border-l border-border-default/25 overflow-y-auto`}>
-          <ArchitecturalConsequences intake={intake} />
-        </aside>
+        {showReviewDiagnostics && (
+          <aside className={`hidden xl:flex flex-col w-64 shrink-0 sticky ${RAIL_TOP} ${RAIL_HEIGHT} bg-nav border-l border-border-default/25 overflow-y-auto`}>
+            <ArchitecturalConsequences intake={intake} />
+          </aside>
+        )}
       </div>
     </div>
   );

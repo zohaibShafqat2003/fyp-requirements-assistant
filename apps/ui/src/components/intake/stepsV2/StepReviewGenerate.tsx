@@ -102,6 +102,47 @@ export function StepReviewGenerate({ intake, isSubmitting, onGenerate, onJumpToS
     { ok: intake.capabilities.length > 0,                            label: "At least 1 capability", step: 3 },
   ];
 
+  const reviewRisks = useMemo(() => {
+    const risks: Array<{ id: string; text: string; step: number }> = [];
+    const objective = intake.north_star.primary_objective.toLowerCase();
+
+    const wantsFast = /(instant|real-time|realtime|ultra fast|fastest|sub-second|low latency)/.test(objective);
+    const wantsHeavyControl = intake.quality.security.mfa || intake.quality.security.audit_logs || intake.quality.compliance.level === "strict";
+    if (wantsFast && wantsHeavyControl) {
+      risks.push({
+        id: "conflicting-goals",
+        text: "Potential conflicting goals: speed-first objective with strict controls may require explicit trade-offs.",
+        step: 0,
+      });
+    }
+
+    const lowerRoles = roles.map((r) => r.toLowerCase());
+    const hasDomainKeyActor = (() => {
+      if (intake.domain === "healthcare") return lowerRoles.some((r) => /patient|doctor|nurse|staff|clerk/.test(r));
+      if (intake.domain === "finance") return lowerRoles.some((r) => /customer|compliance|auditor|analyst/.test(r));
+      if (intake.domain === "ecommerce") return lowerRoles.some((r) => /customer|seller|support|admin/.test(r));
+      return roles.length > 0;
+    })();
+    if (!hasDomainKeyActor) {
+      risks.push({
+        id: "missing-key-actor",
+        text: "Missing key actor for selected domain. Add at least one primary actor to avoid shallow stories.",
+        step: 2,
+      });
+    }
+
+    const objectiveHasMetric = /(\d|%|ms|seconds?|minutes?|uptime|sla|kpi|target)/.test(objective);
+    if (!objectiveHasMetric) {
+      risks.push({
+        id: "no-measurable-metric",
+        text: "No measurable target detected. Add a KPI/target in the objective to improve output specificity.",
+        step: 0,
+      });
+    }
+
+    return risks;
+  }, [intake, roles]);
+
   // Step summary card data
   const stepCards = [
     {
@@ -149,10 +190,10 @@ export function StepReviewGenerate({ intake, isSubmitting, onGenerate, onJumpToS
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 min-w-0 max-w-full">
 
       {/* Visual step summary grid */}
-      <div>
+      <div className="min-w-0 max-w-full">
         <p className="text-[9px] font-bold uppercase tracking-widest text-text-5 mb-3">Brief Summary — click any card to edit</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {stepCards.map(card => (
@@ -162,7 +203,7 @@ export function StepReviewGenerate({ intake, isSubmitting, onGenerate, onJumpToS
       </div>
 
       {/* Readiness checklist */}
-      <div className="rounded-xl border border-border-default/40 overflow-hidden">
+      <div className="rounded-xl border border-border-default/40 overflow-hidden min-w-0 max-w-full">
         <div className="px-4 py-2.5 border-b border-border-default/30 bg-card/30">
           <p className="text-[10px] font-bold uppercase tracking-widest text-text-4">Readiness Check</p>
         </div>
@@ -182,22 +223,45 @@ export function StepReviewGenerate({ intake, isSubmitting, onGenerate, onJumpToS
       </div>
 
       {/* Status pill */}
-      <div className={`flex items-center gap-3 p-3 rounded-xl border ${ready ? "border-success/40 bg-success-bg/40" : "border-warning/40 bg-warning-bg/30"}`}>
+      <div className={`flex items-start gap-3 p-3 rounded-xl border min-w-0 max-w-full ${ready ? "border-success/40 bg-success-bg/40" : "border-warning/40 bg-warning-bg/30"}`}>
         {ready ? <CheckCircle2 className="w-5 h-5 shrink-0 text-success" /> : <AlertCircle className="w-5 h-5 shrink-0 text-warning" />}
-        <div>
+        <div className="min-w-0">
           <p className={`text-sm font-semibold ${ready ? "text-success" : "text-warning"}`}>
             {ready ? "All required fields complete — ready to generate" : "Complete the checklist above to enable generation"}
           </p>
         </div>
       </div>
 
+      {/* Review-time quality risks */}
+      {reviewRisks.length > 0 && (
+        <div className="rounded-xl border border-warning/30 bg-warning-bg/20 overflow-hidden min-w-0 max-w-full">
+          <div className="px-4 py-2.5 border-b border-warning/20">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-warning">Quality Risk Check</p>
+          </div>
+          <div className="divide-y divide-warning/15 max-h-60 overflow-y-auto">
+            {reviewRisks.map((risk) => (
+              <button
+                key={risk.id}
+                type="button"
+                onClick={() => onJumpToStep(risk.step)}
+                className="w-full flex items-start gap-2.5 px-4 py-3 text-left hover:bg-warning-bg/30 transition-colors cursor-pointer"
+              >
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-warning" />
+                <span className="text-[12px] leading-relaxed text-text-3 break-words min-w-0 flex-1">{risk.text}</span>
+                <ChevronRight className="w-3.5 h-3.5 shrink-0 text-warning/80 mt-0.5" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* JSON preview */}
-      <div className="flex items-center gap-2">
-        <details className="group flex-1">
+      <div className="flex items-center gap-2 min-w-0 max-w-full">
+        <details className="group flex-1 min-w-0 max-w-full">
           <summary className="cursor-pointer text-xs font-medium px-3 py-2 rounded-lg border select-none border-border-default bg-chip text-text-3">
             View raw payload JSON
           </summary>
-          <pre className="mt-2 p-3 rounded-xl text-[11px] leading-relaxed overflow-auto max-h-64 font-mono bg-card border border-border-default text-text-3">
+          <pre className="mt-2 p-3 rounded-xl text-[11px] leading-relaxed overflow-auto max-h-72 max-w-full font-mono bg-card border border-border-default text-text-3">
             {JSON.stringify(brief, null, 2)}
           </pre>
         </details>

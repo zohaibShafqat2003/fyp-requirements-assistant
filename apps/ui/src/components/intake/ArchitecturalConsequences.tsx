@@ -121,6 +121,7 @@ function Section({ title, Icon, color, children, defaultOpen = true }: {
 
 // ── Main ───────────────────────────────────────────────────────────────────────
 export function ArchitecturalConsequences({ intake }: Props) {
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const result = useMemo(() => computeConsequences(intake), [intake]);
   const { score, sections } = useMemo(() => computeCompleteness(intake), [intake]);
 
@@ -130,6 +131,8 @@ export function ArchitecturalConsequences({ intake }: Props) {
   const sugItems  = result.consequences.filter(c => c.category === "suggestion");
 
   const hasAny = secItems.length + perfItems.length + compItems.length + sugItems.length + result.entities.length + result.missing.length > 0;
+  const topBlockers = result.missing.slice(0, 2);
+  const remainingBlockers = Math.max(0, result.missing.length - topBlockers.length);
 
   return (
     <div className="flex flex-col h-full">
@@ -174,6 +177,39 @@ export function ArchitecturalConsequences({ intake }: Props) {
         </div>
       </div>
 
+      {/* Compact guardrails (default) */}
+      <div className="px-5 py-4 border-b border-border-default/25 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--warning)]">To Unlock</p>
+          <button
+            type="button"
+            onClick={() => setShowDiagnostics((v) => !v)}
+            className="text-[10px] px-2.5 py-1 rounded-md border border-border-default/40 bg-card/30 text-text-3 hover:text-text-1 hover:border-border-default/70 transition-colors"
+          >
+            {showDiagnostics ? "Hide diagnostics" : "Show diagnostics"}
+          </button>
+        </div>
+
+        {topBlockers.length > 0 ? (
+          <div className="space-y-1.5">
+            {topBlockers.map((m) => (
+              <div key={m.id} className="flex items-start gap-2 rounded-md border border-warning/20 bg-warning-bg/20 px-2.5 py-2">
+                <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: "var(--warning)" }} />
+                <p className="text-[11px] leading-relaxed text-text-3">{m.message.replace(/is required/, "needs to be added")}</p>
+              </div>
+            ))}
+            {remainingBlockers > 0 && (
+              <p className="text-[10px] text-text-5 pl-1">+{remainingBlockers} more blocker{remainingBlockers !== 1 ? "s" : ""}</p>
+            )}
+          </div>
+        ) : (
+          <p className="text-[11px] text-text-5">No blockers right now. Expand diagnostics to review full impact.</p>
+        )}
+      </div>
+
+      {/* Full diagnostics (expand on demand) */}
+      {showDiagnostics && (
+      <>
       {/* Completeness sections */}
       <div className="px-5 py-3 border-b border-border-default/25">
         <CompletenessMeter score={score} sections={sections} />
@@ -279,6 +315,8 @@ export function ArchitecturalConsequences({ intake }: Props) {
           )}
         </AnimatePresence>
       </div>
+      </>
+      )}
 
       {/* footer */}
       <div className="px-4 py-2 border-t border-border-default/30">

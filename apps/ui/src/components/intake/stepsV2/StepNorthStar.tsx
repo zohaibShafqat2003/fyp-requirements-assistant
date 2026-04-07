@@ -1,11 +1,11 @@
 "use client";
 // Step 1 — North Star (Primary Objective)
 
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { NorthStar } from "@/lib/contracts/intakeSchemaV2";
 import { StepCard, FieldGroup } from "../ui/StepCard";
 
-const AUDIENCE_CHIPS = ["students", "staff", "customers", "admins", "regulators", "developers", "patients", "vendors"];
 const REGION_OPTIONS: { value: string; label: string }[] = [
   { value: "pakistan",    label: "Pakistan"      },
   { value: "usa",         label: "United States" },
@@ -19,31 +19,39 @@ interface Props {
   onChange: (patch: Partial<NorthStar>) => void;
 }
 
-function Chip({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`px-3 py-1 rounded-full text-xs font-medium transition-all border cursor-pointer ${
-        selected
-          ? "bg-accent-bg border-accent/60 text-accent"
-          : "bg-chip border-border-default/40 text-text-3 hover:border-accent/30 hover:text-text-2"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function toggleArr(arr: string[], val: string): string[] {
-  return arr.includes(val) ? arr.filter(x => x !== val) : [...arr, val];
-}
-
 export function StepNorthStar({ data, onChange }: Props) {
+  const [objectiveIdle, setObjectiveIdle] = useState(false);
+
   const objLen        = data.primary_objective.length;
   const objMinTarget  = 30;
   const objFillPct    = Math.min(100, Math.round((objLen / objMinTarget) * 100));
   const objColor      = objLen === 0 ? "var(--bar-track)" : objLen < objMinTarget ? "var(--warning)" : "var(--success)";
+
+  useEffect(() => {
+    setObjectiveIdle(false);
+    const timer = setTimeout(() => setObjectiveIdle(true), 700);
+    return () => clearTimeout(timer);
+  }, [data.primary_objective]);
+
+  const objectiveHints = useMemo(() => {
+    const hints: string[] = [];
+    const text = data.primary_objective.trim();
+    if (!text) return hints;
+
+    const implHeavyPattern = /(react|next\.?js|node\.?js|postgres|mongodb|microservice|api endpoint|docker|kubernetes|redis|fastapi|tailwind)/i;
+    const measurablePattern = /(\d|%|ms|seconds?|minutes?|uptime|sla|kpi|target)/i;
+
+    if (text.length < 35) {
+      hints.push("Objective looks short. Add expected outcome and business impact.");
+    }
+    if (implHeavyPattern.test(text)) {
+      hints.push("Objective sounds implementation-heavy. Focus on business outcome, not stack choices.");
+    }
+    if (!measurablePattern.test(text)) {
+      hints.push("No measurable target detected. Add a KPI/target in the objective.");
+    }
+    return hints;
+  }, [data.primary_objective]);
 
   return (
     <div className="space-y-5">
@@ -85,23 +93,18 @@ export function StepNorthStar({ data, onChange }: Props) {
               {objLen} {objLen < objMinTarget && objLen > 0 ? `/ ${objMinTarget} min` : "chars"}
             </span>
           </div>
+          {objectiveIdle && objectiveHints.length > 0 && (
+            <div className="mt-2 rounded-lg border border-warning/25 bg-warning-bg/20 px-3 py-2 space-y-1">
+              {objectiveHints.map((hint) => (
+                <p key={hint} className="text-[11px] leading-relaxed text-warning">{hint}</p>
+              ))}
+            </div>
+          )}
         </FieldGroup>
+
       </StepCard>
 
-      <StepCard title="Audience & Region" hint="Who uses this system? Region determines compliance defaults.">
-        <FieldGroup label="Primary Audiences">
-          <div className="flex flex-wrap gap-2">
-            {AUDIENCE_CHIPS.map(chip => (
-              <Chip
-                key={chip}
-                label={chip}
-                selected={data.audience.includes(chip)}
-                onClick={() => onChange({ audience: toggleArr(data.audience, chip) })}
-              />
-            ))}
-          </div>
-        </FieldGroup>
-
+      <StepCard title="Region" hint="Deployment region determines compliance defaults.">
         <FieldGroup label="Deployment Region" hint="Controls compliance reminder defaults in the Architectural Consequences panel.">
           {/* Custom select with chevron icon overlay */}
           <div className="relative">

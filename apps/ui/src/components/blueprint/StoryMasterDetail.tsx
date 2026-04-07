@@ -12,6 +12,11 @@ import {
   Server,
   User,
   ChevronRight,
+  Link2,
+  Send,
+  X,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Story, DevPlan } from "@/types/blueprint";
@@ -32,6 +37,7 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
   const [jiraMode, setJiraMode] = useState<"simple" | "scrum" | "kanban">("scrum");
   const [jiraBusy, setJiraBusy] = useState<"dry-run" | "pull" | null>(null);
   const [jiraMessage, setJiraMessage] = useState("");
+  const [jiraStatusTone, setJiraStatusTone] = useState<"idle" | "success" | "error">("idle");
   const [jiraCreds, setJiraCreds] = useState({
     jira_base_url: "",
     jira_email: "",
@@ -61,7 +67,7 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
   const journeyGroups = useMemo(() => {
     const map = new Map<string, Story[]>();
     for (const story of filteredStories) {
-      const key = story.journey || "Uncategorised";
+      const key = story.journey || "Uncategorized";
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(story);
     }
@@ -91,6 +97,7 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
     try {
       setJiraBusy(action);
       setJiraMessage("");
+      setJiraStatusTone("idle");
 
       const payload = {
         workflow: jiraMode,
@@ -116,23 +123,61 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
       const body = await res.json();
 
       if (!res.ok || !body?.ok) {
-        throw new Error(body?.error?.message ?? `Jira ${action} failed`);
+        const code = body?.error?.code ? ` [${body.error.code}]` : "";
+        const details = body?.error?.details ? ` ${JSON.stringify(body.error.details)}` : "";
+        throw new Error(`${body?.error?.message ?? `Jira ${action} failed`}${code}${details}`);
       }
 
       if (action === "dry-run") {
         setJiraMessage(`Dry-run ready: create=${body.data.create_count}, skip=${body.data.skip_count}`);
+        setJiraStatusTone("success");
       } else {
-        setJiraMessage(`Pull complete: created=${body.data.created_count}, failed=${body.data.failed_count}`);
+        const failures = Array.isArray(body?.data?.failures) ? body.data.failures : [];
+        const storyCreateFailures = failures.filter((f: { scope?: string }) => f?.scope === "story_create").length;
+        const ancillaryFailures = Math.max(0, failures.length - storyCreateFailures);
+
+        if (storyCreateFailures === 0) {
+          setJiraMessage(
+            ancillaryFailures > 0
+              ? `Pull complete: created=${body.data.created_count}/${stories.length} stories, story failed=0, warnings=${ancillaryFailures}`
+              : `Pull complete: created=${body.data.created_count}/${stories.length} stories, story failed=0`
+          );
+          setJiraStatusTone("success");
+        } else {
+          setJiraMessage(
+            `Pull complete: created=${body.data.created_count}/${stories.length} stories, story failed=${storyCreateFailures}${ancillaryFailures > 0 ? `, warnings=${ancillaryFailures}` : ""}`
+          );
+          setJiraStatusTone("error");
+        }
+        setShowJiraForm(false);
       }
     } catch (err) {
       setJiraMessage(String((err as Error)?.message ?? err));
+      setJiraStatusTone("error");
     } finally {
       setJiraBusy(null);
     }
   }
 
-  function formatJourney(key: string): string {
-    return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  function formatJourney(key: unknown): string {
+    const text = String(key ?? "").trim();
+    if (!text) return "Uncategorized";
+    return text
+      .replace(/_/g, " ")
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  function formatTitle(value: string): string {
+    return String(value || "")
+      .replace(/_/g, " ")
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase())
+      .trim();
+  }
+
+  function journeyKey(value: unknown): string {
+    return String(value ?? "Uncategorized").trim().toLowerCase().replace(/\s+/g, " ");
   }
 
   return (
@@ -144,16 +189,16 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
         {/* Header & Controls */}
         <div className="px-5 py-5 border-b border-zinc-800/60 flex flex-col gap-4 shrink-0 bg-zinc-900/20">
           <div className="flex items-center justify-between">
-            <h2 className="text-[13px] font-bold text-zinc-100 flex items-center gap-2.5">
+            <h2 className="text-[14px] font-bold text-zinc-100 flex items-center gap-2.5">
               <ClipboardList className="w-4 h-4 text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]" />
               Requirements
             </h2>
             <Button
               size="sm"
-              variant="outline"
-              onClick={() => setShowJiraForm(!showJiraForm)}
-              className="text-[10px] h-6 px-2.5 border-blue-500/20 text-blue-300 hover:bg-blue-500/10 hover:border-blue-500/40 hover:text-blue-200 transition-colors bg-blue-500/5 shadow-sm"
+              onClick={() => setShowJiraForm(true)}
+              className="text-[10px] h-8 px-3.5 border border-cyan-400/50 text-cyan-100 bg-cyan-400/20 hover:bg-cyan-400/30 hover:border-cyan-300/70 hover:text-white transition-all shadow-[0_0_16px_rgba(34,211,238,0.35)]"
             >
+              <Link2 className="w-3.5 h-3.5 mr-1.5" />
               Jira Sync
             </Button>
           </div>
@@ -168,66 +213,57 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
               className="w-full bg-zinc-950/50 border border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-[11px] font-medium text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-blue-500/40 focus:ring-1 focus:ring-blue-500/20 transition-all shadow-inner"
             />
           </div>
-        </div>
 
-        {/* Jira Form Dropdown */}
-        <AnimatePresence>
-          {showJiraForm && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              className="overflow-hidden border-b border-slate-800/60 bg-slate-900/50"
+          {jiraMessage && (
+            <div
+              className={cn(
+                "rounded-xl border px-3 py-2 text-[10px] font-semibold tracking-[0.03em]",
+                jiraStatusTone === "success"
+                  ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-300"
+                  : jiraStatusTone === "error"
+                    ? "bg-rose-500/10 border-rose-500/25 text-rose-300"
+                    : "bg-zinc-900/70 border-zinc-700 text-zinc-400"
+              )}
             >
-              <div className="p-4 space-y-3">
-                <div className="flex gap-2">
-                  {(["simple", "scrum", "kanban"] as const).map(mode => (
-                    <button
-                      key={mode}
-                      onClick={() => setJiraMode(mode)}
-                      className={`text-[10px] uppercase font-bold px-2 py-1 rounded ${jiraMode === mode ? "bg-indigo-500 text-white" : "bg-slate-800 text-slate-400"}`}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <input placeholder="Base URL" value={jiraCreds.jira_base_url} onChange={e => setJiraCreds({...jiraCreds, jira_base_url: e.target.value})} className="bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-300" />
-                  <input placeholder="Project Key" value={jiraCreds.jira_project_key} onChange={e => setJiraCreds({...jiraCreds, jira_project_key: e.target.value})} className="bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-300" />
-                  <input placeholder="Email" value={jiraCreds.jira_email} onChange={e => setJiraCreds({...jiraCreds, jira_email: e.target.value})} className="bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-300" />
-                  <input type="password" placeholder="API Token" value={jiraCreds.jira_api_token} onChange={e => setJiraCreds({...jiraCreds, jira_api_token: e.target.value})} className="bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-300" />
-                </div>
-                {jiraMessage && <p className="text-[10px] text-indigo-300 bg-indigo-500/10 p-2 rounded">{jiraMessage}</p>}
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={() => triggerJira("dry-run")} disabled={!!jiraBusy} className="h-7 text-[10px]">Dry Run</Button>
-                  <Button size="sm" onClick={() => triggerJira("pull")} disabled={!!jiraBusy} className="h-7 text-[10px] bg-indigo-600 hover:bg-indigo-500 text-white">Push to Jira</Button>
-                </div>
+              <div className="flex items-center gap-2">
+                {jiraStatusTone === "success" ? (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                ) : jiraStatusTone === "error" ? (
+                  <AlertCircle className="w-3.5 h-3.5" />
+                ) : null}
+                <span>{jiraMessage}</span>
               </div>
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
+        </div>
 
         {/* List of Stories */}
         <div className="flex-1 overflow-y-auto w-full scrollbar-none pb-12">
           {filteredStories.length === 0 ? (
             <div className="p-8 text-center text-[11px] font-medium text-zinc-500">No stories found.</div>
           ) : (
-            journeyGroups.map(([journey, groupStories], idx) => (
-              <div key={journey}>
+            journeyGroups.map(([journey, groupStories], idx) => {
+              const isActiveJourney = journeyKey(journey) === journeyKey(selectedStory?.journey ?? "Uncategorized");
+              return (
+              <div key={journey} className="relative">
+                {isActiveJourney && (
+                  <div className="pointer-events-none absolute inset-x-2 top-8 h-24 rounded-2xl bg-blue-500/8 blur-2xl" />
+                )}
                 {/* Visual Category Divider */}
-                <div className={cn("sticky top-0 bg-zinc-950/98 backdrop-blur-xl z-20 px-5 py-3 flex items-center gap-3", idx > 0 && "mt-4")}>
+                <div className={cn("sticky top-0 bg-zinc-950/98 backdrop-blur-xl z-20 px-5 py-3 flex items-center gap-3", idx > 0 && "mt-5") }>
                   <div className="flex items-center gap-2.5 px-0.5">
                     <div className="w-1.5 h-1.5 rounded-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.8)] border border-white/10 ring-1 ring-blue-500/20" />
-                    <span className="text-[10px] font-black uppercase tracking-[0.25em] text-blue-400/80 drop-shadow-sm">{formatJourney(journey)}</span>
+                    <span className="text-[11px] font-semibold tracking-[0.08em] text-blue-300/90 drop-shadow-sm">{formatJourney(journey)}</span>
                   </div>
                   <div className="h-px flex-1 bg-gradient-to-r from-blue-500/20 via-blue-500/5 to-transparent" />
                   <span className="text-[9px] font-black bg-blue-500/10 border border-blue-500/20 text-blue-400 px-2 py-0.5 rounded shadow-sm">{groupStories.length}</span>
                 </div>
 
-                <div className="flex flex-col">
+                <div className="flex flex-col gap-1 py-1 px-1.5">
                   {groupStories.map((story) => {
                     const isSelected = selectedId === story.id;
-                    const displayTitle = story.title ?? (story.story ? story.story.replace(/^As an? [^,]+,?\s*/i, "").slice(0, 60) + "…" : story.id);
+                    const rawDisplayTitle = story.title ?? (story.story ? story.story.replace(/^As an? [^,]+,?\s*/i, "").slice(0, 60) + "…" : story.id);
+                    const displayTitle = formatTitle(rawDisplayTitle);
                     const pBadge = getPriorityBadge(story.tags);
                     
                     return (
@@ -235,10 +271,10 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                         key={story.id}
                         onClick={() => setSelectedId(story.id)}
                         className={cn(
-                          "w-full text-left p-4 transition-all duration-300 relative flex items-start gap-4 group border-b border-white/[0.03] last:border-b-0",
+                          "w-full text-left p-3.5 transition-all duration-250 relative flex items-start gap-4 group rounded-lg",
                           isSelected 
-                            ? "bg-blue-500/5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]" 
-                            : "hover:bg-zinc-900/40"
+                            ? "bg-blue-500/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]" 
+                            : "bg-transparent hover:bg-zinc-900/35"
                         )}
                       >
                         {/* Selected Glowing Indicator */}
@@ -250,16 +286,16 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                         )}
 
                         <div className="flex-1 min-w-0 flex flex-col gap-2 relative z-10 mx-1">
-                          <span className={cn("text-[14px] font-black leading-tight tracking-tight transition-colors uppercase", isSelected ? "text-white" : "text-zinc-400 group-hover:text-zinc-200")}>
+                          <span className={cn("text-[15px] font-semibold leading-tight tracking-tight transition-colors", isSelected ? "text-white" : "text-zinc-400 group-hover:text-zinc-200")}>
                             {displayTitle}
                           </span>
-                          <div className="flex items-center gap-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                          <div className="flex items-center gap-3 text-[11px] font-semibold tracking-[0.04em] text-zinc-500">
                             <span className="flex items-center gap-2 truncate">
                               <User className="w-3.5 h-3.5 opacity-60 text-blue-500/50" />
                               {story.persona}
                             </span>
                             <span className="text-zinc-800 tracking-[0.5em]">&middot;</span>
-                            <span className={cn(pBadge.className, "px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-widest bg-opacity-10 border-opacity-30 shadow-sm")}>
+                            <span className={cn(pBadge.className, "px-2 py-0.5 rounded-md border text-[10px] font-semibold tracking-[0.06em] bg-opacity-10 border-opacity-30 shadow-sm")}>
                               {pBadge.label}
                             </span>
                           </div>
@@ -270,13 +306,15 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                   })}
                 </div>
               </div>
-            ))
+            )})
           )}
         </div>
       </div>
 
       {/* ── Right Pane: Detail View ── */}
       <div className="flex-1 flex flex-col bg-zinc-950 overflow-hidden relative shadow-[inset_1px_0_0_rgba(255,255,255,0.02)]">
+        <div className="pointer-events-none absolute inset-0 opacity-[0.08] [background-size:28px_28px] [background-image:linear-gradient(to_right,rgba(96,165,250,0.14)_1px,transparent_1px),linear-gradient(to_bottom,rgba(96,165,250,0.14)_1px,transparent_1px)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_72%_18%,rgba(56,189,248,0.10),transparent_42%),radial-gradient(circle_at_80%_60%,rgba(59,130,246,0.08),transparent_48%)]" />
         <AnimatePresence mode="wait">
           {selectedStory ? (
             <motion.div
@@ -285,17 +323,19 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.99, y: -10 }}
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="flex-1 overflow-y-auto p-8 lg:p-14 space-y-12 max-w-5xl mx-auto w-full scrollbar-none"
+              className="relative flex-1 overflow-y-auto p-6 lg:p-8 xl:p-10 space-y-8 max-w-6xl mr-auto ml-0 w-full scrollbar-none"
             >
+              <div className="pointer-events-none absolute top-20 right-16 h-40 w-[26rem] rounded-full bg-cyan-400/8 blur-3xl" />
+              <div className="pointer-events-none absolute top-[20rem] right-28 h-52 w-[30rem] rounded-full bg-blue-500/6 blur-3xl" />
               
               {/* Header */}
-              <div className="space-y-6">
+              <div className="space-y-5">
                 <div className="flex flex-wrap gap-3 items-center">
-                  <span className="text-[10px] font-black font-mono bg-zinc-900 border border-white/5 text-zinc-500 px-2.5 py-1 rounded-md shadow-inner select-all uppercase tracking-widest">{selectedStory.id}</span>
-                  <span className="text-[9px] font-black uppercase tracking-[0.25em] bg-blue-500/10 border border-blue-500/20 text-blue-400 px-3 py-1 rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] ring-1 ring-blue-500/20">{formatJourney(selectedStory.journey)}</span>
+                  <span className="text-[10px] font-black font-mono bg-zinc-900 border border-white/5 text-zinc-500 px-2.5 py-1 rounded-md shadow-[0_6px_18px_rgba(15,23,42,0.45)] select-all uppercase tracking-widest">{selectedStory.id}</span>
+                  <span className="text-[9px] font-black uppercase tracking-[0.25em] bg-blue-500/10 border border-blue-500/20 text-blue-400 px-3 py-1 rounded-full shadow-[0_8px_20px_rgba(59,130,246,0.15)] ring-1 ring-blue-500/20">{formatJourney(selectedStory.journey)}</span>
                 </div>
                 
-                <h1 className="text-[36px] font-black text-white tracking-tight leading-[1.1] drop-shadow-2xl">
+                <h1 className="text-[34px] font-black text-white tracking-tight leading-[1.1] drop-shadow-2xl">
                   {selectedStory.title || "User Story"}
                 </h1>
                 
@@ -308,10 +348,10 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
               </div>
 
               {/* The "As a" Statement Glass Panel */}
-              <div className="p-8 md:p-10 rounded-3xl border border-white/10 bg-zinc-900/60 backdrop-blur-2xl relative overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.05)] ring-1 ring-white/5 group/panel">
+              <div className="p-6 md:p-8 rounded-3xl border border-white/10 bg-zinc-900/60 backdrop-blur-2xl relative overflow-hidden shadow-[0_24px_60px_rgba(2,6,23,0.42),0_8px_22px_rgba(34,211,238,0.06),inset_0_1px_0_rgba(255,255,255,0.05)] ring-1 ring-white/5 group/panel">
                 <div className="absolute inset-0 bg-gradient-to-br from-blue-500/10 via-transparent to-transparent opacity-0 group-hover/panel:opacity-100 transition-opacity duration-700 pointer-events-none" />
                 {/* Background Giant Quote Icon */}
-                <div className="absolute -top-12 -left-8 text-[220px] font-serif text-blue-500/5 leading-none select-none pointer-events-none drop-shadow-[0_0_30px_rgba(59,130,246,0.2)] transition-transform group-hover/panel:scale-110 duration-700">
+                <div className="absolute -top-10 -left-6 text-[160px] font-serif text-blue-500/5 leading-none select-none pointer-events-none drop-shadow-[0_0_30px_rgba(59,130,246,0.2)] transition-transform group-hover/panel:scale-110 duration-700">
                   &ldquo;
                 </div>
                 <div className="relative z-10">
@@ -339,7 +379,7 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                   </div>
                   <div className="grid grid-cols-1 gap-4">
                     {selectedStory.ac.map((crit, i) => (
-                      <div key={i} className="flex gap-5 group p-5 rounded-2xl border border-white/5 bg-zinc-900/30 hover:bg-zinc-900/50 hover:border-blue-500/30 transition-all duration-500 shadow-xl ring-1 ring-white/5">
+                      <div key={i} className="flex gap-5 group p-5 rounded-2xl border border-white/5 bg-zinc-900/30 hover:bg-zinc-900/50 hover:border-blue-500/30 transition-all duration-500 shadow-[0_18px_40px_rgba(2,6,23,0.34)] ring-1 ring-white/5">
                         {/* Glorified Number Badge */}
                         <span className="shrink-0 w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 shadow-[0_0_15px_rgba(59,130,246,0.1)] flex items-center justify-center text-[13px] font-black text-blue-400 group-hover:scale-110 group-hover:bg-blue-500/20 group-hover:text-white transition-all duration-300">
                           {i + 1}
@@ -409,6 +449,111 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
           )}
         </AnimatePresence>
       </div>
+
+      {/* Jira Sync Fullscreen Modal */}
+      <AnimatePresence>
+        {showJiraForm && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-6"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 16, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.98 }}
+              className="w-full max-w-3xl rounded-2xl border border-cyan-400/30 bg-zinc-950 shadow-[0_0_40px_rgba(34,211,238,0.2)]"
+            >
+              <div className="flex items-center justify-between px-6 py-5 border-b border-white/10">
+                <div>
+                  <h3 className="text-[14px] font-black uppercase tracking-[0.22em] text-cyan-200">Jira Sync</h3>
+                  <p className="text-[11px] text-zinc-400 mt-1">Configure connection and submit this run to Jira.</p>
+                </div>
+                <button
+                  onClick={() => setShowJiraForm(false)}
+                  className="w-8 h-8 rounded-lg border border-white/10 hover:border-white/20 bg-white/5 hover:bg-white/10 flex items-center justify-center"
+                  aria-label="Close Jira Sync"
+                >
+                  <X className="w-4 h-4 text-zinc-300" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-5">
+                <div className="flex gap-2">
+                  {(["simple", "scrum", "kanban"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      onClick={() => setJiraMode(mode)}
+                      className={cn(
+                        "text-[10px] uppercase font-black px-3 py-1.5 rounded-lg border tracking-widest",
+                        jiraMode === mode
+                          ? "bg-cyan-400/20 border-cyan-400/40 text-cyan-200"
+                          : "bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-zinc-200"
+                      )}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <input
+                    placeholder="Jira Base URL"
+                    value={jiraCreds.jira_base_url}
+                    onChange={(e) => setJiraCreds({ ...jiraCreds, jira_base_url: e.target.value })}
+                    className="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[12px] text-zinc-200"
+                  />
+                  <input
+                    placeholder="Project Key"
+                    value={jiraCreds.jira_project_key}
+                    onChange={(e) => setJiraCreds({ ...jiraCreds, jira_project_key: e.target.value })}
+                    className="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[12px] text-zinc-200"
+                  />
+                  <input
+                    placeholder="Jira Email"
+                    value={jiraCreds.jira_email}
+                    onChange={(e) => setJiraCreds({ ...jiraCreds, jira_email: e.target.value })}
+                    className="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[12px] text-zinc-200"
+                  />
+                  <input
+                    type="password"
+                    placeholder="Jira API Token"
+                    value={jiraCreds.jira_api_token}
+                    onChange={(e) => setJiraCreds({ ...jiraCreds, jira_api_token: e.target.value })}
+                    className="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[12px] text-zinc-200"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <Button
+                    size="sm"
+                    onClick={() => triggerJira("dry-run")}
+                    disabled={!!jiraBusy}
+                    className="h-8 text-[11px] border border-white/15 bg-zinc-900 hover:bg-zinc-800 text-zinc-200"
+                  >
+                    {jiraBusy === "dry-run" && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
+                    Dry Run
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => triggerJira("pull")}
+                    disabled={!!jiraBusy}
+                    className="h-8 text-[11px] bg-cyan-500 hover:bg-cyan-400 text-black font-black"
+                  >
+                    {jiraBusy === "pull" ? (
+                      <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5 mr-1.5" />
+                    )}
+                    Submit to Jira
+                  </Button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
     </div>
   );

@@ -59,7 +59,7 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
   const journeyGroups = useMemo(() => {
     const map = new Map<string, Story[]>();
     for (const story of filteredStories) {
-      const key = story.journey || "uncategorised";
+      const key = story.journey || "Uncategorized";
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(story);
     }

@@ -13,14 +13,14 @@ interface GenerateAllDialogProps {
   onClose: () => void;
 }
 
-const CONCURRENCY_OPTIONS = [1, 3, 5] as const;
+const CONCURRENCY_OPTIONS = [2, 3, 5, 8, 99] as const;
 const MINS_PER_SCREEN = 4;
 
 export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAllDialogProps) {
   const [selected, setSelected] = useState<Set<string>>(
     new Set(contracts.map(c => c.screen_name))
   );
-  const [concurrency, setConcurrency] = useState<number>(3);
+  const [concurrency, setConcurrency] = useState<number>(5);
 
   const toggleAll = () => {
     if (selected.size === contracts.length) {
@@ -121,7 +121,7 @@ export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAll
                       : "bg-white/5 border-white/8 text-zinc-500 hover:text-zinc-300 hover:border-white/15"
                   )}
                 >
-                  {n}
+                  {n === 99 ? "ALL" : n}
                 </button>
               ))}
             </div>
@@ -133,7 +133,7 @@ export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAll
             <span className="text-[11px] text-zinc-400">
               <span className="text-zinc-200 font-semibold">{selected.size}</span> selected ×{" "}
               <span className="text-zinc-200 font-semibold">~{MINS_PER_SCREEN} min</span> ÷{" "}
-              <span className="text-zinc-200 font-semibold">{concurrency} workers</span> ={" "}
+              <span className="text-zinc-200 font-semibold">{concurrency === 99 ? "ALL workers" : `${concurrency} workers`}</span> ={" "}
               <span className="text-emerald-300 font-bold">~{estimateMins} min total</span>
             </span>
           </div>

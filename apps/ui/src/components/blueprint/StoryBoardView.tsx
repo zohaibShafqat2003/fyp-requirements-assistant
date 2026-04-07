@@ -88,7 +88,7 @@ export function StoryBoardView({ stories }: StoryBoardViewProps) {
   const columns = useMemo(() => {
     const map = new Map<string, Story[]>();
     for (const s of stories) {
-      const key = s.journey || "Uncategorised";
+      const key = s.journey || "Uncategorized";
       const col = map.get(key) ?? [];
       col.push(s);
       map.set(key, col);

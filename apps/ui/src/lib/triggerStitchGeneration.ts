@@ -17,8 +17,8 @@ export async function triggerStitchGeneration(
   apiBase?: string
 ): Promise<string | null> {
   try {
-    // ── Real domain from blueprint metadata ──────────────────────────────────
-    const domain = (blueprintData as any)?.metadata?.domain ?? "SaaS";
+    // ── Domain from run metadata (BlueprintData.meta.domain) ─────────────────
+    const domain = blueprintData?.meta?.domain ?? "SaaS";
 
     // ── Real design tokens from UIUXPack ─────────────────────────────────────
     const designTokens = blueprintData?.uiuxPack?.design_tokens ?? {
@@ -38,14 +38,15 @@ export async function triggerStitchGeneration(
     const linkedStories = storyIds
       .map(id => allStories.find(s => s.id === id))
       .filter(Boolean)
+      .slice(0, 4)
       .map(s => ({
         id: s!.id,
         title: s!.title,
         persona: s!.persona ?? "",
-        story: s!.story ?? "",
-        objective: s!.objective ?? "",
-        flow: s!.flow ?? [],
-        ac: s!.ac ?? [],
+        story: (s!.story ?? "").slice(0, 280),
+        objective: (s!.objective ?? "").slice(0, 180),
+        flow: (s!.flow ?? []).slice(0, 5),
+        ac: (s!.ac ?? []).slice(0, 5),
         preconditions: s!.preconditions ?? [],
         postconditions: s!.postconditions ?? [],
       }));
@@ -97,6 +98,7 @@ export async function triggerStitchGeneration(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        run_id: blueprintData?.meta?.run_id ?? null,
         screen_name: contract.screen_name,
         purpose: screenSpec?.purpose ?? "Main screen",
         components: screenSpec?.components ?? ["Layout", "Container", "Header"],

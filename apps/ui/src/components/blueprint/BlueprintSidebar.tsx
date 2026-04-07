@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import type { ModuleId, BlueprintData, ViewMode } from "@/types/blueprint";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -56,7 +57,6 @@ const MODULE_GROUPS: ModuleGroup[] = [
   {
     groupLabel: "PROTOTYPE LAYER",
     items: [
-      { id: "native_prototype", label: "View Prototype", description: "Stitch HTML Viewer", icon: Sparkles },
       { id: "prototype", label: "Prototype (v0)", description: "Pro Platform Embed", icon: Sparkles },
     ]
   },
@@ -108,17 +108,14 @@ export function BlueprintSidebar({ active, onSelect, data, viewMode, onViewChang
       )}>
         <div className="absolute inset-0 bg-blue-500/5 animate-pulse pointer-events-none" />
         <div className="flex items-center gap-3 relative z-10">
-          <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-[0_0_20px_rgba(59,130,246,0.5)] ring-1 ring-white/20">
-            <Network className="w-6 h-6 text-white" />
+          <div className="w-10 h-10 rounded-xl bg-blue-600/20 flex items-center justify-center shadow-[0_0_20px_rgba(37,99,235,0.45)] ring-1 ring-white/20 overflow-hidden">
+            <Image src="/aimares-mark.svg" alt="AIMARES" width={40} height={40} className="w-10 h-10" />
           </div>
           {!isCollapsed && (
             <div className="min-w-0">
-              <h1 className="text-sm font-black text-white tracking-[0.2em] uppercase leading-none">
-                Blueprint
+              <h1 className="text-sm font-black text-white tracking-[0.12em] leading-none">
+                AIMARES
               </h1>
-              <p className="text-[9px] font-black text-blue-400/80 uppercase tracking-widest mt-1">
-                Command OS v2.0
-              </p>
             </div>
           )}
         </div>
@@ -204,10 +201,10 @@ export function BlueprintSidebar({ active, onSelect, data, viewMode, onViewChang
 
                     {!isCollapsed && (
                       <span className="flex-1 min-w-0 relative z-10 ml-0.5">
-                        <span className={cn("block text-[13px] font-black leading-tight tracking-tight truncate transition-colors uppercase", isActive ? "text-white" : "text-zinc-400 group-hover/item:text-zinc-200")}>
+                        <span className={cn("block text-[13px] font-black leading-tight tracking-tight truncate transition-colors", isActive ? "text-white" : "text-zinc-400 group-hover/item:text-zinc-200")}>
                           {mod.label}
                         </span>
-                        <span className="block text-[9px] font-bold uppercase tracking-[0.1em] text-zinc-500/80 truncate mt-1">
+                        <span className="block text-[9px] font-semibold tracking-[0.04em] text-zinc-500/80 truncate mt-1">
                           {mod.description}
                         </span>
                       </span>

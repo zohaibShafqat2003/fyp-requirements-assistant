@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -52,11 +53,21 @@ def build_planning_preview(*, stories: list[Any], options: JiraPullRequestOption
         )
 
     epic_count_target = min(max(1, options.epic_count_target), story_count)
+    epic_count_effective_target = epic_count_target
     sprint_count_target = min(max(1, options.sprint_count_target), story_count)
 
     group_items = _ordered_group_items(ordered_stories, auto_group=options.auto_group_epics)
-    epic_buckets = _rebalance_buckets(group_items, epic_count_target)
-    proposed_epics = _build_epics(epic_buckets, options=options)
+    epic_name_hints: list[str] = []
+    if options.auto_group_epics:
+        # Phase 2 update: create one epic per detected category instead of forcing
+        # a fixed epic target (e.g. 2). This aligns epic planning with story
+        # categories/journeys and avoids cross-category mixing.
+        epic_buckets = [rows for _key, rows in group_items if rows]
+        epic_name_hints = [_title(_key) for _key, rows in group_items if rows]
+        epic_count_effective_target = len(epic_buckets)
+    else:
+        epic_buckets = _rebalance_buckets(group_items, epic_count_target)
+    proposed_epics = _build_epics(epic_buckets, options=options, name_hints=epic_name_hints)
 
     sprint_buckets = _allocate_sprints(
         stories=ordered_stories,
@@ -94,6 +105,7 @@ def build_planning_preview(*, stories: list[Any], options: JiraPullRequestOption
     summary = {
         "story_count": story_count,
         "epic_count_target": epic_count_target,
+        "epic_count_effective_target": epic_count_effective_target,
         "sprint_count_target": sprint_count_target,
         "epic_count": len(proposed_epics),
         "sprint_count": len(proposed_sprints),
@@ -118,10 +130,12 @@ def _ordered_group_items(stories: list[Any], *, auto_group: bool) -> list[tuple[
 
     grouped: dict[str, list[Any]] = {}
     for story in stories:
-        objective = _norm(getattr(story, "objective", "")) or "unknown-objective"
-        persona = _norm(getattr(story, "persona", "")) or "unknown-persona"
-        journey = _norm(getattr(story, "journey", "")) or "unknown-journey"
-        key = f"{objective}|{persona}|{journey}"
+        category = (
+            _norm(getattr(story, "category", ""))
+            or _norm(getattr(story, "journey", ""))
+            or "uncategorized"
+        )
+        key = category
         grouped.setdefault(key, []).append(story)
 
     items = sorted(grouped.items(), key=lambda kv: kv[0])
@@ -169,11 +183,18 @@ def _allocate_sprints(*, stories: list[Any], sprint_count: int, enabled: bool) -
     return normalized
 
 
-def _build_epics(epic_buckets: list[list[Any]], *, options: JiraPullRequestOptions) -> list[ProposedEpicPlan]:
+def _build_epics(
+    epic_buckets: list[list[Any]],
+    *,
+    options: JiraPullRequestOptions,
+    name_hints: list[str] | None = None,
+) -> list[ProposedEpicPlan]:
     epics: list[ProposedEpicPlan] = []
+    hints = name_hints or []
     for idx, bucket in enumerate(epic_buckets, start=1):
         story_ids = [str(getattr(s, "story_id", "")) for s in bucket]
-        name = _format_epic_name(bucket=bucket, index=idx, prefix=options.epic_name_prefix)
+        hint = hints[idx - 1] if idx - 1 < len(hints) else ""
+        name = _format_epic_name(bucket=bucket, index=idx, prefix=options.epic_name_prefix, name_hint=hint)
         confidence = _bucket_confidence(bucket)
         epics.append(
             ProposedEpicPlan(
@@ -202,11 +223,20 @@ def _build_sprints(sprint_buckets: list[list[Any]], *, options: JiraPullRequestO
     return sprints
 
 
-def _format_epic_name(*, bucket: list[Any], index: int, prefix: str | None) -> str:
+def _format_epic_name(*, bucket: list[Any], index: int, prefix: str | None, name_hint: str = "") -> str:
+    if name_hint.strip():
+        base = _title(name_hint)
+        if prefix and prefix.strip():
+            return f"{prefix.strip()} {base}".strip()
+        return base
+
     domain = _majority_text(bucket, "journey") or f"Domain {index}"
     capability = _majority_text(bucket, "persona") or "Capability"
-    outcome = _majority_text(bucket, "objective") or "Outcome"
-    base = f"{_title(domain)} | {_title(capability)} | {_title(outcome)}"
+    outcome = _majority_text(bucket, "objective") or ""
+    core = f"{_title(domain)} - {_title(capability)}"
+    if outcome:
+        core = f"{core} - {_title(_short_label(outcome, 40))}"
+    base = core
     if prefix and prefix.strip():
         return f"{prefix.strip()} {base}".strip()
     return base
@@ -214,7 +244,7 @@ def _format_epic_name(*, bucket: list[Any], index: int, prefix: str | None) -> s
 
 def _format_sprint_name(*, bucket: list[Any], index: int, prefix: str | None) -> str:
     focus = _majority_text(bucket, "objective") or _majority_text(bucket, "journey") or "Core Delivery"
-    base = f"Sprint {index} | {_title(focus)} | Iteration {index}"
+    base = f"Sprint {index}: {_title(_short_label(focus, 48))}"
     if prefix and prefix.strip():
         return f"{prefix.strip()} {base}".strip()
     return base
@@ -320,4 +350,16 @@ def _norm(value: Any) -> str:
 
 
 def _title(value: str) -> str:
-    return " ".join(word.capitalize() for word in str(value or "").split())
+    cleaned = re.sub(r"[_|]+", " ", str(value or "")).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return " ".join(word.capitalize() for word in cleaned.split())
+
+
+def _short_label(value: str, max_len: int) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    phrase = re.split(r"[.;:!?,]", raw, maxsplit=1)[0].strip()
+    if len(phrase) <= max_len:
+        return phrase
+    return phrase[: max_len - 1].rstrip() + "…"

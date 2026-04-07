@@ -65,3 +65,55 @@ export interface TraceGraph {
   nodes: TraceNode[];
   edges: TraceEdge[];
 }
+
+// ── Universe view types (requirements-first 3D model) ──────────────────────
+
+export interface UniverseCoverage {
+  ui: boolean;
+  api: boolean;
+  model: boolean;
+}
+
+export interface UniverseNode {
+  id: string;
+  title: string;
+  journey: string;
+  persona: string;
+  nfrCount: number;
+  coverage: UniverseCoverage;
+  coverageScore: number; // 0..100
+  riskScore: number; // 0..1
+  gapReasons: string[];
+  position: [number, number, number];
+}
+
+export interface UniverseCluster {
+  id: string;
+  label: string;
+  position: [number, number, number];
+  radius: number;
+  nodeIds: string[];
+  fullyCoveredCount: number;
+  riskyCount: number;
+  averageCoverage: number; // 0..100
+}
+
+export interface UniverseLink {
+  source: string;
+  target: string;
+}
+
+export interface UniverseSummary {
+  requirementNodes: number;
+  coverageGaps: number;
+  nfrLinks: number;
+  riskyNodes: number;
+  averageCoverage: number;
+}
+
+export interface UniverseGraph {
+  nodes: UniverseNode[];
+  clusters: UniverseCluster[];
+  links: UniverseLink[];
+  summary: UniverseSummary;
+}

@@ -1,7 +1,7 @@
 "use client";
 // Step 3 — Users & Roles (domain-reactive)
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus, X, AlertTriangle, CheckCircle2 } from "lucide-react";
 import type { IntakeRoles } from "@/lib/contracts/intakeSchemaV2";
 import { DOMAIN_CONFIGS, type DomainId } from "@/lib/domainConfig";
@@ -19,15 +19,44 @@ function toggleArr(arr: string[], val: string): string[] {
 
 export function StepRoles({ data, domain, onChange }: Props) {
   const [customInput, setCustomInput] = useState("");
+  const [rolesIdle, setRolesIdle] = useState(false);
 
   const suggestedRoles = domain ? DOMAIN_CONFIGS[domain].suggested_roles : [];
   const totalSelected  = data.selected.length + data.custom.length;
+  const selectedAll = [...data.selected, ...data.custom].map((r) => r.toLowerCase());
+
+  useEffect(() => {
+    setRolesIdle(false);
+    const timer = setTimeout(() => setRolesIdle(true), 700);
+    return () => clearTimeout(timer);
+  }, [totalSelected, data.selected.join("|"), data.custom.join("|")]);
 
   const domainAdvisories: Partial<Record<DomainId, string>> = {
     healthcare: "Consider adding a Data Protection Officer or Privacy Officer role for HIPAA compliance.",
     finance:    "KYC/AML systems often require a Compliance Officer role for regulatory workflows.",
   };
   const advisory = domain ? domainAdvisories[domain] : undefined;
+
+  const inlineRoleHints = useMemo(() => {
+    const hints: string[] = [];
+    if (totalSelected === 0) {
+      hints.push("No actors selected yet. Start with primary users to improve story quality.");
+      return hints;
+    }
+    if (totalSelected === 1) {
+      hints.push("Role set is narrow. Add at least one more actor to reduce blind spots.");
+    }
+    if (domain === "healthcare" && !selectedAll.some((r) => /patient|doctor|nurse|staff|clerk/.test(r))) {
+      hints.push("Healthcare projects usually require patient/care delivery actors.");
+    }
+    if (domain === "finance" && !selectedAll.some((r) => /customer|compliance|auditor|analyst/.test(r))) {
+      hints.push("Finance projects often need customer-facing and compliance actors.");
+    }
+    if (domain === "ecommerce" && !selectedAll.some((r) => /customer|seller|support|admin/.test(r))) {
+      hints.push("E-commerce flows usually need customer + seller/support roles.");
+    }
+    return hints;
+  }, [domain, totalSelected, selectedAll]);
 
   function addCustom(raw: string) {
     const val = raw.trim();
@@ -124,6 +153,14 @@ export function StepRoles({ data, domain, onChange }: Props) {
             {totalSelected >= 2 && `${totalSelected} roles selected`}
           </span>
         </div>
+
+        {rolesIdle && inlineRoleHints.length > 0 && (
+          <div className="rounded-lg border border-warning/25 bg-warning-bg/20 px-3 py-2 space-y-1">
+            {inlineRoleHints.map((hint) => (
+              <p key={hint} className="text-[11px] leading-relaxed text-warning">{hint}</p>
+            ))}
+          </div>
+        )}
       </StepCard>
     </div>
   );
