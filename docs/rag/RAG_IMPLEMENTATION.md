@@ -3,7 +3,7 @@
 > **Layer**: L2 — Retrieval-Augmented Generation  
 > **Status**: ✅ Complete  
 > **Location**: `apps/api/rag/`  
-> **Last Updated**: 2026-03-11
+> **Last Updated**: 2026-03-17
 
 ---
 
@@ -156,7 +156,7 @@ class StoryDocIndexed(BaseModel):
     policy_flags: Dict[str, Any]   # e.g. {"phi_redacted": True}
 ```
 
-> ⚠️ **v2 builder note**: The v2 `FaissIndexBuilder` does **not** use `StoryDocIndexed`. It writes a slimmer `meta.parquet` directly from `ChunkInput` dicts — see §13 for exact columns.
+> ℹ️ **v2 builder note**: The v2 `FaissIndexBuilder` does **not** use `StoryDocIndexed`. It writes `meta.parquet` from `ChunkInput` dicts (now including retrieval-facing fields such as `id`, `text`/`body`, `source`, and `glossary_version`) — see §13 for exact columns.
 
 ### `RagSearchFilters` — Search filter parameters
 
@@ -394,10 +394,8 @@ print(f"Pin hash: {manifest_hash}")
 6. Build FAISS index (FlatIP by default)
 7. Write vectors.faiss
 8. Write meta.parquet with columns:
-     chunk_id, title, domain, journey, persona, tags,
-     content_hash, embedding_model, embedding_dim
-   (note: body/text, source, glossary_version NOT stored in v2 meta.parquet;
-    the loader falls back to empty string for snippet construction)
+  id, chunk_id, text, body, title, domain, journey, persona,
+  tags, source, glossary_version, content_hash, embedding_model, embedding_dim
 9. Compute SHA-256 of vectors.faiss and meta.parquet
 10. Build manifest.json (without manifest.json self-entry) and write it
 11. Compute manifest_hash = SHA-256 of written manifest.json file
@@ -508,21 +506,22 @@ Returned by `GET /rag/ready` for health checks and observability.
 
 ```python
 def search(self, query: str, filters: RagSearchFilters, k: int = 10) -> Tuple[List[RagHit], Dict]:
-    # 0. Resolve domain aliases (DDA may return "healthcare", "finance", etc.)
+  # 0. Resolve alias-only mappings, then enforce canonical domains
     _DOMAIN_ALIASES = {
         "healthcare": "hospital",
-        "health": "hospital",
-        "hospital_management": "hospital",
-        "finance": "hospital",   # fallback until a finance index is built
-        "ecommerce": "hospital",
-        "e-commerce": "hospital",
-        "generic": "hospital",
+    "e-commerce": "ecommerce",
     }
-    domain = filters.domain
+  _CANONICAL_DOMAINS = {"hospital", "finance", "ecommerce"}
+
+  raw_domain = str(filters.domain or "").strip().lower()
+  domain = _DOMAIN_ALIASES.get(raw_domain, raw_domain)
+  if domain not in _CANONICAL_DOMAINS:
+    raise ValueError(f"Unsupported domain: {filters.domain}")
     if domain not in glossary.list_domains():
-        domain = _DOMAIN_ALIASES.get(domain.lower(), domain)
-    if domain not in glossary.list_domains():
-        raise ValueError(f"Unknown domain: {domain}")
+    raise ValueError(f"Index not available for domain: {domain}")
+
+  # Keep filter domain aligned with resolved canonical domain
+  filters = filters.model_copy(update={"domain": domain})
 
     # 1. Normalize query text using resolved domain
     norm_query, normalized_terms = normalize_text(query, domain, glossary)
@@ -556,7 +555,7 @@ def search(self, query: str, filters: RagSearchFilters, k: int = 10) -> Tuple[Li
 
 **Over-fetch ratio**: `search_k = k * 3` to ensure enough candidates remain after filtering.
 
-> ⚠️ **Domain alias note**: The alias resolution inside `search()` remaps DDA domain names (e.g. `"healthcare"`) to the index domain (e.g. `"hospital"`). However `_passes_filters` compares `row["domain"]` against `filters.domain` (the **original** value), not the resolved alias. This can cause all hits to be filtered out when the DDA domain value differs from what was indexed. Workaround: the MAF layer always passes domain through `inject_rag` which gets `domain_id` from `DDA_Prepare` output.
+> ✅ **Domain alias behavior (Phase 0)**: Alias resolution is strict and explicit: `"healthcare" -> "hospital"` and `"e-commerce" -> "ecommerce"`. Non-alias fallbacks (such as mapping `"finance"` or `"generic"` to `"hospital"`) are not allowed.
 
 ---
 
@@ -737,10 +736,10 @@ Parallel array to FAISS index — row `i` in parquet corresponds to vector `i` i
 | `content_hash` | str | ✅ | SHA-256 of story content |
 | `embedding_model` | str | ✅ | Model name at index time |
 | `embedding_dim` | int | ✅ | 384 |
-| `body` / `text` | str | ❌ *missing* | v2 builder does **not** write a body/text column — snippet will be empty string |
-| `source` | str | ❌ *missing* | Not written by v2 builder |
-| `glossary_version` | str | ❌ *missing* | Not written by v2 builder |
-| `id` | str | ❌ *missing* | Uses `chunk_id`; loader reads via `row.get("id") or row.get("chunk_id", "")` |
+| `body` / `text` | str | ✅ | Stored for snippet construction and compatibility with loader fallbacks |
+| `source` | str | ✅ | Stored and propagated to hits/tool traces |
+| `glossary_version` | str | ✅ | Stored per row for hit metadata |
+| `id` | str | ✅ | Original story ID; loader still supports fallback to `chunk_id` |
 
 **Legacy `chunks.parquet`** (produced by `ingest.py`) includes all `StoryDocIndexed` fields including `id`, `body`, `source`, `glossary_version`.
 
@@ -752,7 +751,7 @@ Parallel array to FAISS index — row `i` in parquet corresponds to vector `i` i
 
 All served from `routers/rag.py`, mounted at `/rag`.
 
-> ⚠️ **Manifest schema compatibility note**: `POST /rag/search` reads `corpus_version`, `faiss_type`, and `faiss_params` from the manifest. These keys exist in the **legacy manifest** (produced by `ingest.py`/`manifest.py`). The **v2 manifest** uses different keys (`faiss.index_type`, `faiss.params`, no `corpus_version`). When using a v2 index, the router will raise a `KeyError` — this is a known compatibility gap. The safe path is to use the legacy ingest pipeline for the active index until the router is updated to handle both schemas.
+> ✅ **Manifest schema compatibility**: `POST /rag/search` now supports both legacy manifest keys (`corpus_version`, `faiss_type`, `faiss_params`) and v2 keys (`domain/index_version`, `faiss.index_type`, `faiss.params`) with fallback mapping in `routers/rag.py`.
 
 ### `GET /rag/ready`
 
@@ -1440,7 +1439,7 @@ bundle/manifest.json
 
 | Limitation | Impact | Future Fix |
 |------------|--------|-----------| 
-| **Hospital only** | Only one domain indexed; school/ecommerce have no index | Build per-domain indexes |
+| **Single-domain runtime risk** | If only one domain index is loaded, other canonical domains are rejected (no cross-domain fallback) | Build per-domain indexes and route by domain |
 | **34 stories** | Small corpus — low recall diversity | Ingest the full 2000+ story dataset |
 | **No MMR** | `mmr=True` accepted by API but not implemented | Implement Maximal Marginal Relevance post-retrieval |
 | **Cosine only** | No lexical BM25 component | Hybrid BM25 + dense scoring |
@@ -1462,7 +1461,7 @@ python -m rag.builder --domain hospital
 
 ### Roadmap
 
-1. **Multi-domain** — Separate indexes for `school` and `ecommerce`
+1. **Multi-domain** — Separate indexes for `hospital`, `finance`, and `ecommerce`
 2. **MMR re-ranking** — Reduce redundancy in top-k hits
 3. **Hybrid BM25 + dense** — Better coverage on rare/exact terms
 4. **FAISS GPU** — HNSW GPU-backed when corpus > 50k stories
@@ -1479,7 +1478,7 @@ python -m rag.builder --domain hospital
 | `rag/embeddings.py` | 19 | `get_embed_model()` — `@lru_cache` singleton for `all-MiniLM-L6-v2` |
 | `rag/ingest.py` | 145 | Legacy v1 flat build — writes `build/chunks.parquet` + `build/vectors.faiss` (no versioning) |
 | `rag/builder.py` | 544 | v2 `FaissIndexBuilder` + `build_index_offline()` + `load_stories_as_chunks()` |
-| `rag/index.py` | 600 | `RagIndexLoader` + global/pinned cache + `search_with_pinned_index()` + domain alias map |
+| `rag/index.py` | 600 | `RagIndexLoader` + global/pinned cache + `search_with_pinned_index()` + strict alias-only domain policy |
 | `rag/manifest.py` | 43 | Legacy manifest writer (used by `ingest.py` only) — different schema from v2 |
 | `rag/check_health.py` | ~90 | CLI health checker |
 | `routers/rag.py` | 96 | FastAPI router (`/rag/ready`, `/search`, `/glossary/{domain}`) — reads legacy manifest keys |
@@ -1496,18 +1495,18 @@ python -m rag.builder --domain hospital
 
 ## 21. Known Mismatches & Compatibility Gaps
 
-These are real differences between the implementation and original design that require attention:
+These are implementation/design differences with current status (resolved or active):
 
 | Issue | Location | Impact | Fix |
 |-------|----------|--------|-----|
-| **v2 meta.parquet missing `body`/`source`/`glossary_version`** | `builder.py` → `index.py` | Snippets will be empty for v2-built indexes | Add these columns to `FaissIndexBuilder.build()` |
-| **Router assumes legacy manifest schema** | `routers/rag.py` lines 65-67 | `KeyError` if v2 manifest is loaded | Update router to handle both schemas |
-| **`_passes_filters` uses `filters.domain` not resolved alias** | `index.py::_passes_filters` | Hits filtered out when DDA returns `"healthcare"` | Pass resolved domain to `_passes_filters` |
+| **v2 meta.parquet missing retrieval fields** | `builder.py` → `index.py` | **Resolved (2026-03-17)** | `meta.parquet` now includes `id`, `text`/`body`, `source`, `glossary_version` |
+| **Router assumes legacy manifest schema** | `routers/rag.py` | **Resolved (2026-03-17)** | Router now maps both legacy and v2 manifest layouts |
+| **Cross-domain fallback leakage (finance/ecommerce/generic -> hospital)** | `index.py` | **Resolved (Phase 0)** | Removed non-alias fallback mapping; enforce canonical domain allowlist + alias-only normalization |
 | **`ROLE_ALLOWLISTS` keyed by node_id not role name** | `af/tools/policies.py` | Allowlist key must match workflow node constants exactly | Keep node_id keys consistent with `maf/workflow.py` constants |
-| **`source_counts` always `"unknown"` for v2 index** | `rag_provider.py` + `builder.py` | Trace data not useful for diagnosing corpus coverage | Store `source` column in v2 `meta.parquet` |
-| **`compute_content_hash` in `builder.py` uses `story.domain or domain`** | `builder.py::load_stories_as_chunks` | Slightly different hash from `ingest.py::compute_content_hash` (which uses `story.domain` directly) | Normalize before hashing |
+| **`source_counts` always `"unknown"` for v2 index** | `rag_provider.py` + `builder.py` | **Resolved (2026-03-17)** | v2 `meta.parquet` now stores `source`, so trace source counts are informative |
+| **`compute_content_hash` parity with legacy ingest** | `builder.py::load_stories_as_chunks` | **Aligned (2026-03-17)** | Builder now computes hash using resolved story domain variable in the same field order as legacy |
 
 ---
 
-*AIMARES RAG Subsystem — L2 Implementation Reference. Last updated 2026-03-11.*
+*AIMARES RAG Subsystem — L2 Implementation Reference. Last updated 2026-03-17.*
 

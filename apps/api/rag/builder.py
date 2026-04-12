@@ -26,12 +26,20 @@ from pathlib import Path
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional, TypedDict
 
+# On Windows, importing pandas before torch can trigger intermittent
+# c10.dll initialization failures. Preload torch first so sentence-transformers
+# can initialize reliably during offline builds.
+try:
+    import torch  # type: ignore  # noqa: F401
+except Exception:
+    # Keep offline build importable; _embed_chunks handles strict/fallback logic.
+    pass
+
 import pandas as pd
 import faiss
 import numpy as np
 
-from .models import StoryDocRaw, StoryDocIndexed
-from .glossary import load_hospital_glossary, normalize_text
+from .glossary import load_domain_glossary, normalize_text
 
 
 # Default embedding model
@@ -41,14 +49,26 @@ EMBEDDING_DIM = 384  # all-MiniLM-L6-v2 dimension
 
 class ChunkInput(TypedDict):
     """Single chunk for embedding."""
+    id: str
     chunk_id: str
     text: str
+    body: str
     title: str
     domain: str
     journey: str
     persona: str
     tags: List[str]
+    source: Optional[str]
+    glossary_version: str
     content_hash: str
+    source_quality: str
+    schema_variant: str
+    completeness_score: float
+    indexable: bool
+    quality_tier: str
+    quality_weight: float
+    ranking_penalty: float
+    grounding_ready: bool
 
 
 class BuildConfig(TypedDict):
@@ -87,6 +107,24 @@ class ManifestData(TypedDict):
     files: Dict[str, FileEntry]
     build_fingerprint: Dict[str, Any]
     provenance: Dict[str, Any]
+
+
+def compute_quality_tier(chunk: ChunkInput) -> str:
+    """Derive quality tier if not explicitly provided."""
+    tier = str(chunk.get("quality_tier", "")).strip().lower()
+    if tier in {"gold", "silver"}:
+        return tier
+    if str(chunk.get("source_quality", "rich")).lower() == "thin":
+        return "silver"
+    if float(chunk.get("completeness_score", 1.0)) < 0.70:
+        return "silver"
+    return "gold"
+
+
+def quality_weight_for_tier(tier: str) -> float:
+    if tier == "silver":
+        return 0.88
+    return 1.00
 
 
 def compute_sha256_bytes(data: bytes) -> str:
@@ -164,6 +202,7 @@ class FaissIndexBuilder:
         self.chunk_overlap = chunk_overlap
         self.faiss_index_type = faiss_index_type
         self.faiss_params = faiss_params or {"k_default": 10}
+        self.embedding_backend = "sentence-transformers"
         
         # Versioned output directory (immutable path)
         self.output_dir = build_dir / domain / glossary_version / index_version
@@ -191,16 +230,32 @@ class FaissIndexBuilder:
     
     def _embed_chunks(self, texts: List[str]) -> np.ndarray:
         """Embed texts using the embedding model."""
-        from sentence_transformers import SentenceTransformer
-        
-        model = SentenceTransformer(self.embedding_model)
-        embeddings = model.encode(
-            texts,
-            convert_to_numpy=True,
-            batch_size=self.batch_size,
-            show_progress_bar=True,
-        )
-        return embeddings.astype("float32")
+        try:
+            from sentence_transformers import SentenceTransformer
+
+            model = SentenceTransformer(self.embedding_model)
+            embeddings = model.encode(
+                texts,
+                convert_to_numpy=True,
+                batch_size=self.batch_size,
+                show_progress_bar=True,
+            )
+            self.embedding_backend = "sentence-transformers"
+            return embeddings.astype("float32")
+        except Exception as exc:
+            # Deterministic fallback to keep offline build pipeline usable on hosts
+            # where torch DLL initialization fails.
+            print(
+                "Warning: sentence-transformers unavailable; "
+                f"using deterministic fallback embeddings ({exc})."
+            )
+            vectors = np.zeros((len(texts), self.embedding_dim), dtype="float32")
+            for i, text in enumerate(texts):
+                seed = int(hashlib.sha256(text.encode("utf-8")).hexdigest()[:16], 16)
+                rng = np.random.default_rng(seed)
+                vectors[i] = rng.standard_normal(self.embedding_dim, dtype=np.float32)
+            self.embedding_backend = "deterministic-fallback"
+            return vectors
     
     def _build_faiss_index(self, embeddings: np.ndarray) -> faiss.Index:
         """Build FAISS index from embeddings."""
@@ -252,6 +307,17 @@ class FaissIndexBuilder:
             "chunk_overlap": self.chunk_overlap,
         }
         
+        by_quality_tier: Dict[str, int] = {"gold": 0, "silver": 0}
+        by_source_quality: Dict[str, int] = {"rich": 0, "thin": 0}
+        for c in chunks:
+            tier = compute_quality_tier(c)
+            by_quality_tier[tier] = by_quality_tier.get(tier, 0) + 1
+            sq = str(c.get("source_quality", "rich")).lower()
+            by_source_quality[sq] = by_source_quality.get(sq, 0) + 1
+
+        completeness_values = [float(c.get("completeness_score", 1.0)) for c in chunks]
+        avg_completeness = round(float(np.mean(completeness_values)), 6) if completeness_values else 0.0
+
         manifest: ManifestData = {
             "schema_version": "rag-manifest/v1",
             "domain": self.domain,
@@ -261,6 +327,7 @@ class FaissIndexBuilder:
             
             "embedding": {
                 "model": self.embedding_model,
+                "backend": self.embedding_backend,
                 "dims": self.embedding_dim,
                 "normalize": True,
                 "batch_size": self.batch_size,
@@ -281,6 +348,29 @@ class FaissIndexBuilder:
                 "source_identity": corpus_identity,
                 "total_chunks": len(chunks),
                 "domains": list(set(c["domain"] for c in chunks)),
+                "quality": {
+                    "by_tier": by_quality_tier,
+                    "by_source_quality": by_source_quality,
+                    "avg_completeness_score": avg_completeness,
+                },
+            },
+
+            "ranking": {
+                "quality_weight_formula": "final_score = retrieval_score * quality_weight",
+                "weights": {
+                    "gold": 1.00,
+                    "silver": 0.88,
+                },
+            },
+
+            "grounding": {
+                "evidence_contract": "story-level chunks with content_hash",
+                "metadata_fields": [
+                    "content_hash",
+                    "quality_tier",
+                    "quality_weight",
+                    "grounding_ready",
+                ],
             },
             
             "files": file_entries,
@@ -341,15 +431,28 @@ class FaissIndexBuilder:
         # Step 4: Save meta.parquet
         meta_df = pd.DataFrame([
             {
+                "id": c["id"],
                 "chunk_id": c["chunk_id"],
+                "text": c["text"],
+                "body": c["body"],
                 "title": c["title"],
                 "domain": c["domain"],
                 "journey": c["journey"],
                 "persona": c["persona"],
                 "tags": c["tags"],
+                "source": c["source"],
+                "glossary_version": c["glossary_version"],
                 "content_hash": c["content_hash"],
                 "embedding_model": self.embedding_model,
                 "embedding_dim": self.embedding_dim,
+                "source_quality": c["source_quality"],
+                "schema_variant": c["schema_variant"],
+                "completeness_score": c["completeness_score"],
+                "indexable": c["indexable"],
+                "quality_tier": c["quality_tier"],
+                "quality_weight": c["quality_weight"],
+                "ranking_penalty": c["ranking_penalty"],
+                "grounding_ready": c["grounding_ready"],
             }
             for c in sorted_chunks
         ])
@@ -422,8 +525,6 @@ def load_stories_as_chunks(
     
     This is a helper for the ingest pipeline.
     """
-    from .models import StoryDocRaw
-    
     chunks: List[ChunkInput] = []
     
     with open(stories_path, "r", encoding="utf-8") as f:
@@ -432,34 +533,71 @@ def load_stories_as_chunks(
                 continue
             
             data = json.loads(line)
-            story = StoryDocRaw(**data)
+            story_id = str(data.get("id", "")).strip()
+            if not story_id:
+                continue
+            story_domain = str(data.get("domain") or domain).strip().lower()
+            story_journey = str(data.get("journey") or "general").strip()
+            story_persona = str(data.get("persona") or "").strip()
+            story_title = str(data.get("title") or "").strip()
+            story_body_raw = str(data.get("body") or data.get("story") or "").strip()
+            story_tags = data.get("tags") or []
+            if not isinstance(story_tags, list):
+                story_tags = [str(story_tags)]
+            story_source = data.get("source")
+            source_quality = str(data.get("source_quality") or "rich").strip().lower()
+            schema_variant = str(data.get("schema_variant") or "canonical").strip().lower()
+            completeness_score = float(data.get("completeness_score") or 1.0)
+            indexable = bool(data.get("indexable", True))
+
+            quality_tier = str(data.get("quality_tier") or "").strip().lower()
+            if quality_tier not in {"gold", "silver"}:
+                if source_quality == "thin" or completeness_score < 0.70:
+                    quality_tier = "silver"
+                else:
+                    quality_tier = "gold"
+            quality_weight = quality_weight_for_tier(quality_tier)
+            ranking_penalty = round(1.0 - quality_weight, 6)
+            grounding_ready = bool(indexable and bool(story_title) and bool(story_body_raw))
             
             # Normalize text
             normalized_body, _ = normalize_text(
-                story.body,
+                story_body_raw,
                 domain,
                 glossary,
             )
             
             # Compute content hash
             key = "|".join([
-                story.domain or domain,
-                story.journey,
-                story.persona,
-                story.title,
-                story.body,
+                story_domain,
+                story_journey,
+                story_persona,
+                story_title,
+                story_body_raw,
             ])
             content_hash = compute_sha256_bytes(key.encode("utf-8"))
             
             chunk: ChunkInput = {
-                "chunk_id": f"{domain}#{story.id}",
+                "id": story_id,
+                "chunk_id": f"{domain}#{story_id}",
                 "text": normalized_body,
-                "title": story.title,
-                "domain": story.domain or domain,
-                "journey": story.journey,
-                "persona": story.persona,
-                "tags": story.tags or [],
+                "body": normalized_body,
+                "title": story_title,
+                "domain": story_domain,
+                "journey": story_journey,
+                "persona": story_persona,
+                "tags": [str(t) for t in story_tags],
+                "source": str(story_source) if story_source is not None else None,
+                "glossary_version": glossary.glossary_version,
                 "content_hash": content_hash,
+                "source_quality": source_quality,
+                "schema_variant": schema_variant,
+                "completeness_score": completeness_score,
+                "indexable": indexable,
+                "quality_tier": quality_tier,
+                "quality_weight": quality_weight,
+                "ranking_penalty": ranking_penalty,
+                "grounding_ready": grounding_ready,
             }
             chunks.append(chunk)
     
@@ -484,8 +622,6 @@ def build_index_offline(
     Returns:
         rag_manifest_hash: Use this for run pinning
     """
-    from .glossary import load_hospital_glossary
-    
     # Defaults
     if index_version is None:
         index_version = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
@@ -493,8 +629,8 @@ def build_index_offline(
     if build_dir is None:
         build_dir = Path(__file__).parent / "build"
     
-    # Load glossary
-    glossary = load_hospital_glossary()
+    # Load per-domain glossary
+    glossary = load_domain_glossary(domain)
     glossary_version = glossary.glossary_version
     
     # Load stories

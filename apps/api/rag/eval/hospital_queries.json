@@ -1,0 +1,60 @@
+{
+  "domain": "hospital",
+  "queries": [
+    {
+      "id": "hospital-q1",
+      "query": "drug interaction alerts and dosage validation for prescribing",
+      "filters": {
+        "journey": "clinical-care",
+        "persona": "Doctor"
+      },
+      "relevant_ids": [
+        "US-C2-2419"
+      ]
+    },
+    {
+      "id": "hospital-q2",
+      "query": "automated lab report with critical value flags and encrypted storage",
+      "filters": {
+        "journey": "clinical-care",
+        "persona": "Healthcare Provider"
+      },
+      "relevant_ids": [
+        "US-C2-2414"
+      ]
+    },
+    {
+      "id": "hospital-q3",
+      "query": "prevent double booking in appointment scheduling",
+      "filters": {
+        "journey": "clinical-care",
+        "persona": "Healthcare Provider"
+      },
+      "relevant_ids": [
+        "US-C2-2350"
+      ]
+    },
+    {
+      "id": "hospital-q4",
+      "query": "clinical safety guardrails with mandatory override reason",
+      "filters": {
+        "journey": "clinical-care",
+        "persona": "Patient"
+      },
+      "relevant_ids": [
+        "US-C2-2342"
+      ]
+    },
+    {
+      "id": "hospital-q5",
+      "query": "patient portal health data verification and correction request workflow",
+      "filters": {
+        "journey": "clinical-care",
+        "persona": "Patient"
+      },
+      "relevant_ids": [
+        "US-C2-2485"
+      ]
+    }
+  ]
+}

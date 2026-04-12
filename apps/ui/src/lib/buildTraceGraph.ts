@@ -6,8 +6,8 @@ import type { TraceGraph, TraceNode } from "@/types/traceability";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const NODE_W = 220;
-const NODE_H = 72;
+const NODE_W = 340;
+const NODE_H = 160;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -78,7 +78,7 @@ function mkEdge(
     source,
     target,
     type: "smoothstep",
-    animated: false,
+    animated: true,
     style: {
       stroke: color,
       strokeWidth: width,
@@ -88,22 +88,43 @@ function mkEdge(
   };
 }
 
-// ── Dagre auto-layout (LR) ──────────────────────────────────────────────────
+// ── Dagre auto-layout (Wide TB) ──────────────────────────────────────────
 
 function layoutGraph(nodes: TraceNode[], edges: Edge[]): TraceNode[] {
   if (nodes.length === 0) return [];
 
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
+
+  // Using TB (Top-to-Bottom) with massive NODESEP (horizontal spacing)
+  // this results in a wide "landscape" graph which feels more horizontal 
+  // on a standard monitor than a tall LR column stack.
   g.setGraph({
-    rankdir: "TB",
-    ranksep: 120,
-    nodesep: 24,
-    marginx: 60,
-    marginy: 60,
+    rankdir: "TB",       
+    ranksep: 500,        // Huge vertical gaps between layers
+    nodesep: 400,        // Huge horizontal gaps between nodes in a layer
+    marginx: 200,
+    marginy: 200,
+    ranker: "network-simplex",
   });
 
-  for (const n of nodes) g.setNode(n.id, { width: NODE_W, height: NODE_H });
+  // Stratify by type: Stories (Top) -> Screens -> APIs -> Models -> NFRs (Bottom)
+  const TYPE_MAP: Record<string, number> = {
+    story: 0,
+    screen: 1,
+    api: 2,
+    datamodel: 3,
+    nfr: 4,
+  };
+
+  for (const n of nodes) {
+    g.setNode(n.id, { 
+      width: NODE_W, 
+      height: NODE_H,
+      rank: TYPE_MAP[n.data?.nodeType as string] ?? 0
+    });
+  }
+
   for (const e of edges) {
     if (g.hasNode(e.source) && g.hasNode(e.target)) {
       g.setEdge(e.source, e.target);
@@ -114,30 +135,31 @@ function layoutGraph(nodes: TraceNode[], edges: Edge[]): TraceNode[] {
 
   const positioned: TraceNode[] = [];
   const overflow: TraceNode[] = [];
-  let maxX = 0;
 
   for (const n of nodes) {
     const pos = g.node(n.id);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
-      maxX = Math.max(maxX, pos.x + NODE_W);
       positioned.push({
         ...n,
-        position: { x: pos.x - NODE_W / 2, y: pos.y - NODE_H / 2 },
+        position: { 
+          x: pos.x - NODE_W / 2, 
+          y: pos.y - NODE_H / 2 
+        },
       });
     } else {
       overflow.push(n);
     }
   }
 
-  // Overflow grid for disconnected / NaN-positioned nodes
-  const ox = maxX + 140;
-  const COLS = 4;
+  // Position overflow nodes (orphans) in a neat separate block
+  const maxY = Math.max(...positioned.map(n => n.position.y)) + NODE_H + 400;
+  const COLS = 5; 
   overflow.forEach((n, i) => {
     positioned.push({
       ...n,
       position: {
-        x: ox + (i % COLS) * (NODE_W + 28),
-        y: Math.floor(i / COLS) * (NODE_H + 24),
+        x: (i % COLS) * (NODE_W + 100),
+        y: maxY + Math.floor(i / COLS) * (NODE_H + 80),
       },
     });
   });
@@ -246,6 +268,7 @@ export function buildTraceGraph(
         componentCount: scr.components?.length ?? 0,
         components: scr.components ?? [],
         permissions: scr.permissions_required ?? [],
+        domain: data.meta.domain ?? undefined,
       },
     });
   }
@@ -262,13 +285,25 @@ export function buildTraceGraph(
       }
     }
   }
-  // Supplement: screen.derived_from_story_ids
+  // Supplement 1: screen.derived_from_story_ids
   for (const scr of screens) {
     const sid = screenNodeId.get(norm(scr.name));
     if (!sid) continue;
     for (const storyId of scr.derived_from_story_ids ?? []) {
       if (storyIdSet.has(storyId)) {
         edges.push(mkEdge(storyId, sid, "#818cf8"));
+      }
+    }
+  }
+  // Supplement 2 (Aggressive Fallback): Link stories to screens in the same journey if no explicit link exists
+  for (const story of stories) {
+    const hasScreenLink = edges.some(e => e.source === story.id && e.target.startsWith("screen__"));
+    if (!hasScreenLink && story.journey) {
+      for (const scr of screens) {
+        if (norm(scr.journey ?? "") === norm(story.journey)) {
+          const sid = screenNodeId.get(norm(scr.name));
+          if (sid) edges.push(mkEdge(story.id, sid, "#4f46e5", { dash: true, opacity: 0.3 }));
+        }
       }
     }
   }
@@ -326,7 +361,18 @@ export function buildTraceGraph(
     }
   }
 
-  // --- Pass B: Journey/name heuristic (fallback when UIContracts absent) ---
+  // --- Pass B: Direct API -> Story IDs ---
+  for (const ep of allEndpoints) {
+    const apiKey = `${ep.method}__${ep.path}`;
+    for (const storyId of ep.derived_from_story_ids ?? []) {
+      if (storyIdSet.has(storyId)) {
+        reachableApiKeys.add(apiKey);
+        edges.push(mkEdge(storyId, `api__${apiKey}`, "#2dd4bf", { dash: true, width: 2 }));
+      }
+    }
+  }
+
+  // --- Pass C: Journey/name heuristic (fallback when UIContracts absent) ---
   if (uiContracts.length === 0) {
     for (const [screenNid, scr] of screenByNid) {
       // Get all journeys for this screen (from its stories)
@@ -342,6 +388,23 @@ export function buildTraceGraph(
           const apiKey = `${ep.method}__${ep.path}`;
           reachableApiKeys.add(apiKey);
           edges.push(mkEdge(screenNid, `api__${apiKey}`, "#a78bfa", { opacity: 0.45 }));
+        }
+      }
+    }
+  }
+
+  // --- Pass D (Aggressive Fallback): Link stories directly to APIs by Resource/Journey matching ---
+  for (const story of stories) {
+    const hasApiLink = edges.some(e => e.source === story.id && e.target.startsWith("api__"));
+    if (!hasApiLink && story.journey) {
+      for (const ep of allEndpoints) {
+        if (ep.resource && (
+          norm(story.journey).includes(norm(ep.resource)) || 
+          norm(ep.resource).includes(norm(story.journey))
+        )) {
+          const apiKey = `${ep.method}__${ep.path}`;
+          reachableApiKeys.add(apiKey);
+          edges.push(mkEdge(story.id, `api__${apiKey}`, "#2dd4bf", { dash: true, opacity: 0.25 }));
         }
       }
     }
@@ -384,8 +447,18 @@ export function buildTraceGraph(
       if (dm) {
         reachableDmNames.add(dm.name);
         edges.push(
-          mkEdge(`api__${ep.method}__${ep.path}`, `dm__${dm.name}`, "#2dd4bf"),
+          mkEdge(`api__${ep.method}__${ep.path}`, `dm__${dm.name}`, "#fbbf24"),
         );
+      }
+    }
+  }
+  
+  // Direct Story -> Data Model fallback
+  for (const story of stories) {
+    for (const dm of allDataModels) {
+      if (norm(story.journey).includes(norm(dm.name)) || story.entities?.includes(dm.name)) {
+        reachableDmNames.add(dm.name);
+        edges.push(mkEdge(story.id, `dm__${dm.name}`, "#d97706", { dash: true, opacity: 0.2 }));
       }
     }
   }
@@ -449,15 +522,27 @@ export function buildTraceGraph(
     });
   }
 
-  // Story --> NFR edges
+  // Story --> NFR edges (Category match)
   for (const s of stories) {
+    // 1. Direct ID link
     for (const ref of s.linked_nfr_ids ?? []) {
       const parts = ref.split("-");
       if (parts.length < 2) continue;
       const nid = `nfr__${parts[1].toLowerCase()}`;
       if (seenNfr.has(nid)) {
         edges.push(
-          mkEdge(s.id, nid, "#fb7185", { dash: true, width: 1, opacity: 0.4 }),
+          mkEdge(s.id, nid, "#fb7185", { dash: true, width: 1.5, opacity: 0.5 }),
+        );
+      }
+    }
+
+    // 2. Fallback: Category Keyword match in story text
+    for (const ctrl of nfrControls) {
+      const cat = ctrl.category.toLowerCase();
+      const nid = `nfr__${cat}`;
+      if (seenNfr.has(nid) && s.story.toLowerCase().includes(cat)) {
+        edges.push(
+          mkEdge(s.id, nid, "#fb7185", { dash: true, width: 1, opacity: 0.3 }),
         );
       }
     }

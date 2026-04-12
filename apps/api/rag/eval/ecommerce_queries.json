@@ -1,0 +1,60 @@
+{
+  "domain": "ecommerce",
+  "queries": [
+    {
+      "id": "ecommerce-q1",
+      "query": "search products by location and delivery availability",
+      "filters": {
+        "journey": "search",
+        "persona": "Shopper"
+      },
+      "relevant_ids": [
+        "US-C3-4610"
+      ]
+    },
+    {
+      "id": "ecommerce-q2",
+      "query": "checkout with shipping validation and tracking id",
+      "filters": {
+        "journey": "checkout",
+        "persona": "Shopper"
+      },
+      "relevant_ids": [
+        "US-C3-4629"
+      ]
+    },
+    {
+      "id": "ecommerce-q3",
+      "query": "bulk discount tiers and cart savings",
+      "filters": {
+        "journey": "shopping",
+        "persona": "Buyer"
+      },
+      "relevant_ids": [
+        "US-C3-4750"
+      ]
+    },
+    {
+      "id": "ecommerce-q4",
+      "query": "order handling with pick list and barcode scanning",
+      "filters": {
+        "journey": "management",
+        "persona": "Vendor"
+      },
+      "relevant_ids": [
+        "US-C3-4550"
+      ]
+    },
+    {
+      "id": "ecommerce-q5",
+      "query": "track orders to analyze bottlenecks and carrier performance",
+      "filters": {
+        "journey": "orders",
+        "persona": "Store Owner"
+      },
+      "relevant_ids": [
+        "US-C3-4599"
+      ]
+    }
+  ]
+}

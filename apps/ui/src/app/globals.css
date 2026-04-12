@@ -45,98 +45,98 @@
 /* ── DARK (default) ─────────────────────────────────────────────────────────── */
 :root,
 .dark {
-  --page: #09090f;
-  --nav:  #0d0d16;
-  --card: #111119;
-  --card-hover: #16161f;
-  --input: #0d0d16;
-  --chip: #1a1a26;
-  --chip-active-bg: #7c3aed;
-  --chip-active-bd: #a78bfa;
+  --page: #0a0a0a;
+  --nav:  #0f0f0f;
+  --card: #141414;
+  --card-hover: #1c1c1c;
+  --input: #141414;
+  --chip: #1e1e1e;
+  --chip-active-bg: #2563eb; /* Royal blue */
+  --chip-active-bd: #3b82f6;
 
-  --sidebar: #0d0d16;
+  --sidebar: #0f0f0f;
 
-  --border: #252535;
-  --border-strong: #3d3d5c;
+  --border: #2a2a2a;
+  --border-strong: #404040;
 
-  --text-1: #ededf5;  /* primary   */
-  --text-2: #c4c4d8;  /* secondary */
-  --text-3: #8484a8;  /* label     */
-  --text-4: #606080;  /* muted     */
-  --text-5: #3e3e58;  /* placeholder */
+  --text-1: #ffffff;
+  --text-2: #e5e5e5;
+  --text-3: #a3a3a3;
+  --text-4: #737373;
+  --text-5: #525252;
 
-  --accent:       #a78bfa;
-  --accent-bg:    rgba(124, 58, 237, 0.15);
-  --accent-solid: #7c3aed;
-  --accent-hover: #8b5cf6;
+  --accent:       #3b82f6;            /* Sleek Royal Blue */
+  --accent-bg:    rgba(59, 130, 246, 0.1); 
+  --accent-solid: #2563eb;            
+  --accent-hover: #1d4ed8;            
 
-  --success:    #34d399;
-  --success-bg: rgba(52, 211, 153, 0.12);
-  --warning:    #fbbf24;
-  --warning-bg: rgba(251, 191, 36, 0.10);
-  --warning-text: #f59e0b;
-  --danger:     #f87171;
-  --danger-bg:  rgba(248, 113, 113, 0.12);
-  --tip:        #c084fc;
-  --tip-bg:     rgba(192, 132, 252, 0.12);
-  --tip-text:   #e9d5ff;
+  --success:    #10b981;
+  --success-bg: rgba(16, 185, 129, 0.1);
+  --warning:    #f59e0b;
+  --warning-bg: rgba(245, 158, 11, 0.1);
+  --warning-text: #d97706;
+  --danger:     #ef4444;
+  --danger-bg:  rgba(239, 68, 68, 0.1);
+  --tip:        #3b82f6;
+  --tip-bg:     rgba(59, 130, 246, 0.1);
+  --tip-text:   #93c5fd;
 
-  --ring-glow:      rgba(167, 139, 250, 0.20);
-  --btn-glow:       rgba(124, 58,  237, 0.40);
-  --btn-glow-hover: rgba(139, 92,  246, 0.50);
+  --ring-glow:      rgba(59, 130, 246, 0.15);
+  --btn-glow:       rgba(59, 130, 246, 0.2);
+  --btn-glow-hover: rgba(59, 130, 246, 0.3);
 
-  --bar-track: #1a1a26;
-  --code-bg:   #0d0d16;
+  --bar-track: #171717;
+  --code-bg:   #0a0a0a;
 }
 
 /* ── LIGHT ──────────────────────────────────────────────────────────────────── */
 .light {
   --page: #ffffff;
-  --nav: #f6f8fa;
+  --nav: #f8fafc;
   --card: #ffffff;
-  --card-hover: #f6f8fa;
+  --card-hover: #f1f5f9;
   --input: #ffffff;
-  --chip: #f0f3f6;
-  --chip-active-bg: #0969da;
-  --chip-active-bd: #0969da;
+  --chip: #f1f5f9;
+  --chip-active-bg: #1d4ed8;
+  --chip-active-bd: #2563eb;
 
-  --border: #d0d7de;
-  --border-strong: #8c959f;
+  --border: #cbd5e1;
+  --border-strong: #94a3b8;
 
-  --text-1: #1f2328;
-  --text-2: #32383f;
-  --text-3: #656d76;
-  --text-4: #8c959f;
-  --text-5: #afb8c1;
+  --text-1: #0f172a;
+  --text-2: #1e293b;
+  --text-3: #475569;
+  --text-4: #94a3b8;
+  --text-5: #cbd5e1;
 
-  --accent: #0969da;
-  --accent-bg: rgba(9, 105, 218, 0.08);
-  --accent-solid: #0969da;
-  --accent-hover: #0550ae;
+  --accent: #1d4ed8;
+  --accent-bg: rgba(29, 78, 216, 0.08);
+  --accent-solid: #1d4ed8;
+  --accent-hover: #1e40af;
 
-  --success: #1a7f37;
-  --success-bg: rgba(26, 127, 55, 0.1);
-  --warning: #9a6700;
-  --warning-bg: rgba(154, 103, 0, 0.08);
-  --warning-text: #7d5600;
-  --danger: #cf222e;
-  --danger-bg: rgba(207, 34, 46, 0.08);
-  --tip: #8250df;
-  --tip-bg: rgba(130, 80, 223, 0.08);
-  --tip-text: #6e40c9;
+  --success: #059669;
+  --success-bg: rgba(5, 150, 105, 0.08);
+  --warning: #d97706;
+  --warning-bg: rgba(217, 119, 6, 0.08);
+  --warning-text: #b45309;
+  --danger: #dc2626;
+  --danger-bg: rgba(220, 38, 38, 0.08);
+  --tip: #2563eb;
+  --tip-bg: rgba(37, 99, 235, 0.08);
+  --tip-text: #1e40af;
 
-  --ring-glow: rgba(9, 105, 218, 0.15);
-  --btn-glow: rgba(9, 105, 218, 0.15);
-  --btn-glow-hover: rgba(9, 105, 218, 0.25);
+  --ring-glow: rgba(29, 78, 216, 0.15);
+  --btn-glow: rgba(29, 78, 216, 0.20);
+  --btn-glow-hover: rgba(29, 78, 216, 0.30);
 
-  --bar-track: #e1e4e8;
-  --code-bg: #f6f8fa;
+  --bar-track: #e2e8f0;
+  --code-bg: #f8fafc;
 }
 
 /* Light mode gradient override */
 .light body {
-  background-image: radial-gradient(circle at top right, rgba(9, 105, 218, 0.04), transparent 40%),
-                    radial-gradient(circle at bottom left, rgba(9, 105, 218, 0.02), transparent 40%);
+  background-image: radial-gradient(circle at top right, rgba(29, 78, 216, 0.04), transparent 40%),
+                    radial-gradient(circle at bottom left, rgba(29, 78, 216, 0.02), transparent 40%);
 }
 
 /* ── Global baseline ───────────────────────────────────────────────────────── */
@@ -150,14 +150,33 @@ html {
 
 body {
   background-color: var(--page);
-  background-image: radial-gradient(circle at 80% 10%, rgba(124, 58, 237, 0.07), transparent 45%),
-                    radial-gradient(circle at 10% 90%, rgba(167, 139, 250, 0.04), transparent 45%);
   background-attachment: fixed;
   color: var(--text-1);
   font-family: var(--font-sans, -apple-system, system-ui, sans-serif);
   font-feature-settings: "rlig" 1, "calt" 1;
   -webkit-font-smoothing: antialiased;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-display, var(--font-sans, -apple-system, system-ui, sans-serif));
+  letter-spacing: -0.01em;
+}
+
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+}
+
+.font-display {
+  font-family: var(--font-display, var(--font-sans, -apple-system, system-ui, sans-serif));
 }
 
 /* ── Scrollbar ─────────────────────────────────────────────────────────────── */
@@ -378,4 +397,14 @@ select option {
 .dot-pulse-3 {
   animation: dot-pulse 1.2s ease-in-out infinite;
   animation-delay: 0.4s;
+}
+
+/* 100% progress shimmer */
+@keyframes shimmer-sweep {
+  0%   { background-position: 200% center; }
+  100% { background-position: -200% center; }
+}
+
+.animate-shimmer-sweep {
+  animation: shimmer-sweep 2s linear infinite;
 }

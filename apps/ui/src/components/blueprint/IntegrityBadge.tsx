@@ -1,5 +1,5 @@
-// apps/ui/src/components/blueprint/IntegrityBadge.tsx
 import type { ArtifactRef } from "@/types/blueprint";
+import { ShieldCheck, ShieldAlert } from "lucide-react";
 
 interface Props {
   artifacts: ArtifactRef[];
@@ -14,19 +14,25 @@ export function IntegrityBadge({ artifacts }: Props) {
 
   return (
     <div
-      className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-sm ${
+      className={`flex items-center gap-2.5 rounded-lg border px-3 py-1.5 shadow-sm ${
         allVerified
-          ? "border-green-600/40 bg-green-500/10 text-green-400"
-          : "border-yellow-600/40 bg-yellow-500/10 text-yellow-400"
+          ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400"
+          : "border-amber-500/20 bg-amber-500/10 text-amber-400"
       }`}
     >
-      <span className="text-base">{allVerified ? "✅" : "⚠️"}</span>
-      <span className="font-semibold">
-        Integrity: {withHash}/{total} checksums verified
+      <div className="shrink-0">
+        {allVerified ? (
+          <ShieldCheck className="w-4 h-4 drop-shadow-[0_0_6px_rgba(16,185,129,0.5)]" />
+        ) : (
+          <ShieldAlert className="w-4 h-4 drop-shadow-[0_0_6px_rgba(245,158,11,0.5)]" />
+        )}
+      </div>
+      <span className="text-[10px] font-black uppercase tracking-widest leading-none mt-[1px]">
+        Integrity: {withHash}/{total} Validated
       </span>
       {allVerified && (
-        <span className="ml-1 text-xs font-normal opacity-75">
-          All files intact
+        <span className="text-[10px] font-black uppercase tracking-widest text-emerald-500/50 flex items-center gap-1.5 leading-none mt-[1px]">
+          <span className="text-emerald-500/30">|</span> 100% Intact
         </span>
       )}
     </div>

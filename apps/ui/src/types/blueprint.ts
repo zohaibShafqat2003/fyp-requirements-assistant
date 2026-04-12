@@ -222,13 +222,15 @@ export interface BlueprintData {
 // ─── Sidebar Module IDs ────────────────────────────────────────────────────────
 
 export type ModuleId =
+  | "overview"
   | "stories"
   | "uiux"
   | "technical"
   | "quality"
   | "artifacts"
+  | "prototype"
   | "traceability";
 
 // ─── Blueprint View Modes ─────────────────────────────────────────────────────
 
-export type ViewMode = "blueprint" | "document" | "board" | "heatmap" | "pipeline";
+export type ViewMode = "blueprint" | "traceability" | "document" | "board" | "heatmap" | "pipeline";

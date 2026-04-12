@@ -152,7 +152,7 @@ export function computeStepStatusesV2(intake: IntakeV2): StepStatusV2[] {
   // Step 1 — North Star
   const s1 = (() => {
     if (!ns.project_name.trim() || !ns.primary_objective.trim()) return "empty";
-    if (!ns.region || ns.audience.length === 0) return "warn";
+    if (!ns.region) return "warn";
     return "done";
   })();
 

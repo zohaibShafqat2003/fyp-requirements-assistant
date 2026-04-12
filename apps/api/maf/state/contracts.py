@@ -131,6 +131,11 @@ class Story(BaseModel):
     postconditions: list[str] = Field(default_factory=list, description="Guaranteed state after successful execution")
     entities:       list[str] = Field(default_factory=list, description="Domain entities this story reads or writes")
     trace_hints:    StoryTraceHints = Field(default_factory=StoryTraceHints)
+    evidence_ids: list[str] = Field(default_factory=list, description="Evidence IDs supporting this story")
+    grounding_status: str = Field(
+        "unverified",
+        description="Grounding status for this story: supported | unverified | unsupported",
+    )
 
     def normalize(self) -> "Story":
         """Normalize story for deterministic hashing"""
@@ -150,6 +155,8 @@ class Story(BaseModel):
             postconditions=[p.strip() for p in self.postconditions],
             entities=sorted(self.entities),
             trace_hints=self.trace_hints,
+            evidence_ids=sorted([str(e).strip() for e in self.evidence_ids if str(e).strip()]),
+            grounding_status=str(self.grounding_status or "unverified").strip().lower(),
         )
 
 
@@ -366,6 +373,11 @@ class RagHitMaf(BaseModel):
     journey: str | None = None
     persona: str | None = None
     source: str | None = None
+    evidence_id: str | None = None
+    grounding_status: str = Field(
+        "supported",
+        description="Grounding status for this evidence hit: supported | unverified | unsupported",
+    )
 
 
 class RagHits(BaseModel):
@@ -425,6 +437,11 @@ class ScreenSpec(BaseModel):
     derived_from_personas: list[str] = Field(default_factory=list)
     linked_entity_hints:   list[str] = Field(default_factory=list)
     priority:              str = Field("medium",        description="high | medium | low")
+    evidence_ids:          list[str] = Field(default_factory=list)
+    grounding_status:      str = Field(
+        "unverified",
+        description="Grounding status for this screen: supported | unverified | unsupported",
+    )
 
 
 class DesignTokens(BaseModel):
@@ -472,6 +489,11 @@ class ApiEndpoint(BaseModel):
     derived_from_story_ids:    list[str] = Field(default_factory=list)
     derived_from_screen_ids:   list[str] = Field(default_factory=list)
     derived_from_contract_ids: list[str] = Field(default_factory=list)
+    evidence_ids:              list[str] = Field(default_factory=list)
+    grounding_status:          str = Field(
+        "unverified",
+        description="Grounding status for this endpoint: supported | unverified | unsupported",
+    )
 
 
 class DataModelField(BaseModel):
@@ -525,6 +547,11 @@ class DevTask(BaseModel):
     linked_screen_ids:   list[str] = Field(default_factory=list)
     linked_endpoint_ids: list[str] = Field(default_factory=list)
     linked_contract_ids: list[str] = Field(default_factory=list)
+    evidence_ids:        list[str] = Field(default_factory=list)
+    grounding_status:    str = Field(
+        "unverified",
+        description="Grounding status for this task: supported | unverified | unsupported",
+    )
 
 
 class UIContract(BaseModel):
@@ -542,6 +569,11 @@ class UIContract(BaseModel):
     )
     permissions_required: list[str] = Field(default_factory=list)
     audit_events_emitted: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+    grounding_status: str = Field(
+        "unverified",
+        description="Grounding status for this contract: supported | unverified | unsupported",
+    )
 
 
 # UIUXPack references UIContract via a forward ref — rebuild now that UIContract is defined

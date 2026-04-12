@@ -3,7 +3,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Loader2, AlertCircle } from "lucide-react";
+import {
+  Loader2, AlertCircle, Search, Map, Brain, BookOpen,
+  Layers, BarChart2, Layout, Code2, ShieldCheck, RefreshCw, Package, Settings,
+  Braces, AlignLeft, Copy, Check,
+  type LucideIcon,
+} from "lucide-react";
 import type { NodeState, UiProgressEvent } from "@/types/pipeline";
 import type { DebugStateEvent } from "@/hooks/useDebugStateSSE";
 import { NODE_META, NODE_TASK_HINT } from "@/types/pipeline";
@@ -16,20 +21,20 @@ function ga<T = unknown>(o: RS, k: string): T[] { return Array.isArray(o[k]) ? (
 function go(o: RS, k: string): RS { const v = o[k]; return v && typeof v === "object" && !Array.isArray(v) ? (v as RS) : {}; }
 
 // ── Colour / icon config per node ─────────────────────────────────────────────
-const NODE_THEME: Record<string, { icon: string; card: string; badge: string; dot: string }> = {
-  NodeA: { icon: "🔍", card: "border-sky-800/50 bg-sky-950/30", badge: "text-sky-300 border-sky-700/40 bg-sky-900/20", dot: "bg-sky-400" },
-  NodeB: { icon: "🗺️", card: "border-cyan-800/50 bg-cyan-950/30", badge: "text-cyan-300 border-cyan-700/40 bg-cyan-900/20", dot: "bg-cyan-400" },
-  DDA_Prepare: { icon: "🧠", card: "border-indigo-800/50 bg-indigo-950/30", badge: "text-indigo-300 border-indigo-700/40 bg-indigo-900/20", dot: "bg-indigo-400" },
-  RAG_Search: { icon: "📚", card: "border-violet-800/50 bg-violet-950/30", badge: "text-violet-300 border-violet-700/40 bg-violet-900/20", dot: "bg-violet-400" },
-  System_Analyze: { icon: "🏗️", card: "border-purple-800/50 bg-purple-950/30", badge: "text-purple-300 border-purple-700/40 bg-purple-900/20", dot: "bg-purple-400" },
-  Business_Analyze: { icon: "📝", card: "border-fuchsia-800/50 bg-fuchsia-950/30", badge: "text-fuchsia-300 border-fuchsia-700/40 bg-fuchsia-900/20", dot: "bg-fuchsia-400" },
-  UIUX_Design: { icon: "🎨", card: "border-pink-800/50 bg-pink-950/30", badge: "text-pink-300 border-pink-700/40 bg-pink-900/20", dot: "bg-pink-400" },
-  LeadDev_Plan: { icon: "💻", card: "border-rose-800/50 bg-rose-950/30", badge: "text-rose-300 border-rose-700/40 bg-rose-900/20", dot: "bg-rose-400" },
-  Validate: { icon: "✅", card: "border-amber-800/50 bg-amber-950/30", badge: "text-amber-300 border-amber-700/40 bg-amber-900/20", dot: "bg-amber-400" },
-  Gap_Apply: { icon: "🔄", card: "border-orange-800/50 bg-orange-950/30", badge: "text-orange-300 border-orange-700/40 bg-orange-900/20", dot: "bg-orange-400" },
-  Compose: { icon: "📦", card: "border-emerald-800/50 bg-emerald-950/30", badge: "text-emerald-300 border-emerald-700/40 bg-emerald-900/20", dot: "bg-emerald-400" },
+const NODE_THEME: Record<string, { Icon: LucideIcon; iconColor: string; card: string; badge: string; dot: string }> = {
+  NodeA:            { Icon: Search,     iconColor: "text-sky-400",     card: "border-border-default/40 bg-card",     badge: "text-sky-300 border-sky-800/40 bg-sky-950/40",         dot: "bg-sky-400"     },
+  NodeB:            { Icon: Map,        iconColor: "text-cyan-400",    card: "border-border-default/40 bg-card",    badge: "text-cyan-300 border-cyan-800/40 bg-cyan-950/40",       dot: "bg-cyan-400"    },
+  DDA_Prepare:      { Icon: Brain,      iconColor: "text-indigo-400",  card: "border-border-default/40 bg-card",  badge: "text-indigo-300 border-indigo-800/40 bg-indigo-950/40", dot: "bg-indigo-400"  },
+  RAG_Search:       { Icon: BookOpen,   iconColor: "text-violet-400",  card: "border-border-default/40 bg-card",  badge: "text-violet-300 border-violet-800/40 bg-violet-950/40", dot: "bg-violet-400"  },
+  System_Analyze:   { Icon: Layers,     iconColor: "text-purple-400",  card: "border-border-default/40 bg-card",  badge: "text-purple-300 border-purple-800/40 bg-purple-950/40", dot: "bg-purple-400"  },
+  Business_Analyze: { Icon: BarChart2,  iconColor: "text-fuchsia-400", card: "border-border-default/40 bg-card", badge: "text-fuchsia-300 border-fuchsia-800/40 bg-fuchsia-950/40",dot: "bg-fuchsia-400" },
+  UIUX_Design:      { Icon: Layout,     iconColor: "text-pink-400",    card: "border-border-default/40 bg-card",    badge: "text-pink-300 border-pink-800/40 bg-pink-950/40",       dot: "bg-pink-400"    },
+  LeadDev_Plan:     { Icon: Code2,      iconColor: "text-rose-400",    card: "border-border-default/40 bg-card",    badge: "text-rose-300 border-rose-800/40 bg-rose-950/40",       dot: "bg-rose-400"    },
+  Validate:         { Icon: ShieldCheck,iconColor: "text-amber-400",   card: "border-border-default/40 bg-card",   badge: "text-amber-300 border-amber-800/40 bg-amber-950/40",   dot: "bg-amber-400"   },
+  Gap_Apply:        { Icon: RefreshCw,  iconColor: "text-orange-400",  card: "border-border-default/40 bg-card",  badge: "text-orange-300 border-orange-800/40 bg-orange-950/40", dot: "bg-orange-400"  },
+  Compose:          { Icon: Package,    iconColor: "text-emerald-400", card: "border-border-default/40 bg-card", badge: "text-emerald-300 border-emerald-800/40 bg-emerald-950/40",dot: "bg-emerald-400" },
 };
-const DEFAULT_THEME = { icon: "⚙️", card: "border-slate-700/50 bg-slate-900/30", badge: "text-slate-300 border-slate-700/40 bg-slate-800/40", dot: "bg-slate-400" };
+const DEFAULT_THEME = { Icon: Settings, iconColor: "text-slate-400", card: "border-border-default/40 bg-card", badge: "text-slate-300 border-slate-700/40 bg-slate-900/40", dot: "bg-slate-400" };
 
 // ── Micro primitives ──────────────────────────────────────────────────────────
 function Chip({ children, color = "default" }: { children: React.ReactNode; color?: "blue" | "green" | "purple" | "amber" | "pink" | "default" }) {
@@ -104,17 +109,9 @@ function DomainCard({ state }: { state: RS }) {
     <div className="space-y-3">
       <div className="flex items-center gap-3">
         <span className="text-2xl font-bold text-indigo-300 capitalize">{domain}</span>
-        {pct > 0 && <span className="text-xs text-slate-400 font-mono">{pct}% confidence</span>}
+        <span className="text-[10px] font-mono font-bold text-indigo-400 bg-indigo-900/30 border border-indigo-700/50 px-2 py-0.5 rounded-full">EXPLICITLY SET</span>
       </div>
-      {pct > 0 && (
-        <div>
-          <div className="flex justify-between text-[10px] text-slate-600 mb-1.5">
-            <span>Detection confidence</span><span>{pct}%</span>
-          </div>
-          <MiniBar value={pct} max={100} color="bg-indigo-500" />
-        </div>
-      )}
-      <p className="text-xs text-slate-500 italic">Domain context will guide all downstream agents.</p>
+      <p className="text-xs text-slate-500 italic">Domain context will strictly bind all downstream agents.</p>
     </div>
   );
 }
@@ -690,9 +687,41 @@ function RunningContent({
         </div>
       )}
 
-      {/* Shimmer progress bar */}
-      <div className="h-1 rounded-full bg-slate-800 overflow-hidden">
-        <div className="h-1 w-full rounded-full bg-gradient-to-r from-transparent via-blue-500/60 to-transparent animate-[shimmer_1.5s_ease-in-out_infinite]" />
+      {/* Live Terminal Telemetry Skeleton */}
+      <div className="relative overflow-hidden rounded-lg bg-black/40 border border-white/5 p-4 mt-2">
+        {/* Fake window controls */}
+        <div className="flex items-center gap-2 mb-3 border-b border-white/10 pb-2">
+          <div className="flex gap-1.5">
+            <div className="w-2 h-2 rounded-full bg-red-500/50" />
+            <div className="w-2 h-2 rounded-full bg-yellow-500/50" />
+            <div className="w-2 h-2 rounded-full bg-green-500/50" />
+          </div>
+          <span className="text-[9px] font-mono text-slate-500 uppercase tracking-widest">agent_tty</span>
+        </div>
+        
+        {/* Terminal Logs */}
+        <div className="space-y-2 font-mono text-xs">
+          <div className="flex items-center gap-2 text-slate-500">
+            <span className="text-blue-500/50">❯</span>
+            <span>Allocating secure compute layer...</span>
+            <span className="text-emerald-500/50">OK</span>
+          </div>
+          <div className="flex items-center gap-2 text-slate-300">
+            <span className="text-accent/80">❯</span>
+            <span className="font-semibold">{message}</span>
+            <span className="inline-block w-1.5 h-3.5 bg-accent/80 animate-pulse ml-0.5" />
+          </div>
+        </div>
+
+        {/* Shimmer Data Wireframe */}
+        <div className="mt-5 space-y-2.5 opacity-30 select-none pointer-events-none">
+          <div className="h-1.5 w-1/4 rounded bg-gradient-to-r from-transparent via-white/30 to-transparent animate-[shimmer_2s_infinite]" />
+          <div className="flex gap-2">
+             <div className="h-5 w-16 rounded-full bg-gradient-to-r from-transparent via-white/20 to-transparent animate-[shimmer_2s_infinite_100ms]" />
+             <div className="h-5 w-24 rounded-full bg-gradient-to-r from-transparent via-white/20 to-transparent animate-[shimmer_2s_infinite_200ms]" />
+             <div className="h-5 w-12 rounded-full bg-gradient-to-r from-transparent via-white/20 to-transparent animate-[shimmer_2s_infinite_300ms]" />
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -727,12 +756,64 @@ function renderCheckpointContent(nodeId: string, state: RS): React.ReactNode {
   }
 }
 
+// ── Data Matrix JSON Renderer ───────────────────────────────────────────────────
+function JsonDataMatrix({ data }: { data: unknown }) {
+  if (data == null) return <span className="text-slate-500">null</span>;
+  if (typeof data !== "object") {
+    return <span className="text-slate-300">{String(data)}</span>;
+  }
+  if (Array.isArray(data)) {
+    if (data.length === 0) return <span className="text-slate-500">[]</span>;
+    // Auto-parse flat lists into tight matrices
+    const isFlat = data.every(x => typeof x === "string" || typeof x === "number" || typeof x === "boolean");
+    if (isFlat) {
+      return (
+        <div className="flex flex-wrap gap-1.5 py-1">
+          {data.map((x, i) => (
+            <span key={i} className="px-2 py-0.5 rounded border border-white/10 bg-white/5 text-[10px] font-mono text-slate-300">
+              {String(x)}
+            </span>
+          ))}
+        </div>
+      );
+    }
+    // Complex array
+    return (
+      <div className="pl-3 border-l border-slate-700/50 space-y-3 mt-1">
+        {data.map((x, i) => (
+          <div key={i}>
+            <span className="text-slate-600 text-[9px] mb-0.5 block">[{i}]</span>
+            <JsonDataMatrix data={x} />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // Object
+  const keys = Object.keys(data);
+  if (keys.length === 0) return <span className="text-slate-500">{`{}`}</span>;
+  return (
+    <div className="space-y-2 mt-1">
+      {keys.map(k => (
+        <div key={k} className="flex flex-col items-start">
+          <span className="text-accent/80 font-semibold text-[10px]">{k}:</span>
+          <div className="pl-3 w-full">
+            <JsonDataMatrix data={(data as Record<string, unknown>)[k]} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 export interface AgentOutputFeedProps {
   nodes: NodeState[];
   checkpointStates: Record<string, RS>;
   uiProgress: UiProgressEvent | null;
   liveStats: DebugStateEvent | null;
+  hoveredNodeId: string | null;
 }
 
 export function AgentOutputFeed({
@@ -740,15 +821,38 @@ export function AgentOutputFeed({
   checkpointStates,
   uiProgress,
   liveStats,
+  hoveredNodeId,
 }: AgentOutputFeedProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const [elapsedMap, setElapsedMap] = useState<Record<string, number>>({});
+  // Track which node cards are showing raw JSON
+  const [jsonViewSet, setJsonViewSet] = useState<Set<string>>(new Set());
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  function toggleJson(nodeId: string) {
+    setJsonViewSet(prev => {
+      const next = new Set(prev);
+      if (next.has(nodeId)) next.delete(nodeId); else next.add(nodeId);
+      return next;
+    });
+  }
+
+  function copyJson(nodeId: string, state: RS) {
+    navigator.clipboard.writeText(JSON.stringify(state, null, 2)).then(() => {
+      setCopiedId(nodeId);
+      setTimeout(() => setCopiedId(id => id === nodeId ? null : id), 2000);
+    });
+  }
 
   // Only auto-scroll when a new agent starts running — not when checkpoint data fills in
   const activeNodeId = nodes.find(n => n.status === "running")?.id ?? null;
   useEffect(() => {
     if (activeNodeId) {
-      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+      const el = document.getElementById(`agent-card-${activeNodeId}`);
+      if (el) {
+        // Use a small timeout to let Framer Motion render the card
+        setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+      }
     }
   }, [activeNodeId]);
 
@@ -797,16 +901,19 @@ export function AgentOutputFeed({
 
           return (
             <motion.div
+              id={`agent-card-${node.id}`}
               key={node.id}
               layout
-              initial={{ opacity: 0, y: 16, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.97 }}
-              transition={{ duration: 0.3, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0, y: 30, scale: 0.95 }}
+              animate={isCompleted ? { opacity: 1, y: 0, scale: [1, 1.01, 1] } : { opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -15, scale: 0.95 }}
+              transition={isCompleted ? { duration: 0.4, ease: "easeOut" } : { duration: 0.5, delay: Math.min(idx * 0.1, 1), ease: [0.16, 1, 0.3, 1] }}
               className={[
-                "relative rounded-xl border overflow-hidden",
+                "relative rounded-xl border overflow-clip transition-all duration-500",
                 theme.card,
-                isRunning ? "shadow-lg shadow-blue-900/20 ring-1 ring-blue-600/30" : "",
+                isRunning ? "shadow-[0_0_30px_rgba(59,130,246,0.15)] ring-1 ring-blue-500/30 border-blue-500/30" : "",
+                isCompleted ? "border-emerald-500/40" : "border-border-default/40",
+                hoveredNodeId && hoveredNodeId !== node.id ? "opacity-40 grayscale-[30%] scale-[0.98]" : "opacity-100 scale-100",
               ].join(" ")}
             >
               {/* Completion reveal highlight */}
@@ -815,23 +922,28 @@ export function AgentOutputFeed({
                   className="absolute inset-0 pointer-events-none rounded-xl"
                   initial={{ opacity: 0.35 }}
                   animate={{ opacity: 0 }}
-                  transition={{ duration: 0.9, ease: "easeOut" }}
-                  style={{ background: "linear-gradient(135deg, rgba(16,185,129,0.12), transparent)" }}
+                  transition={{ duration: 1.2, ease: "easeOut" }}
+                  style={{ background: "linear-gradient(135deg, rgba(16,185,129,0.15), transparent)" }}
                 />
               )}
 
               {/* ── Card header ── */}
-              <div className="flex items-center gap-2.5 px-4 py-3 border-b border-white/5">
-                <span className="text-lg shrink-0 leading-none">{theme.icon}</span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-100">{meta.label}</span>
-                    <span className="text-[9px] font-mono text-slate-600 uppercase tracking-wider">{meta.layer}</span>
+              <div 
+                className="sticky top-0 z-10 flex items-center gap-4 px-5 py-4 border-b border-border-default/40 rounded-t-xl"
+                style={{ backgroundColor: "rgba(20, 20, 20, 0.85)", backdropFilter: "blur(12px)" }}
+              >
+                <div className={`w-8 h-8 flex items-center justify-center shrink-0 ${theme.iconColor}`}>
+                  <theme.Icon className="w-4 h-4" strokeWidth={1.75} />
+                </div>
+                <div className="flex-[2] min-w-0">
+                  <div className="flex items-center gap-3">
+                    <span className="text-base font-bold text-slate-100 tracking-tight">{meta.label}</span>
+                    <span className="text-[10px] font-mono text-slate-500 uppercase tracking-widest border border-white/10 px-1.5 py-0.5 rounded bg-white/5">{meta.layer}</span>
                   </div>
                 </div>
 
-                {/* Status badge */}
-                <div className="flex items-center gap-2 shrink-0">
+                {/* Status + toggle */}
+                <div className="flex items-center justify-end gap-2 flex-1 shrink-0">
                   {isRunning && (
                     <>
                       <span className="text-[10px] font-mono text-slate-500">
@@ -855,34 +967,88 @@ export function AgentOutputFeed({
                       ✗ FAILED
                     </span>
                   )}
+                  {/* JSON / Formatted toggle — shown when any data is available */}
+                  {(cpState || (isRunning && liveStats)) && (
+                    <button
+                      onClick={() => toggleJson(node.id)}
+                      title={jsonViewSet.has(node.id) ? "Show formatted view" : "Show raw JSON"}
+                      className={[
+                        "flex items-center gap-1 px-2 py-1 rounded text-[10px] font-mono font-semibold border transition-all outline-none",
+                        jsonViewSet.has(node.id)
+                          ? "bg-slate-700/60 border-slate-600/50 text-slate-200"
+                          : "bg-transparent border-border-default/40 text-slate-500 hover:border-border-default hover:text-slate-300",
+                      ].join(" ")}
+                    >
+                      {jsonViewSet.has(node.id)
+                        ? <><AlignLeft className="w-3 h-3" /> View</>
+                        : <><Braces    className="w-3 h-3" /> JSON</>
+                      }
+                    </button>
+                  )}
                 </div>
               </div>
 
               {/* ── Card body ── */}
               <div className="px-4 py-3.5">
-                {isRunning ? (
-                  <RunningContent
-                    nodeId={node.id}
-                    taskHint={meta.taskHint ?? NODE_TASK_HINT[node.id] ?? "Processing…"}
-                    uiProgress={uiProgress}
-                    liveStats={liveStats}
-                    elapsed={elapsed}
-                  />
-                ) : isFailed ? (
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
-                    <p className="text-sm text-red-300">{node.errorMessage ?? "This node encountered an error."}</p>
-                  </div>
-                ) : cpState ? (
-                  renderCheckpointContent(node.id, cpState) ?? (
-                    <p className="text-xs text-slate-500 italic">Output stored in checkpoint.</p>
-                  )
-                ) : (
-                  <div className="flex items-center gap-2 text-xs text-slate-600">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Loading output data…</span>
-                  </div>
-                )}
+                {/* Decide JSON data source: running node uses liveStats, completed uses cpState */}
+                {(() => {
+                  const jsonData = isRunning ? (liveStats?.latest_partial as RS | null) : cpState ?? null;
+                  const showJson = jsonViewSet.has(node.id) && jsonData;
+                  if (showJson) {
+                    return (
+                      <div className="relative">
+                        <button
+                          onClick={() => copyJson(node.id, jsonData!)}
+                          className="absolute top-2 right-2 z-10 flex items-center gap-1.5 px-2 py-1 rounded text-[10px] border border-white/10 bg-black/40 text-slate-400 hover:text-slate-200 hover:border-white/20 transition-all outline-none"
+                        >
+                          {copiedId === node.id
+                            ? <><Check className="w-3 h-3 text-emerald-400" /> Copied</>
+                            : <><Copy  className="w-3 h-3" /> Copy</>
+                          }
+                        </button>
+                        {isRunning && (
+                          <div className="flex items-center gap-1.5 mb-3 text-[9px] font-mono text-accent">
+                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
+                            LIVE — updating as agent writes state
+                          </div>
+                        )}
+                        <div className="overflow-auto max-h-[480px] rounded-lg bg-black/40 border border-white/[0.06] p-4">
+                          <JsonDataMatrix data={jsonData} />
+                        </div>
+                      </div>
+                    );
+                  }
+                  if (isRunning) {
+                    return (
+                      <RunningContent
+                        nodeId={node.id}
+                        taskHint={meta.taskHint ?? NODE_TASK_HINT[node.id] ?? "Processing…"}
+                        uiProgress={uiProgress}
+                        liveStats={liveStats}
+                        elapsed={elapsed}
+                      />
+                    );
+                  }
+                  if (isFailed) {
+                    return (
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
+                        <p className="text-sm text-red-300">{node.errorMessage ?? "This node encountered an error."}</p>
+                      </div>
+                    );
+                  }
+                  if (cpState) {
+                    return renderCheckpointContent(node.id, cpState) ?? (
+                      <p className="text-xs text-slate-500 italic">Output stored in checkpoint.</p>
+                    );
+                  }
+                  return (
+                    <div className="flex items-center gap-2 text-xs text-slate-600">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Loading output data…</span>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* ── Checkpoint hash footer ── */}

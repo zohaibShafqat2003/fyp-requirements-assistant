@@ -1,0 +1,16 @@
+{
+  "sample_source": "..\\..\\data\\traces\\24a699fa-a91a-4b0b-83f7-d5c601618c73.trace.jsonl",
+  "expected_domain": "finance",
+  "checked_references": 7,
+  "mismatch_count": 0,
+  "mismatches": [],
+  "events_total": 47,
+  "used_domain_consistency_payload": true,
+  "pass": true,
+  "evidence": {
+    "method": "trace_data_domain_field",
+    "distinct_domains_found": [
+      "finance"
+    ]
+  }
+}

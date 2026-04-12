@@ -26,7 +26,12 @@ async def liveness():
     Always returns 200 if the server can respond.
     Used by k8s/load balancers to know if process is alive.
     """
-    return {"live": True}
+    import os
+    return {
+        "live": True,
+        "JIRA_ENABLE_EPIC_AUTOMATION": os.getenv("JIRA_ENABLE_EPIC_AUTOMATION"),
+        "JIRA_ENABLE_SPRINT_AUTOMATION": os.getenv("JIRA_ENABLE_SPRINT_AUTOMATION")
+    }
 
 
 @router.get("/ready")

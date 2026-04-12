@@ -24,6 +24,7 @@ from validate.cross_checks import (
     check_role_catalogue_consistency,
     run_cross_artifact_checks,
 )
+from validate.grounding import evaluate_rag_grounding
 
 
 def _to_story_for_validation(story_dict: dict[str, Any]) -> StoryForValidation:
@@ -50,6 +51,7 @@ def validate_outputs(
     dev_plan: dict[str, Any] | None = None,
     uiux_pack: dict[str, Any] | None = None,
     key_personas: list[str] | None = None,
+    rag_hits: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     vstories = [_to_story_for_validation(s) for s in stories]
 
@@ -231,6 +233,31 @@ def validate_outputs(
     report_dict = report.model_dump()
     report_dict["cross_artifact_report"] = cross_report.model_dump()
 
+    # ── Phase 5: Grounding gates (coverage, unsupported critical, collapse, domain consistency)
+    rag_grounding = evaluate_rag_grounding(
+        domain=domain,
+        stories=stories,
+        uiux_pack=_uiux_dict,
+        dev_plan=_devplan_dict,
+        rag_hits=rag_hits,
+    )
+    report_dict["rag_grounding"] = rag_grounding
+
+    gates = rag_grounding.get("gates") or {}
+    if not bool(gates.get("overall_pass", True)):
+        gs = dict(report_dict.get("global_summary") or {})
+        gs["status"] = "fail"
+        gs["thresholds_met"] = False
+        report_dict["global_summary"] = gs
+        if not bool(gates.get("coverage_pass", True)):
+            recommendations.append("GROUNDING FAIL: Evidence coverage thresholds not met for BA/UI/LeadDev outputs.")
+        if not bool(gates.get("unsupported_critical_pass", True)):
+            recommendations.append("GROUNDING FAIL: Unsupported critical items detected; block release until supported evidence is linked.")
+        if not bool(gates.get("dominant_evidence_pass", True)):
+            recommendations.append("GROUNDING FAIL: Dominant-evidence collapse detected; diversify evidence support across outputs.")
+        if not bool(gates.get("domain_consistency_pass", True)):
+            recommendations.append("GROUNDING FAIL: Domain mismatch detected between output evidence and active run domain.")
+
     return report_dict, gaps.model_dump()
 
 
@@ -276,6 +303,7 @@ async def run_validator_agent(
         dev_plan=dev_plan,
         uiux_pack=uiux_pack,
         key_personas=key_personas,
+        rag_hits=list(rag_hits or []),
     )
 
     score = ((quality_report.get("global_summary") or {}).get("avg_invest", 0.0) + (quality_report.get("global_summary") or {}).get("avg_iso", 0.0))

@@ -179,8 +179,7 @@ export function computeCompleteness(intake: IntakeV2): { score: number; sections
   add("North Star", 25,
     (!ns.project_name.trim() ? 10 : 0) +
     (!ns.primary_objective.trim() ? 10 : 0) +
-    (!ns.region ? 3 : 0) +
-    (ns.audience.length === 0 ? 2 : 0)
+    (!ns.region ? 5 : 0)
   );
 
   add("Domain", 15, domain ? 0 : 15);

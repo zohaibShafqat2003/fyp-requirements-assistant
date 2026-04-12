@@ -1,0 +1,7 @@
+﻿glossary_version: '1.0.0'
+domains:
+  ecommerce:
+    canonicals: {}
+    stop_terms: []
+    verbs: []
+    entities: []

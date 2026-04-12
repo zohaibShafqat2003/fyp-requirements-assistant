@@ -1,11 +1,24 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
+import { Space_Grotesk, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { NavBar } from "@/components/NavBar";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({ variable: "--font-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const ibmPlexSans = IBM_Plex_Sans({
+  variable: "--font-sans",
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700"],
+});
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-display",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+const ibmPlexMono = IBM_Plex_Mono({
+  variable: "--font-mono",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+});
 
 export const metadata: Metadata = {
   title: "AIMARES — AI Requirements Assistant",
@@ -15,10 +28,14 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
-      <body className={`${plusJakarta.variable} ${geistMono.variable} font-sans antialiased min-h-screen bg-page text-text-1`}>
+      <body className={`${ibmPlexSans.variable} ${spaceGrotesk.variable} ${ibmPlexMono.variable} font-sans antialiased h-screen overflow-hidden bg-page text-text-1`} suppressHydrationWarning>
         <ThemeProvider>
-          <NavBar />
-          {children}
+          <div className="flex flex-col h-full">
+            <NavBar />
+            <div className="flex-1 overflow-hidden">
+              {children}
+            </div>
+          </div>
         </ThemeProvider>
       </body>
     </html>

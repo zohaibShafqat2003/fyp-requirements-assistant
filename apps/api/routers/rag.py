@@ -18,6 +18,19 @@ router = APIRouter(tags=["rag"])
 DATA_DIR = Path(__file__).parents[1] / "rag" / "data"
 
 
+def _manifest_response_fields(manifest: dict) -> tuple[str, str, dict]:
+    """Return corpus/index fields compatible with both legacy and v2 manifests."""
+    corpus_version = manifest.get("corpus_version")
+    if not corpus_version:
+        domain = manifest.get("domain", "unknown")
+        index_version = manifest.get("index_version", "unknown")
+        corpus_version = f"{domain}-{index_version}"
+
+    index_type = manifest.get("faiss_type") or manifest.get("faiss", {}).get("index_type", "FlatIP")
+    index_params = manifest.get("faiss_params") or manifest.get("faiss", {}).get("params", {})
+    return corpus_version, index_type, index_params
+
+
 @router.get("/ready")
 def rag_ready():
     """
@@ -60,11 +73,12 @@ def rag_search_endpoint(req: RagSearchRequest):
         # e.g. unknown domain from index/glossary
         raise HTTPException(status_code=404, detail=str(e))
 
+    corpus_version, index_type, index_params = _manifest_response_fields(manifest)
     resp = RagSearchResponse(
         hits=hits,
-        corpus_version=manifest["corpus_version"],
-        index_type=manifest["faiss_type"],
-        index_params=manifest["faiss_params"],
+        corpus_version=corpus_version,
+        index_type=index_type,
+        index_params=index_params,
     )
     return {"ok": True, "data": resp}
 

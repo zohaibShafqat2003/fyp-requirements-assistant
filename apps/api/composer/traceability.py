@@ -50,6 +50,14 @@ def _normalize(val: Any) -> str:
     return str(val)
 
 
+def _grounding_with_fallback(*candidates: Any) -> str:
+    for candidate in candidates:
+        v = str(candidate or "").strip().lower()
+        if v in {"supported", "unverified", "unsupported"}:
+            return v
+    return "unverified"
+
+
 def _devplan_endpoints(dev_plan: dict[str, Any] | None) -> list[dict[str, Any]]:
     """Return endpoint list from either canonical or legacy dev-plan keys."""
     dp = dev_plan or {}
@@ -107,6 +115,7 @@ def _build_traceability_rows(
         tags = s.get("tags") or []
         ac_list = s.get("ac") or s.get("acceptance_criteria") or []
         linked_nfr_ids = s.get("linked_nfr_ids") or []
+        story_evidence = s.get("evidence_ids") or (s.get("links") or {}).get("rag_hit_ids") or []
         nfr_tags = _normalize(tags)
         linked_nfrs = _normalize(linked_nfr_ids)
         ac_joined = " || ".join(str(ac) for ac in ac_list)
@@ -137,6 +146,21 @@ def _build_traceability_rows(
         task_title = task_first.get("title") or ""
         permissions = _normalize(sc_first.get("permissions_required") or ctr_first.get("permissions_required"))
         audit_events = _normalize(ctr_first.get("audit_events_emitted"))
+        evidence_ids = _normalize(
+            story_evidence
+            or sc_first.get("evidence_ids")
+            or ctr_first.get("evidence_ids")
+            or ep_first.get("evidence_ids")
+            or task_first.get("evidence_ids")
+            or []
+        )
+        grounding_status = _grounding_with_fallback(
+            s.get("grounding_status"),
+            sc_first.get("grounding_status"),
+            ctr_first.get("grounding_status"),
+            ep_first.get("grounding_status"),
+            task_first.get("grounding_status"),
+        )
 
         rows.append([
             str_sid, title, persona, journey,
@@ -145,7 +169,7 @@ def _build_traceability_rows(
             endpoint_id, ep_method, ep_path,
             task_id, task_title,
             permissions, audit_events,
-            trace_status,
+            evidence_ids, grounding_status, trace_status,
         ])
     return rows
 
@@ -157,12 +181,12 @@ def export_traceability_csv(
 ) -> bytes:
     """Export full-chain traceability matrix as CSV bytes.
 
-    Columns (18):
+        Columns (20):
       story_id, title, persona, journey, nfr_tags, linked_nfr_ids, acceptance_criteria,
       screen_id, screen_name, contract_id,
       endpoint_id, method, path,
       task_id, task_title,
-      permissions_required, audit_events, trace_status
+            permissions_required, audit_events, evidence_ids, grounding_status, trace_status
     """
     output = StringIO()
     writer = csv.writer(output)
@@ -172,7 +196,7 @@ def export_traceability_csv(
         "screen_id", "screen_name", "contract_id",
         "endpoint_id", "method", "path",
         "task_id", "task_title",
-        "permissions_required", "audit_events", "trace_status",
+        "permissions_required", "audit_events", "evidence_ids", "grounding_status", "trace_status",
     ])
     for row in _build_traceability_rows(story_set, uiux_pack, dev_plan):
         writer.writerow(row)
@@ -187,17 +211,29 @@ def build_traceability_summary(
     """Return a JSON-serialisable traceability summary dict."""
     rows = _build_traceability_rows(story_set, uiux_pack, dev_plan)
     total = len(rows)
-    _STATUS_COL = 17  # 0-based index of trace_status
+    _STATUS_COL = 19  # 0-based index of trace_status
+    _EVIDENCE_COL = 17
+    _GROUNDING_COL = 18
     full = sum(1 for r in rows if r[_STATUS_COL] == "full")
     partial = sum(1 for r in rows if r[_STATUS_COL] == "partial")
     orphan = sum(1 for r in rows if r[_STATUS_COL] == "orphan")
+    evidence_linked = sum(1 for r in rows if str(r[_EVIDENCE_COL]).strip())
+    grounding_supported = sum(1 for r in rows if r[_GROUNDING_COL] == "supported")
+    grounding_unverified = sum(1 for r in rows if r[_GROUNDING_COL] == "unverified")
+    grounding_unsupported = sum(1 for r in rows if r[_GROUNDING_COL] == "unsupported")
     coverage_pct = round((full + partial) / total * 100, 1) if total else 0.0
+    evidence_coverage_pct = round(evidence_linked / total * 100, 1) if total else 0.0
     return {
         "total_stories": total,
         "full_trace": full,
         "partial_trace": partial,
         "orphan_stories": orphan,
         "coverage_pct": coverage_pct,
+        "evidence_linked_stories": evidence_linked,
+        "evidence_coverage_pct": evidence_coverage_pct,
+        "grounding_supported": grounding_supported,
+        "grounding_unverified": grounding_unverified,
+        "grounding_unsupported": grounding_unsupported,
         "screens": len((uiux_pack or {}).get("screens") or []),
         "contracts": len((uiux_pack or {}).get("ui_contracts") or []),
         "endpoints": len(_devplan_endpoints(dev_plan)),
@@ -219,7 +255,7 @@ def assert_trace_health(
     Logs each warning so it surfaces in structured observability.
     """
     warnings: list[str] = []
-    _STATUS_COL = 17  # trace_status column index
+    _STATUS_COL = 19  # trace_status column index
     _ENDPOINT_COL = 10  # endpoint_id column index
     _STORY_COL = 0  # story_id column index
 

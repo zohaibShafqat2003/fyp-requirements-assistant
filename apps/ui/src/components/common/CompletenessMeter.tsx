@@ -19,8 +19,9 @@ interface Props {
 
 function scoreColor(pct: number): string {
   if (pct >= 80) return "var(--success)";
-  if (pct >= 50) return "var(--warning)";
-  return "var(--danger)";
+  if (pct >= 40) return "var(--accent-solid)";
+  if (pct >  0)  return "var(--accent-solid)";
+  return "var(--bar-track)";
 }
 
 function scoreLabel(pct: number): string {

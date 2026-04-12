@@ -1,0 +1,60 @@
+{
+  "domain": "finance",
+  "queries": [
+    {
+      "id": "finance-q1",
+      "query": "download statements to review financial goals",
+      "filters": {
+        "journey": "financial-services",
+        "persona": "Financial Advisor"
+      },
+      "relevant_ids": [
+        "US-C1-284"
+      ]
+    },
+    {
+      "id": "finance-q2",
+      "query": "view account balance for compliance and audit trail",
+      "filters": {
+        "journey": "financial-services",
+        "persona": "Investor"
+      },
+      "relevant_ids": [
+        "US-C1-256"
+      ]
+    },
+    {
+      "id": "finance-q3",
+      "query": "loan application with required fields and regulatory compliance",
+      "filters": {
+        "journey": "financial-services",
+        "persona": "Loan Officer"
+      },
+      "relevant_ids": [
+        "US-C1-261"
+      ]
+    },
+    {
+      "id": "finance-q4",
+      "query": "transfer funds to support financial goals",
+      "filters": {
+        "journey": "financial-services",
+        "persona": "Loan Officer"
+      },
+      "relevant_ids": [
+        "US-C1-292"
+      ]
+    },
+    {
+      "id": "finance-q5",
+      "query": "update information to satisfy regulatory requirements",
+      "filters": {
+        "journey": "financial-services",
+        "persona": "Account Holder"
+      },
+      "relevant_ids": [
+        "US-C1-334"
+      ]
+    }
+  ]
+}

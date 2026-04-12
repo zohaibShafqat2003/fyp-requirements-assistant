@@ -1,0 +1,14 @@
+assistant_field,jira_field,required,mvp_rule,notes
+title,Summary,yes,direct,Primary issue title
+story,Description,yes,direct,User story statement
+id,Story ID,yes,direct,Original story identifier
+journey,Journey,no,direct,Used for Jira labels/filtering
+persona,Persona,no,direct,Used for Jira labels/filtering
+objective,Objective,no,direct,Business goal context
+ac[],Acceptance Criteria,no,join_with_newlines,Rendered as checklist/plain text
+tags[],Labels,no,normalize_lowercase,Comma-separated labels
+run_id,Run ID,yes,constant_for_batch,Run selected for one-time pull
+run_id + id,External Sync Key,yes,concat_with_colon,Idempotency key: {run_id}:{story_id}
+artifact_link,Artifact Link,no,constant_for_batch,Optional link to source artifact bundle
+rag_evidence_ids,RAG Evidence IDs,no,optional_empty,Fill when evidence export is available
+issue_type,Issue Type,yes,constant_for_batch,Story for MVP phase

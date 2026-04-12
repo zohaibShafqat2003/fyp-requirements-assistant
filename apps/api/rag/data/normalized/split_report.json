@@ -1,0 +1,21 @@
+{
+  "input_rows": 1016,
+  "domains": {
+    "hospital": {
+      "total": 547,
+      "gold": 442,
+      "silver": 105
+    },
+    "finance": {
+      "total": 362,
+      "gold": 78,
+      "silver": 284
+    },
+    "ecommerce": {
+      "total": 107,
+      "gold": 50,
+      "silver": 57
+    }
+  },
+  "output_root": "C:\\Users\\adenj\\OneDrive\\Pictures\\fyp-requirements-assistant\\apps\\api\\rag\\data"
+}

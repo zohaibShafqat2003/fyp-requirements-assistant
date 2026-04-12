@@ -21,23 +21,11 @@ function formatScreenName(name: string): string {
 }
 
 function journeyColor(journey: string | null): string {
-  if (!journey) return "bg-slate-700/30 text-slate-400 border-slate-600/30";
-  const colors = [
-    "bg-blue-500/10 text-blue-300 border-blue-500/20",
-    "bg-violet-500/10 text-violet-300 border-violet-500/20",
-    "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
-    "bg-orange-500/10 text-orange-300 border-orange-500/20",
-    "bg-pink-500/10 text-pink-300 border-pink-500/20",
-    "bg-cyan-500/10 text-cyan-300 border-cyan-500/20",
-  ];
-  let hash = 0;
-  for (let i = 0; i < journey.length; i++) hash = journey.charCodeAt(i) + ((hash << 5) - hash);
-  return colors[Math.abs(hash) % colors.length];
+  if (!journey) return "bg-zinc-800/30 text-zinc-500 border-zinc-700/50";
+  return "bg-zinc-900/80 text-zinc-400 border-white/5 shadow-sm";
 }
 
 export function ScreenCard({ screen, globalUiAc, index }: ScreenCardProps) {
-  const [expanded, setExpanded] = useState(false);
-
   const allAC = [
     ...(screen.ui_acceptance_criteria ?? []),
     ...(globalUiAc ?? []),
@@ -47,131 +35,136 @@ export function ScreenCard({ screen, globalUiAc, index }: ScreenCardProps) {
   const permissions = screen.permissions_required ?? [];
 
   return (
-    <div className="rounded-xl border border-slate-700/40 bg-slate-900/40 overflow-hidden">
-
-      {/* ── Card header — always visible ─────────────────────────── */}
-      <button
-        onClick={() => setExpanded((v) => !v)}
-        className="w-full text-left group"
-      >
-        <div className="flex items-start gap-4 px-5 py-4 hover:bg-slate-800/30 transition-colors">
-          {/* Screen icon */}
-          <div className="shrink-0 w-8 h-8 rounded-lg bg-green-500/10 border border-green-500/20 flex items-center justify-center mt-0.5">
-            <Monitor className="h-4 w-4 text-green-400" />
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h4 className="text-base font-semibold text-slate-100">
-                {formatScreenName(screen.name)}
-              </h4>
-              {screen.journey && (
-                <span className={`text-xs px-2 py-0.5 rounded-md border font-medium ${journeyColor(screen.journey)}`}>
-                  {screen.journey.replace(/_/g, " ")}
-                </span>
-              )}
-              {permissions.length > 0 && (
-                <span className="flex items-center gap-1 text-xs text-slate-500">
-                  <Lock className="h-3 w-3" />
-                  {permissions.join(", ")}
-                </span>
-              )}
-            </div>
-            <p className="text-sm text-slate-400 mt-1 leading-snug">{screen.purpose}</p>
-
-            {/* Derived story IDs — full ID, always visible */}
-            {derivedIds.length > 0 && (
-              <div className="flex items-center gap-2 mt-2.5 flex-wrap">
-                <span className="flex items-center gap-1 text-xs text-slate-500 shrink-0">
-                  <Link className="h-3 w-3" />
-                  Derived from:
-                </span>
-                {derivedIds.map((sid) => (
-                  <Badge
-                    key={sid}
-                    variant="outline"
-                    className="text-xs font-mono font-semibold px-2 py-0.5 border-indigo-500/30 text-indigo-300 bg-indigo-500/10 whitespace-nowrap"
-                  >
-                    {sid}
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Component count + expand arrow */}
-          <div className="shrink-0 flex items-center gap-2">
-            <span className="text-xs text-slate-500 bg-slate-800/60 px-2 py-0.5 rounded-full">
-              {screen.components?.length ?? 0} components
+    <div className="space-y-10">
+      {/* ── Screen Hero Section ── */}
+      <div className="space-y-6">
+        <div className="flex flex-wrap gap-3 items-center">
+          <span className="text-[10px] font-black font-mono bg-zinc-900 border border-white/5 text-zinc-500 px-2.5 py-1 rounded-md shadow-inner select-all uppercase tracking-widest">
+            {screen.name}
+          </span>
+          {screen.journey && (
+            <span className="text-[9px] font-black uppercase tracking-[0.25em] bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-3 py-1 rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] ring-1 ring-emerald-500/20">
+              {screen.journey.replace(/_/g, " ")}
             </span>
-            {expanded ? (
-              <ChevronDown className="h-4 w-4 text-slate-500 group-hover:text-slate-300 transition-colors" />
-            ) : (
-              <ChevronRight className="h-4 w-4 text-slate-500 group-hover:text-slate-300 transition-colors" />
-            )}
-          </div>
+          )}
+          {permissions.length > 0 && (
+            <span className="flex items-center gap-2 text-[10px] uppercase font-black tracking-widest text-zinc-500 bg-zinc-900/50 px-2.5 py-1 rounded-md border border-white/5">
+              <Lock className="h-3 w-3 text-amber-500/60" />
+              {permissions.join(" | ")}
+            </span>
+          )}
         </div>
-      </button>
+        
+        <h1 className="text-[36px] font-black text-white tracking-tight leading-[1.1] drop-shadow-2xl uppercase">
+          {formatScreenName(screen.name)}
+        </h1>
+        
+        <div className="flex items-center gap-3 pt-2">
+          <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 shadow-sm ring-1 ring-emerald-500/10">
+            <Monitor className="w-3.5 h-3.5 text-emerald-400" />
+          </div>
+          <span className="font-black text-[14px] text-zinc-400 uppercase tracking-widest">{screen.purpose}</span>
+        </div>
+      </div>
 
-      {/* ── Expanded detail ───────────────────────────────────────── */}
-      {expanded && (
-        <div className="border-t border-slate-700/30 px-5 py-5 space-y-5">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* ── Specification Glass Panel ── */}
+      <div className="p-8 md:p-10 rounded-3xl border border-white/10 bg-zinc-900/40 backdrop-blur-2xl relative overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.05)] ring-1 ring-white/5 group/panel">
+        <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 via-transparent to-transparent opacity-0 group-hover/panel:opacity-100 transition-opacity duration-700 pointer-events-none" />
+        
+        <div className="relative z-10 space-y-8">
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-[0.3em] text-emerald-400 shadow-lg ring-1 ring-emerald-500/20">
+              <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,1)] animate-pulse" />
+              Interface Specification
+            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
+                {screen.components?.length ?? 0} Master Components
+              </span>
+            </div>
+          </div>
 
-            {/* Wireframe diagram */}
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
-                Component Layout
-              </p>
-              <WireframeBlock
-                components={screen.components ?? []}
-                screenName={screen.name}
-              />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+            {/* Component Layout / Wireframe */}
+            <div className="space-y-6">
+              <div className="flex items-center gap-3">
+                <div className="h-px flex-1 bg-white/5" />
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600">Spatial Mapping</p>
+              </div>
+              <div className="bg-black/20 rounded-2xl border border-white/5 p-2 backdrop-blur-sm">
+                <WireframeBlock
+                  components={screen.components ?? []}
+                  screenName={screen.name}
+                />
+              </div>
             </div>
 
-            {/* UI Acceptance Criteria */}
-            {allAC.length > 0 && (
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-                  <CheckSquare className="h-3.5 w-3.5 text-emerald-400" />
-                  UI Acceptance Criteria ({allAC.length})
-                </p>
-                <ul className="space-y-2">
-                  {allAC.map((ac, i) => (
-                    <li key={i} className="flex gap-2.5 text-sm text-slate-200 leading-snug">
-                      <span className="shrink-0 w-5 h-5 rounded-full bg-emerald-500/12 text-emerald-400 flex items-center justify-center text-xs border border-emerald-500/20 mt-0.5">
-                        ✓
-                      </span>
-                      {ac}
-                    </li>
-                  ))}
-                </ul>
+            {/* Acceptance Criteria */}
+            <div className="space-y-6">
+              <div className="flex items-center gap-3">
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600">Interaction Logic</p>
+                <div className="h-px flex-1 bg-white/5" />
               </div>
-            )}
-          </div>
-
-          {/* UI States */}
-          {stateEntries.length > 0 && (
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-                <BookOpen className="h-3.5 w-3.5 text-blue-400" />
-                UI States
-              </p>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                {stateEntries.map(([state, description]) => (
-                  <div
-                    key={state}
-                    className="rounded-lg border border-slate-700/30 bg-slate-800/30 px-3 py-2.5"
-                  >
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                      {state}
-                    </p>
-                    <p className="text-xs text-slate-300 leading-snug">{description}</p>
+              <div className="space-y-3">
+                {allAC.map((ac, i) => (
+                  <div key={i} className="flex gap-5 group p-4 rounded-xl border border-white/5 bg-zinc-950/40 hover:bg-zinc-900/60 hover:border-emerald-500/30 transition-all duration-500 shadow-xl ring-1 ring-white/5">
+                    <span className="shrink-0 w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 shadow-[0_0_15px_rgba(16,185,129,0.1)] flex items-center justify-center text-[11px] font-black text-emerald-400 group-hover:scale-110 group-hover:bg-emerald-500/20 group-hover:text-white transition-all duration-300">
+                      {i + 1}
+                    </span>
+                    <span className="pt-0.5 text-[14px] font-bold text-zinc-400 leading-relaxed group-hover:text-zinc-200 transition-colors uppercase tracking-tight">
+                      {ac}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* Derived Stories */}
+          {derivedIds.length > 0 && (
+            <div className="pt-6 border-t border-white/5 flex flex-wrap items-center gap-4">
+               <span className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600 flex items-center gap-2">
+                <Link className="h-3 w-3" />
+                Requirement Canvas Trace:
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {derivedIds.map(sid => (
+                  <span key={sid} className="text-[10px] font-black font-mono bg-emerald-500/5 border border-emerald-500/20 text-emerald-500/70 px-2 py-1 rounded-md uppercase tracking-wider">
+                    {sid}
+                  </span>
+                ))}
+              </div>
+            </div>
           )}
+        </div>
+      </div>
+
+      {/* ── UI States Bento ── */}
+      {stateEntries.length > 0 && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between px-1">
+            <h3 className="text-[11px] font-black uppercase tracking-[0.3em] text-zinc-500 flex items-center gap-3">
+              <BookOpen className="w-4 h-4 text-emerald-500 drop-shadow-[0_0_8px_rgba(16,185,129,0.3)]" />
+              Interface Behavioral States
+            </h3>
+            <div className="h-px flex-1 bg-white/5 ml-6" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {stateEntries.map(([state, description]) => (
+              <div
+                key={state}
+                className="group rounded-2xl border border-white/5 bg-zinc-900/40 hover:bg-zinc-900/60 hover:border-emerald-500/30 transition-all duration-500 p-5 shadow-xl ring-1 ring-white/5"
+              >
+                <p className="text-[10px] font-black uppercase tracking-[0.25em] text-emerald-400 mb-3 group-hover:translate-x-1 transition-transform">
+                  {state}
+                </p>
+                <p className="text-[13px] font-bold text-zinc-400 group-hover:text-zinc-200 transition-colors leading-relaxed uppercase tracking-tight">
+                  {description}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

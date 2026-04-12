@@ -1,15 +1,10 @@
 import type { GapReport } from "@/types/gaps";
+import { motion } from "framer-motion";
+import { Network, Users, Zap, FileWarning, Layers, CheckCircle2, AlertTriangle } from "lucide-react";
 
 const EMPTY: string[] = [];
 
 export function GapPanel({ report }: { report: GapReport }) {
-  // Debug: log the raw report so coverage issues can be diagnosed in the browser console
-  if (typeof window !== "undefined") {
-    // eslint-disable-next-line no-console
-    console.debug("[GapPanel] raw report:", JSON.parse(JSON.stringify(report)));
-  }
-
-  // coverage.summary has flat arrays: journeys_covered, journeys_missing, etc.
   const summary = report.coverage?.summary;
   const journeysCovered = summary?.journeys_covered ?? EMPTY;
   const journeysMissing = summary?.journeys_missing ?? EMPTY;
@@ -26,188 +21,172 @@ export function GapPanel({ report }: { report: GapReport }) {
     nfrCovered.length + nfrMissing.length > 0;
 
   return (
-    <div className="space-y-4">
-      {/* Coverage Summary Card */}
-      <div className="rounded-xl border border-slate-300 dark:border-slate-600 p-5 bg-white dark:bg-slate-800/60 shadow-sm">
-        <p className="text-sm uppercase text-slate-600 dark:text-slate-300 mb-4 font-bold">Coverage Summary</p>
+    <div className="space-y-6">
+      {/* ── COVERAGE SUMMARY NODES ── */}
+      <motion.div 
+        initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+        className="rounded-2xl border border-white/5 bg-zinc-900/60 p-6 flex flex-col xl:flex-row gap-6 items-start xl:items-center justify-between shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]"
+      >
+        <div className="flex flex-col gap-1 items-start">
+           <div className="flex items-center gap-2">
+            <div className="p-1 rounded bg-blue-500/10 border border-blue-500/20 shadow-[0_0_8px_rgba(59,130,246,0.2)]">
+              <Layers className="w-4 h-4 text-blue-400" />
+            </div>
+            <h3 className="text-[13px] font-black uppercase tracking-[0.2em] text-zinc-300">Coverage Dash</h3>
+           </div>
+           <p className="text-[10px] font-bold tracking-widest uppercase text-zinc-500 max-w-[200px] mt-1">Cross-matrix linking verification</p>
+        </div>
+        
         {!hasCoverageData ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400 italic">
-            No coverage data available for this run — stories may not carry journey/role/NFR tags, or the pipeline ran without an ontology reference.
-          </p>
+          <div className="flex-1 w-full bg-zinc-950/40 rounded-xl border border-white/5 p-4 text-center">
+             <p className="text-[11px] font-black uppercase tracking-widest text-zinc-600">No coverage tags detected</p>
+          </div>
         ) : (
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1 w-full">
             {/* Journeys */}
-            <div className="space-y-2">
-              <p className="text-sm font-bold text-indigo-600 dark:text-indigo-200 flex items-center gap-2">
-                <span className="text-lg">🗺️</span> Journeys
+            <div className="rounded-xl border border-white/5 bg-zinc-950/40 p-4 shadow-inner">
+              <p className="text-[11px] font-black uppercase tracking-widest text-blue-400 flex items-center gap-2 mb-3 drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]">
+                <Network className="w-3.5 h-3.5" /> Journeys
               </p>
-              <div className="text-sm space-y-1">
-                <p className="text-slate-800 dark:text-white">
-                  <span className="text-green-600 dark:text-green-300 font-bold text-lg">{journeysCovered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
-                </p>
-                <p className="text-slate-800 dark:text-white">
-                  <span className="text-red-600 dark:text-red-300 font-bold text-lg">{journeysMissing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
-                </p>
+              <div className="flex justify-between items-center text-sm">
+                <div className="flex flex-col">
+                  <span className="text-emerald-400 font-black text-2xl">{journeysCovered.length}</span>
+                  <span className="text-[9px] text-zinc-500 uppercase tracking-widest font-black">Covered</span>
+                </div>
+                <div className="w-px h-8 bg-zinc-800" />
+                <div className="flex flex-col items-end">
+                  <span className="text-rose-400/80 font-black text-2xl">{journeysMissing.length}</span>
+                  <span className="text-[9px] text-zinc-500 uppercase tracking-widest font-black">Missing</span>
+                </div>
               </div>
-              {journeysCovered.length > 0 && (
-                <details className="mt-2">
-                  <summary className="text-[10px] text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-300">
-                    View covered ({journeysCovered.length})
-                  </summary>
-                  <ul className="mt-1 ml-3 text-[10px] text-slate-600 dark:text-slate-300 list-disc list-inside">
-                    {journeysCovered.map((j, idx) => (
-                      <li key={idx}>{j}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
             </div>
 
             {/* Personas/Roles */}
-            <div className="space-y-2">
-              <p className="text-sm font-bold text-purple-600 dark:text-purple-200 flex items-center gap-2">
-                <span className="text-lg">👤</span> Roles
+            <div className="rounded-xl border border-white/5 bg-zinc-950/40 p-4 shadow-inner">
+              <p className="text-[11px] font-black uppercase tracking-widest text-blue-400 flex items-center gap-2 mb-3 drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]">
+                <Users className="w-3.5 h-3.5" /> Roles
               </p>
-              <div className="text-sm space-y-1">
-                <p className="text-slate-800 dark:text-white">
-                  <span className="text-green-600 dark:text-green-300 font-bold text-lg">{rolesCovered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
-                </p>
-                <p className="text-slate-800 dark:text-white">
-                  <span className="text-red-600 dark:text-red-300 font-bold text-lg">{rolesMissing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
-                </p>
+              <div className="flex justify-between items-center text-sm">
+                <div className="flex flex-col">
+                  <span className="text-emerald-400 font-black text-2xl">{rolesCovered.length}</span>
+                  <span className="text-[9px] text-zinc-500 uppercase tracking-widest font-black">Covered</span>
+                </div>
+                <div className="w-px h-8 bg-zinc-800" />
+                <div className="flex flex-col items-end">
+                  <span className="text-rose-400/80 font-black text-2xl">{rolesMissing.length}</span>
+                  <span className="text-[9px] text-zinc-500 uppercase tracking-widest font-black">Missing</span>
+                </div>
               </div>
-              {rolesCovered.length > 0 && (
-                <details className="mt-2">
-                  <summary className="text-[10px] text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-300">
-                    View covered ({rolesCovered.length})
-                  </summary>
-                  <ul className="mt-1 ml-3 text-[10px] text-slate-600 dark:text-slate-300 list-disc list-inside">
-                    {rolesCovered.map((p, idx) => (
-                      <li key={idx}>{p}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
             </div>
 
             {/* NFR Categories */}
-            <div className="space-y-2">
-              <p className="text-sm font-bold text-cyan-600 dark:text-cyan-200 flex items-center gap-2">
-                <span className="text-lg">⚡</span> NFR Categories
+            <div className="rounded-xl border border-white/5 bg-zinc-950/40 p-4 shadow-inner">
+              <p className="text-[11px] font-black uppercase tracking-widest text-blue-400 flex items-center gap-2 mb-3 drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]">
+                <Zap className="w-3.5 h-3.5" /> NFRs
               </p>
-              <div className="text-sm space-y-1">
-                <p className="text-slate-800 dark:text-white">
-                  <span className="text-green-600 dark:text-green-300 font-bold text-lg">{nfrCovered.length}</span> <span className="text-slate-600 dark:text-slate-300">covered</span>
-                </p>
-                <p className="text-slate-800 dark:text-white">
-                  <span className="text-red-600 dark:text-red-300 font-bold text-lg">{nfrMissing.length}</span> <span className="text-slate-600 dark:text-slate-300">missing</span>
-                </p>
+              <div className="flex justify-between items-center text-sm">
+                <div className="flex flex-col">
+                  <span className="text-emerald-400 font-black text-2xl">{nfrCovered.length}</span>
+                  <span className="text-[9px] text-zinc-500 uppercase tracking-widest font-black">Covered</span>
+                </div>
+                <div className="w-px h-8 bg-zinc-800" />
+                <div className="flex flex-col items-end">
+                  <span className="text-rose-400/80 font-black text-2xl">{nfrMissing.length}</span>
+                  <span className="text-[9px] text-zinc-500 uppercase tracking-widest font-black">Missing</span>
+                </div>
               </div>
-              {nfrCovered.length > 0 && (
-                <details className="mt-2">
-                  <summary className="text-[10px] text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-300">
-                    View covered ({nfrCovered.length})
-                  </summary>
-                  <ul className="mt-1 ml-3 text-[10px] text-slate-600 dark:text-slate-300 list-disc list-inside">
-                    {nfrCovered.map((nfr, idx) => (
-                      <li key={idx}>{nfr}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
             </div>
           </div>
         )}
-      </div>
+      </motion.div>
 
-      {/* Gaps/Missing Items */}
-      <div className="rounded-xl border border-slate-300 dark:border-slate-600 p-5 bg-white dark:bg-slate-800/60 shadow-sm">
-        <p className="text-sm uppercase text-slate-600 dark:text-slate-300 mb-3 flex items-center gap-2 font-bold">
-          <span className="text-xl">📋</span>
-          Coverage Gaps ({gaps.length})
-        </p>
-        {gaps.length === 0 ? (
-          <p className="text-sm text-green-600 dark:text-green-300 flex items-center gap-2 font-semibold">
-            <span className="text-lg">✓</span> No coverage gaps detected - excellent!
-          </p>
-        ) : (
-          <div className="space-y-2 max-h-64 overflow-auto pr-2">
-            {gaps.map((g, idx) => (
-              <div
-                key={idx}
-                className={`text-sm p-3 rounded-lg border-2 ${g.severity === "high"
-                  ? "bg-red-500/20 dark:bg-red-500/10 border-red-500/50"
-                  : g.severity === "med"
-                    ? "bg-yellow-500/20 dark:bg-yellow-500/10 border-yellow-500/50"
-                    : "bg-slate-500/20 dark:bg-slate-500/10 border-slate-500/50"
-                  }`}
-              >
-                <div className="flex items-start gap-3">
-                  <span
-                    className={`inline-block px-3 py-1 rounded-lg text-xs font-bold uppercase whitespace-nowrap ${g.severity === "high"
-                      ? "bg-red-500/30 text-red-700 dark:text-red-200 border-2 border-red-400"
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        {/* ── COVERAGE GAPS PANE ── */}
+        <motion.div 
+          initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+          className="rounded-2xl border border-white/5 bg-zinc-900/40 p-5 shadow-sm flex flex-col xl:h-[450px]"
+        >
+          <div className="flex items-center justify-between mb-5 shrink-0">
+            <h3 className="text-[12px] font-black uppercase tracking-[0.2em] text-zinc-400 flex items-center gap-2">
+              <FileWarning className="w-4 h-4 text-amber-500 drop-shadow-[0_0_4px_rgba(245,158,11,0.5)]" /> Coverage Gaps
+            </h3>
+            <span className="bg-zinc-800 border border-white/5 text-zinc-400 text-[10px] uppercase font-black tracking-widest px-2.5 py-0.5 rounded-md">{gaps.length}</span>
+          </div>
+          
+          <div className="flex-1 overflow-y-auto space-y-3 pr-2 scrollbar-none">
+            {gaps.length === 0 ? (
+              <div className="flex items-center gap-2 px-4 py-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400">
+                <CheckCircle2 className="w-4 h-4" />
+                <p className="text-[12px] font-bold uppercase tracking-widest">No trace gaps detected.</p>
+              </div>
+            ) : (
+              gaps.map((g, idx) => (
+                <div
+                  key={idx}
+                  className={`p-4 rounded-xl border flex flex-col gap-2.5 shadow-sm transition-colors hover:bg-zinc-800/20 ${
+                    g.severity === "high"
+                      ? "bg-rose-500/5 border-rose-500/20 hover:border-rose-500/40"
                       : g.severity === "med"
-                        ? "bg-yellow-500/30 text-yellow-700 dark:text-yellow-200 border-2 border-yellow-400"
-                        : "bg-slate-500/30 text-slate-700 dark:text-slate-200 border-2 border-slate-400"
+                        ? "bg-amber-500/5 border-amber-500/20 hover:border-amber-500/40"
+                        : "bg-zinc-900/60 border-white/5"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md border ${
+                        g.severity === "high"
+                          ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
+                          : g.severity === "med"
+                            ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                            : "bg-zinc-800/80 text-zinc-400 border-white/5"
                       }`}
-                  >
-                    {/* g.type (not g.gap_type) matches Python GapItem.type */}
-                    {(g.type ?? "").replace(/_/g, " ")}
-                  </span>
-                  <div className="flex-1">
-                    <p className="text-slate-900 dark:text-white leading-relaxed">{g.message}</p>
-                    {/* Removed: g.id — not in MAF GapItem model */}
+                    >
+                      {(g.type ?? "").replace(/_/g, " ")}
+                    </span>
+                    {g.severity === "high" && <span className="text-[10px] text-rose-500 font-black uppercase tracking-widest flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> CRITICAL</span>}
+                  </div>
+                  <p className="text-[12px] text-zinc-300 font-medium leading-relaxed">{g.message}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </motion.div>
+
+        {/* ── DUPLICATE STORIES PANE ── */}
+        <motion.div 
+          initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
+          className="rounded-2xl border border-white/5 bg-zinc-900/40 p-5 shadow-sm flex flex-col xl:h-[450px]"
+        >
+          <div className="flex items-center justify-between mb-5 shrink-0">
+            <h3 className="text-[12px] font-black uppercase tracking-[0.2em] text-zinc-400 flex items-center gap-2">
+              <Layers className="w-4 h-4 text-blue-400 drop-shadow-[0_0_4px_rgba(59,130,246,0.5)]" /> Redundancies
+            </h3>
+            <span className="bg-zinc-800 border border-white/5 text-zinc-400 text-[10px] uppercase font-black tracking-widest px-2.5 py-0.5 rounded-md">{duplicates.length}</span>
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-3 pr-2 scrollbar-none">
+            {duplicates.length === 0 ? (
+               <div className="flex items-center gap-2 px-4 py-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400">
+                 <CheckCircle2 className="w-4 h-4" />
+                 <p className="text-[12px] font-bold uppercase tracking-widest">No duplicates detected.</p>
+               </div>
+            ) : (
+              duplicates.map((m, idx) => (
+                <div key={idx} className="p-4 rounded-xl border border-white/5 bg-zinc-900/80 shadow-inner flex flex-col gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="text-[11px] font-mono font-bold text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-md">{m.keep_id}</span>
+                    <span className="text-zinc-600 font-bold text-[10px] uppercase tracking-widest">vs</span>
+                    <span className="text-[11px] font-mono font-bold text-zinc-500 bg-zinc-800/80 border border-white/5 px-2.5 py-1 rounded-md line-through">{m.drop_id}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-[0.2em]">
+                    <span className="text-zinc-500">Similarity: <span className="text-blue-400">{(m.score * 100).toFixed(1)}%</span></span>
+                    <span className={m.strength === "strong" ? "text-rose-400" : "text-amber-400"}>{m.strength} Match</span>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
-        )}
-      </div>
-
-      {/* Duplicate Stories Section */}
-      <div className="rounded-xl border border-slate-300 dark:border-slate-600 p-5 bg-white dark:bg-slate-800/60 shadow-sm">
-        <p className="text-sm uppercase text-slate-600 dark:text-slate-300 mb-3 flex items-center gap-2 font-bold">
-          <span className="text-xl">🔄</span>
-          Duplicate Stories
-        </p>
-        {duplicates.length === 0 ? (
-          <p className="text-sm text-green-600 dark:text-green-300 flex items-center gap-2 font-semibold">
-            <span className="text-lg">✓</span> No duplicate stories detected.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            <p className="text-xs text-slate-600 dark:text-slate-300 mb-2">
-              Found <span className="font-semibold text-yellow-600 dark:text-yellow-200">{duplicates.length}</span> potential duplicate(s)
-            </p>
-            <div className="space-y-1.5 max-h-48 overflow-auto pr-2">
-              {/* Fixed: report.duplicates (was report.dedupe.merges), m.similarity (was m.score) */}
-              {duplicates.map((m, idx) => (
-                <div key={idx} className="border border-yellow-700/30 rounded-lg p-2 bg-yellow-500/5">
-                  <p className="text-xs text-slate-700 dark:text-slate-200">
-                    <span className="font-semibold text-green-600 dark:text-green-300">{m.keep_id}</span>
-                    {" "}
-                    <span className="text-slate-500 dark:text-slate-400">⇐</span>
-                    {" "}
-                    <span className="font-semibold text-red-600 dark:text-red-300 line-through">{m.drop_id}</span>
-                  </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                    Similarity: <span className="font-mono text-yellow-600 dark:text-yellow-200">{(m.score * 100).toFixed(1)}%</span>
-                    {" · "}
-                    Strength:{" "}
-                    <span
-                      className={`font-semibold ${m.strength === "strong" ? "text-red-600 dark:text-red-300" : "text-yellow-600 dark:text-yellow-300"
-                        }`}
-                    >
-                      {m.strength}
-                    </span>
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-        {/* Removed: clusters section — not in MAF GapReport model */}
+        </motion.div>
       </div>
     </div>
   );

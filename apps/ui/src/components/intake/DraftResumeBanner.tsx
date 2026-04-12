@@ -10,10 +10,10 @@ interface Props {
 
 export function DraftResumeBanner({ draftAge, onResume, onDismiss }: Props) {
     return (
-        <div className="mx-5 mt-3 rounded-xl border border-accent/40 bg-accent-bg/60 backdrop-blur-sm px-4 py-3 flex items-center justify-between gap-4 animate-in fade-in duration-300">
+        <div className="mx-5 mt-3 rounded-xl border border-white/10 bg-white/5 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-4 animate-in fade-in duration-300">
             <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-accent-bg border border-accent/30 shrink-0">
-                    <History className="w-4 h-4 text-accent" />
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-card border border-border-default/30 shrink-0">
+                    <History className="w-4 h-4 text-text-3" />
                 </div>
                 <div>
                     <p className="text-sm font-semibold text-text-1">
@@ -25,7 +25,7 @@ export function DraftResumeBanner({ draftAge, onResume, onDismiss }: Props) {
             </div>
             <div className="flex items-center gap-2 shrink-0">
                 <button type="button" onClick={onResume}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-accent-solid hover:bg-accent-hover transition-colors cursor-pointer">
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-white/10 hover:bg-white/15 transition-colors cursor-pointer">
                     Resume <ArrowRight className="w-3 h-3" />
                 </button>
                 <button type="button" onClick={onDismiss}

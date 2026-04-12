@@ -23,40 +23,47 @@ export function DesignTokens({ tokens }: DesignTokensProps) {
   if (!hasContent) return null;
 
   return (
-    <div className="rounded-xl border border-slate-700/40 bg-slate-900/40 overflow-hidden">
-      <div className="flex items-center gap-3 px-5 py-3.5 bg-slate-800/40 border-b border-slate-700/30">
-        <div className="flex items-center justify-center w-7 h-7 rounded-md bg-pink-500/10 border border-pink-500/20">
-          <Palette className="h-3.5 w-3.5 text-pink-400" />
-        </div>
-        <h3 className="text-sm font-semibold text-slate-100">Design Tokens</h3>
-      </div>
-
-      <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-5">
-
-        {/* Colors */}
+    <div className="space-y-12">
+      {/* ── System Variables ── */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        
+        {/* Color Matrix */}
         {colors.length > 0 && (
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-              <Palette className="h-3 w-3" />
-              Colors ({colors.length})
-            </p>
-            <div className="space-y-2">
+          <div className="space-y-6">
+            <div className="flex items-center gap-3 px-1">
+              <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,1)]" />
+              <h3 className="text-[11px] font-black text-zinc-500 uppercase tracking-[0.3em]">Chromatic Core</h3>
+            </div>
+            
+            <div className="grid grid-cols-1 gap-2.5">
               {colors.map((token, i) => {
                 const color = extractColor(token);
                 return (
                   <div
                     key={i}
-                    className="flex items-center gap-2.5 rounded-md bg-slate-800/50 border border-slate-700/30 px-3 py-2"
+                    className="flex items-center gap-4 group p-3.5 rounded-xl border border-white/5 bg-zinc-900/40 hover:bg-zinc-900/60 hover:border-emerald-500/30 transition-all duration-500 shadow-lg ring-1 ring-white/5"
                   >
-                    {color ? (
-                      <div
-                        className="w-5 h-5 rounded-md border border-slate-600/40 shrink-0"
-                        style={{ backgroundColor: color }}
-                      />
-                    ) : (
-                      <div className="w-5 h-5 rounded-md border border-slate-700/40 bg-slate-700/40 shrink-0" />
-                    )}
-                    <span className="text-xs text-slate-300 truncate">{token}</span>
+                    <div className="relative">
+                      {color ? (
+                        <div
+                          className="w-10 h-10 rounded-lg border border-white/20 shadow-xl transition-transform group-hover:scale-110 duration-500"
+                          style={{ 
+                            backgroundColor: color,
+                            boxShadow: `0 0 20px ${color}33, inset 0 1px 0 rgba(255,255,255,0.2)` 
+                          }}
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-lg border border-white/5 bg-zinc-800/40" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-black text-zinc-200 uppercase tracking-widest truncate group-hover:text-white transition-colors">
+                        {token.split(":")[0]}
+                      </p>
+                      <p className="text-[10px] font-mono text-zinc-500 mt-1 uppercase tracking-wider truncate">
+                        {token.split(":")[1] ?? token}
+                      </p>
+                    </div>
                   </div>
                 );
               })}
@@ -64,42 +71,56 @@ export function DesignTokens({ tokens }: DesignTokensProps) {
           </div>
         )}
 
-        {/* Typography */}
+        {/* Typography Scale */}
         {typography.length > 0 && (
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-              <Type className="h-3 w-3" />
-              Typography ({typography.length})
-            </p>
-            <div className="space-y-2">
+          <div className="space-y-6">
+            <div className="flex items-center gap-3 px-1">
+              <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,1)]" />
+              <h3 className="text-[11px] font-black text-zinc-500 uppercase tracking-[0.3em]">Type Geometry</h3>
+            </div>
+            
+            <div className="grid grid-cols-1 gap-2.5">
               {typography.map((token, i) => (
                 <div
                   key={i}
-                  className="flex items-center gap-2 rounded-md bg-slate-800/50 border border-slate-700/30 px-3 py-2"
+                  className="flex items-center gap-4 group p-4 rounded-xl border border-white/5 bg-zinc-900/40 hover:bg-zinc-900/60 hover:border-emerald-500/30 transition-all duration-500 shadow-lg ring-1 ring-white/5"
                 >
-                  <Type className="h-3.5 w-3.5 text-blue-400 shrink-0" />
-                  <span className="text-xs text-slate-300 truncate">{token}</span>
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+                    <Type className="w-4 h-4 text-emerald-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-bold text-zinc-300 uppercase tracking-tight truncate group-hover:text-white transition-colors">
+                      {token}
+                    </p>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
         )}
 
-        {/* Spacing */}
+        {/* Spatial Tokens */}
         {spacing.length > 0 && (
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-              <Ruler className="h-3 w-3" />
-              Spacing ({spacing.length})
-            </p>
-            <div className="space-y-2">
+          <div className="space-y-6">
+            <div className="flex items-center gap-3 px-1">
+              <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,1)]" />
+              <h3 className="text-[11px] font-black text-zinc-500 uppercase tracking-[0.3em]">Spatial Tokens</h3>
+            </div>
+            
+            <div className="grid grid-cols-1 gap-2.5">
               {spacing.map((token, i) => (
                 <div
                   key={i}
-                  className="flex items-center gap-2 rounded-md bg-slate-800/50 border border-slate-700/30 px-3 py-2"
+                  className="flex items-center gap-4 group p-4 rounded-xl border border-white/5 bg-zinc-900/40 hover:bg-zinc-900/60 hover:border-emerald-500/30 transition-all duration-500 shadow-lg ring-1 ring-white/5"
                 >
-                  <Ruler className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                  <span className="text-xs text-slate-300 truncate">{token}</span>
+                  <div className="w-8 h-8 rounded-lg bg-zinc-950 border border-white/5 flex items-center justify-center">
+                    <Ruler className="w-3.5 h-3.5 text-zinc-600 group-hover:text-emerald-500 transition-colors" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-mono text-zinc-400 uppercase tracking-widest truncate group-hover:text-emerald-400 transition-colors">
+                      {token}
+                    </p>
+                  </div>
                 </div>
               ))}
             </div>

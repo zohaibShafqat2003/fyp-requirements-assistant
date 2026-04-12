@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Package,
   Network,
+  PieChart,
 } from "lucide-react";
 
 interface ModuleInfo {
@@ -18,6 +19,13 @@ interface ModuleInfo {
 }
 
 const MODULE_INFO: Record<ModuleId, ModuleInfo> = {
+  overview: {
+    title: "Overview Dashboard",
+    subtitle: "Command Center for your Blueprint.",
+    phase: "Phase 1",
+    icon: <PieChart className="w-8 h-8" />,
+    color: "text-indigo-400",
+  },
   stories: {
     title: "User Stories",
     subtitle:

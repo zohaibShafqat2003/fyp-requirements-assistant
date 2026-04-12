@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from time import perf_counter
 from typing import Any, Awaitable, Callable
 
@@ -23,6 +24,77 @@ def _phase_key(node_id: str) -> str:
     if node_id in {"System_Analyze", "Business_Analyze", "UIUX_Design", "LeadDev_Plan"}:
         return "phase:core_agents"
     return f"phase:{node_id}"
+
+
+_DEFAULT_NODE_RETRIEVAL_POLICY: dict[str, dict[str, Any]] = {
+    "System_Analyze": {
+        "k": 10,
+        "min_score": 0.20,
+        "preferences": ["requirements", "scope", "constraints"],
+    },
+    "Business_Analyze": {
+        "k": 12,
+        "min_score": 0.25,
+        "preferences": ["user story", "acceptance criteria", "business rule"],
+    },
+    "UIUX_Design": {
+        "k": 10,
+        "min_score": 0.20,
+        "preferences": ["ui flow", "screen behavior", "accessibility"],
+    },
+    "LeadDev_Plan": {
+        "k": 12,
+        "min_score": 0.25,
+        "preferences": ["api", "data model", "architecture", "non functional"],
+    },
+    "Validate": {
+        "k": 8,
+        "min_score": 0.30,
+        "preferences": ["evidence", "grounding", "traceability"],
+    },
+}
+
+
+def _parse_node_policy(settings: Any) -> dict[str, dict[str, Any]]:
+    raw = getattr(settings, "MAF_RAG_NODE_POLICY_JSON", None)
+    if not raw:
+        raw = getattr(settings, "MAF_RAG_NODE_POLICY", None)
+    if not raw:
+        return _DEFAULT_NODE_RETRIEVAL_POLICY
+
+    try:
+        parsed = json.loads(str(raw))
+        if isinstance(parsed, dict):
+            merged = dict(_DEFAULT_NODE_RETRIEVAL_POLICY)
+            for key, value in parsed.items():
+                if isinstance(value, dict):
+                    merged[str(key)] = value
+            return merged
+    except Exception:
+        pass
+    return _DEFAULT_NODE_RETRIEVAL_POLICY
+
+
+def _resolve_retrieval_policy(settings: Any, node_id: str, base_k: int, base_min_score: float) -> dict[str, Any]:
+    policy_map = _parse_node_policy(settings)
+    node_policy = policy_map.get(str(node_id), {})
+    resolved_k = int(node_policy.get("k", base_k))
+    resolved_min_score = float(node_policy.get("min_score", base_min_score))
+    preferences = node_policy.get("preferences") or []
+    if not isinstance(preferences, list):
+        preferences = []
+    preferences = [str(p).strip() for p in preferences if str(p).strip()]
+    return {
+        "k": max(1, resolved_k),
+        "min_score": max(0.0, resolved_min_score),
+        "preferences": preferences,
+    }
+
+
+def _allowed_rollout_domains(settings: Any) -> set[str]:
+    raw = str(getattr(settings, "MAF_RAG_ALLOWED_DOMAINS", "") or "")
+    out = {d.strip().lower() for d in raw.split(",") if d.strip()}
+    return out
 
 
 async def inject_rag(
@@ -60,8 +132,21 @@ async def inject_rag(
         # Fail closed to deterministic default.
         mode = "per_step"
 
-    k = int(getattr(settings, "MAF_RAG_K", 8))
-    min_score = float(getattr(settings, "MAF_RAG_MIN_SCORE", 0.0) or 0.0)
+    domain_norm = str(domain_id or "").strip().lower()
+    enforce_rollout = bool(getattr(settings, "MAF_RAG_ENFORCE_ROLLOUT", False))
+    allowed_domains = _allowed_rollout_domains(settings)
+    if enforce_rollout and allowed_domains and domain_norm not in allowed_domains:
+        raise RuntimeError(
+            f"RAG rollout guard blocked domain '{domain_norm}'. "
+            f"Allowed domains: {sorted(allowed_domains)}"
+        )
+
+    base_k = int(getattr(settings, "MAF_RAG_K", 8))
+    base_min_score = float(getattr(settings, "MAF_RAG_MIN_SCORE", 0.0) or 0.0)
+    node_policy = _resolve_retrieval_policy(settings, str(node_id), base_k, base_min_score)
+    k = int(node_policy["k"])
+    min_score = float(node_policy["min_score"])
+    preferences: list[str] = list(node_policy.get("preferences") or [])
 
     # Ensure dict exists for older checkpoints.
     rag_by_step = getattr(state, "rag_by_step", None)
@@ -87,6 +172,8 @@ async def inject_rag(
 
     cap_chars = int(getattr(settings, "MAF_RAG_QUERY_CAP", 800))
     query = build_query_for_step(state=state, node_id=str(node_id), cap_chars=cap_chars)
+    if preferences:
+        query = f"{query}\n\nRetrieval focus: {'; '.join(preferences)}"
     query_norm = normalize_query(query)
     query_hash = _sha256_hex(query_norm)
 
@@ -96,7 +183,7 @@ async def inject_rag(
         session_id=session_id,
         run_id=run_id,
         node_id=str(node_id),
-        domain=domain_id,
+        domain=domain_norm,
         query=query,
         k=k,
         pinned_manifest_hash=getattr(getattr(state, "pins", None), "rag_manifest_hash", None),
@@ -145,6 +232,7 @@ async def inject_rag(
         score_f = float(score)
         if score_f < min_score:
             continue
+        evidence_id = str(hid)
         maf_hits.append(
             RagHitMaf(
                 id=str(hid),
@@ -152,6 +240,8 @@ async def inject_rag(
                 title=(h.get("title") if h.get("title") is not None else None),
                 domain=domain_id,
                 source=(h.get("source") if h.get("source") is not None else None),
+                evidence_id=evidence_id,
+                grounding_status="supported",
             )
         )
 
@@ -189,6 +279,8 @@ async def inject_rag(
             "query_hash": query_hash,
             "query_len": len(query),
             "k": k,
+            "min_score": min_score,
+            "preferences": preferences,
             "hits_count": len(maf_hits),
             "top_scores": scores,
             "rag_manifest_hash": str(getattr(getattr(state, "pins", None), "rag_manifest_hash", None) or actual_hash),

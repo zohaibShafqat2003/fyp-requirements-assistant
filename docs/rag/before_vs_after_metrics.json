@@ -1,0 +1,1196 @@
+{
+  "generated_at_utc": "2026-03-20T09:09:32.941747+00:00",
+  "k": 10,
+  "query_count": 15,
+  "input": {
+    "eval_dir": "C:\\Users\\adenj\\OneDrive\\Pictures\\fyp-requirements-assistant\\apps\\api\\rag\\eval",
+    "query_files": [
+      "hospital_queries.json",
+      "finance_queries.json",
+      "ecommerce_queries.json"
+    ],
+    "build_summary": "C:\\Users\\adenj\\OneDrive\\Pictures\\fyp-requirements-assistant\\apps\\api\\rag\\build\\build_all_indices_20260319-Phase2B.json",
+    "pinned_manifest_hashes": {
+      "hospital": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7",
+      "finance": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1",
+      "ecommerce": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7"
+    }
+  },
+  "baseline": {
+    "mode": "baseline_dense_only",
+    "config": {
+      "hybrid_enabled": false,
+      "mmr_enabled": false,
+      "k": 10
+    },
+    "aggregates": {
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 0.2388888888888889,
+      "ndcg_at_k": 0.26204510387155955,
+      "redundancy_ratio": 0.07,
+      "grounding_coverage": 1.0
+    },
+    "manifest_hashes_observed": {
+      "hospital": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7",
+      "finance": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1",
+      "ecommerce": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7"
+    },
+    "queries": [
+      {
+        "domain": "hospital",
+        "query_id": "hospital-q1",
+        "query": "drug interaction alerts and dosage validation for prescribing",
+        "filters": {
+          "journey": "clinical-care",
+          "persona": "Doctor"
+        },
+        "relevant_ids": [
+          "US-C2-2419"
+        ],
+        "top_hit_ids": [
+          "US-C2-2654",
+          "US-C2-3009",
+          "US-C2-3046",
+          "US-C2-2677",
+          "US-C2-3049",
+          "US-C2-3251",
+          "US-C2-3232",
+          "US-C2-2809",
+          "US-C2-2603",
+          "US-C2-2504"
+        ],
+        "top_hit_titles": [
+          "Medication Prescribing for Compliance",
+          "Medical Record Viewing for Care Improvement",
+          "View Medical Records to Save Time",
+          "Appointment Scheduling for Care Improvement",
+          "View Medical Records for Better Care",
+          "Manage Health Data to Enhance Safety",
+          "Handle Patient Care to Reduce Errors",
+          "Health Data Management for Compliance",
+          "Patient Information Updates to Save Time",
+          "System Updates for Safety"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "hospital",
+        "query_id": "hospital-q2",
+        "query": "automated lab report with critical value flags and encrypted storage",
+        "filters": {
+          "journey": "clinical-care",
+          "persona": "Healthcare Provider"
+        },
+        "relevant_ids": [
+          "US-C2-2414"
+        ],
+        "top_hit_ids": [
+          "US-C2-3096",
+          "US-C2-3016",
+          "US-C2-2655",
+          "US-C2-2901",
+          "US-C2-2524",
+          "US-C2-2767",
+          "US-C2-2650",
+          "US-C2-2686",
+          "US-C2-2983",
+          "US-C2-2513"
+        ],
+        "top_hit_titles": [
+          "View Medical Records to Save Time",
+          "Medication Prescription for Compliance",
+          "Appointment Scheduling for Safety",
+          "Health Data Management for Care Improvement",
+          "Efficient Health Data Management",
+          "Health Data Management to Save Time",
+          "Medical Record Viewing for Safety",
+          "Medical Record Viewing for Safety",
+          "Medical Record Access for Safety",
+          "Medical Information Processing for Care Improvement"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.1,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "hospital",
+        "query_id": "hospital-q3",
+        "query": "prevent double booking in appointment scheduling",
+        "filters": {
+          "journey": "clinical-care",
+          "persona": "Healthcare Provider"
+        },
+        "relevant_ids": [
+          "US-C2-2350"
+        ],
+        "top_hit_ids": [
+          "US-C2-3174",
+          "US-C2-2517",
+          "US-C2-2993",
+          "US-C2-3031",
+          "US-C2-2964",
+          "US-C2-2709",
+          "US-C2-3030",
+          "US-C2-2684",
+          "US-C2-3020",
+          "US-C2-2925"
+        ],
+        "top_hit_titles": [
+          "Handle Patient Care to Reduce Errors",
+          "Health Data Management for Care Improvement",
+          "Lab Report Generation for Care Improvement",
+          "Lab Report Generation for Safety",
+          "Patient Care Handling for Care Improvement",
+          "Medication Prescribing for Compliance",
+          "Medication Prescription to Reduce Errors",
+          "Medication Prescribing for Safety",
+          "Lab Report Generation to Save Time",
+          "Health Data Management for Compliance"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "hospital",
+        "query_id": "hospital-q4",
+        "query": "clinical safety guardrails with mandatory override reason",
+        "filters": {
+          "journey": "clinical-care",
+          "persona": "Patient"
+        },
+        "relevant_ids": [
+          "US-C2-2342"
+        ],
+        "top_hit_ids": [
+          "US-C2-2756",
+          "US-C2-3115",
+          "US-C2-3164",
+          "US-C2-2693",
+          "US-C2-3268",
+          "US-C2-3060",
+          "US-C2-2896",
+          "US-C2-2946",
+          "US-C2-2760",
+          "US-C2-2604"
+        ],
+        "top_hit_titles": [
+          "Health Data Management for Compliance",
+          "Access Records to Reduce Errors",
+          "Access Records to Reduce Errors",
+          "Patient Information Updates to Reduce Errors",
+          "Low-Latency Patient Record Access",
+          "Medication Prescription for Safety",
+          "Patient Care Handling to Reduce Errors",
+          "Medical Information Processing for Safety",
+          "Health Data Management for Compliance",
+          "Lab Report Generation for Safety"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.2,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "hospital",
+        "query_id": "hospital-q5",
+        "query": "patient portal health data verification and correction request workflow",
+        "filters": {
+          "journey": "clinical-care",
+          "persona": "Patient"
+        },
+        "relevant_ids": [
+          "US-C2-2485"
+        ],
+        "top_hit_ids": [
+          "US-C2-2705",
+          "US-C2-2701",
+          "US-C2-3119",
+          "US-C2-3054",
+          "US-C2-2693",
+          "US-C2-2760",
+          "US-C2-3416",
+          "US-C2-2755",
+          "US-C2-2520",
+          "US-C2-2342"
+        ],
+        "top_hit_titles": [
+          "Medication Prescribing to Save Time",
+          "Medical Record Viewing to Save Time",
+          "Handle Patient Care Activities",
+          "Schedule Appointment for Compliance",
+          "Patient Information Updates to Reduce Errors",
+          "Health Data Management for Compliance",
+          "Digital Prescription Refill Request",
+          "Health Data Management for Safety",
+          "System Updates to Reduce Errors",
+          "Clinical Safety Logic & Guardrails"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "finance",
+        "query_id": "finance-q1",
+        "query": "download statements to review financial goals",
+        "filters": {
+          "journey": "financial-services",
+          "persona": "Financial Advisor"
+        },
+        "relevant_ids": [
+          "US-C1-284"
+        ],
+        "top_hit_ids": [
+          "US-C1-303",
+          "US-C1-624",
+          "US-C1-016",
+          "US-C1-215",
+          "US-C1-033",
+          "US-C1-232",
+          "US-C1-308",
+          "US-C1-129",
+          "US-C1-355"
+        ],
+        "top_hit_titles": [
+          "Access System to Meet Financial Goals",
+          "Authorized Client Spending Analytics",
+          "Handle Finances to Meet Financial Goals",
+          "Schedule Appointment to Save Time",
+          "Process Application to Improve Security",
+          "Schedule Appointment to Improve Security",
+          "Access System to Improve Security",
+          "Schedule Appointment to Track Spending",
+          "View Account Balance for Regulatory Compliance"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "finance",
+        "query_id": "finance-q2",
+        "query": "view account balance for compliance and audit trail",
+        "filters": {
+          "journey": "financial-services",
+          "persona": "Investor"
+        },
+        "relevant_ids": [
+          "US-C1-256"
+        ],
+        "top_hit_ids": [
+          "US-C1-474",
+          "US-C1-006",
+          "US-C1-477",
+          "US-C1-259",
+          "US-C1-428",
+          "US-C1-434",
+          "US-C1-005",
+          "US-C1-149",
+          "US-C1-120",
+          "US-C1-885"
+        ],
+        "top_hit_titles": [
+          "Download Statements to Save Time",
+          "Handle Finances to Meet Financial Goals",
+          "View Account Balance for Regulatory Compliance",
+          "Schedule Appointment to Review Spending",
+          "Transfer Funds to Improve Security",
+          "Transfer Funds to Meet Financial Goals",
+          "Manage Account to Improve Security",
+          "Schedule Appointment to Save Time",
+          "Schedule Appointment for Regulatory Compliance",
+          "Investor Advanced Spending Analytics"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "finance",
+        "query_id": "finance-q3",
+        "query": "loan application with required fields and regulatory compliance",
+        "filters": {
+          "journey": "financial-services",
+          "persona": "Loan Officer"
+        },
+        "relevant_ids": [
+          "US-C1-261"
+        ],
+        "top_hit_ids": [
+          "US-C1-105",
+          "US-C1-194",
+          "US-C1-265",
+          "US-C1-347",
+          "US-C1-034",
+          "US-C1-135",
+          "US-C1-037",
+          "US-C1-309",
+          "US-C1-292",
+          "US-C1-420"
+        ],
+        "top_hit_titles": [
+          "Download Statements to Save Time",
+          "Schedule Appointment to Track Spending",
+          "Schedule Appointment to Track Spending",
+          "Apply for Loan to Save Time",
+          "Manage Account to Track Spending",
+          "Schedule Appointment to Improve Security",
+          "Handle Finances to Improve Security",
+          "Access System for Regulatory Compliance",
+          "Transfer Funds to Support Financial Goals",
+          "Transfer Funds to Meet Financial Goals"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.1,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "finance",
+        "query_id": "finance-q4",
+        "query": "transfer funds to support financial goals",
+        "filters": {
+          "journey": "financial-services",
+          "persona": "Loan Officer"
+        },
+        "relevant_ids": [
+          "US-C1-292"
+        ],
+        "top_hit_ids": [
+          "US-C1-239",
+          "US-C1-028",
+          "US-C1-042",
+          "US-C1-433",
+          "US-C1-194",
+          "US-C1-265",
+          "US-C1-736",
+          "US-C1-479",
+          "US-C1-034",
+          "US-C1-267"
+        ],
+        "top_hit_titles": [
+          "View Account Balance to Meet Financial Goals",
+          "Process Application for Compliance",
+          "Access System to Improve Security",
+          "Download Statements to Improve Security",
+          "Schedule Appointment to Track Spending",
+          "Schedule Appointment to Track Spending",
+          "Optimized Loan Processing Workflow",
+          "Apply for Loan to Track Spending",
+          "Manage Account to Track Spending",
+          "Apply for Loan to Track Spending"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.2,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "finance",
+        "query_id": "finance-q5",
+        "query": "update information to satisfy regulatory requirements",
+        "filters": {
+          "journey": "financial-services",
+          "persona": "Account Holder"
+        },
+        "relevant_ids": [
+          "US-C1-334"
+        ],
+        "top_hit_ids": [
+          "US-C1-166",
+          "US-C1-432",
+          "US-C1-153",
+          "US-C1-342",
+          "US-C1-068",
+          "US-C1-147",
+          "US-C1-010",
+          "US-C1-046",
+          "US-C1-332",
+          "US-C1-401"
+        ],
+        "top_hit_titles": [
+          "Transfer Funds to Improve Security",
+          "Transfer Funds to Track Spending",
+          "Download Statements to Improve Security",
+          "Handle Finances to Meet Financial Goals",
+          "Schedule Appointment for Regulatory Compliance",
+          "Schedule Appointment to Track Spending",
+          "Process Application for Compliance",
+          "Process Application for Compliance",
+          "Access System to Meet Financial Goals",
+          "Transfer Funds to Improve Security"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.2,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "ecommerce",
+        "query_id": "ecommerce-q1",
+        "query": "search products by location and delivery availability",
+        "filters": {
+          "journey": "search",
+          "persona": "Shopper"
+        },
+        "relevant_ids": [
+          "US-C3-4610"
+        ],
+        "top_hit_ids": [
+          "US-C3-4610",
+          "US-C3-5001",
+          "US-C3-4736",
+          "US-C3-4800"
+        ],
+        "top_hit_titles": [
+          "Locality-Based Availability Search",
+          "Technical Specification Discovery",
+          "Tracking-Verified Product Search",
+          "Technical Specification Discovery"
+        ],
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "redundancy_ratio": 0.25,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "ecommerce",
+        "query_id": "ecommerce-q2",
+        "query": "checkout with shipping validation and tracking id",
+        "filters": {
+          "journey": "checkout",
+          "persona": "Shopper"
+        },
+        "relevant_ids": [
+          "US-C3-4629"
+        ],
+        "top_hit_ids": [
+          "US-C3-4804",
+          "US-C3-4671",
+          "US-C3-4629"
+        ],
+        "top_hit_titles": [
+          "Cost-Optimized Checkout Finalization",
+          "High-Accuracy Transaction Finalization",
+          "Logistics-Linked Checkout"
+        ],
+        "recall_at_k": 1.0,
+        "mrr": 0.3333333333333333,
+        "ndcg_at_k": 0.5,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "ecommerce",
+        "query_id": "ecommerce-q3",
+        "query": "bulk discount tiers and cart savings",
+        "filters": {
+          "journey": "shopping",
+          "persona": "Buyer"
+        },
+        "relevant_ids": [
+          "US-C3-4750"
+        ],
+        "top_hit_ids": [
+          "US-C3-4236",
+          "US-C3-5002",
+          "US-C3-4457",
+          "US-C3-4750",
+          "US-C3-4266",
+          "US-C3-4478",
+          "US-C3-4240",
+          "US-C3-4534",
+          "US-C3-4287",
+          "US-C3-4512"
+        ],
+        "top_hit_titles": [
+          "Post-Purchase Product Review",
+          "Pre-Purchase Evaluation Cart",
+          "Search Products for Delivery Availability",
+          "Bulk Discount Cart Integration",
+          "Unified Order History",
+          "Informed Order Status Monitoring",
+          "Savings and Discount Dashboard",
+          "Post-Purchase Lifecycle Compliance",
+          "Fulfillment Progress Monitoring",
+          "Active Logistics Monitoring"
+        ],
+        "recall_at_k": 1.0,
+        "mrr": 0.25,
+        "ndcg_at_k": 0.43067655807339306,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "ecommerce",
+        "query_id": "ecommerce-q4",
+        "query": "order handling with pick list and barcode scanning",
+        "filters": {
+          "journey": "management",
+          "persona": "Vendor"
+        },
+        "relevant_ids": [
+          "US-C3-4550"
+        ],
+        "top_hit_ids": [
+          "US-C3-4550",
+          "US-C3-4541",
+          "US-C3-4548"
+        ],
+        "top_hit_titles": [
+          "Fulfillment Order Handling",
+          "Merchant Product Listing Management",
+          "Financial Performance Dashboard"
+        ],
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "ecommerce",
+        "query_id": "ecommerce-q5",
+        "query": "track orders to analyze bottlenecks and carrier performance",
+        "filters": {
+          "journey": "orders",
+          "persona": "Store Owner"
+        },
+        "relevant_ids": [
+          "US-C3-4599"
+        ],
+        "top_hit_ids": [
+          "US-C3-4599",
+          "US-C3-4690",
+          "US-C3-4856",
+          "US-C3-4806",
+          "US-C3-5007"
+        ],
+        "top_hit_titles": [
+          "Operational Lifecycle Tracking",
+          "Logistics Cost Optimization",
+          "Logistics Fulfillment Oversight",
+          "Operational Efficiency Analytics",
+          "Logistics Efficiency Analytics"
+        ],
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      }
+    ]
+  },
+  "upgraded": {
+    "mode": "upgraded_hybrid_mmr",
+    "config": {
+      "hybrid_enabled": true,
+      "mmr_enabled": true,
+      "k": 10
+    },
+    "aggregates": {
+      "recall_at_k": 0.3333333333333333,
+      "mrr": 0.25555555555555554,
+      "ndcg_at_k": 0.2753953169047638,
+      "redundancy_ratio": 0.05666666666666667,
+      "grounding_coverage": 1.0
+    },
+    "manifest_hashes_observed": {
+      "hospital": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7",
+      "finance": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1",
+      "ecommerce": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7"
+    },
+    "queries": [
+      {
+        "domain": "hospital",
+        "query_id": "hospital-q1",
+        "query": "drug interaction alerts and dosage validation for prescribing",
+        "filters": {
+          "journey": "clinical-care",
+          "persona": "Doctor"
+        },
+        "relevant_ids": [
+          "US-C2-2419"
+        ],
+        "top_hit_ids": [
+          "US-C2-2654",
+          "US-C2-3009",
+          "US-C2-2677",
+          "US-C2-3046",
+          "US-C2-3232",
+          "US-C2-3251",
+          "US-C2-3049",
+          "US-C2-2809",
+          "US-C2-2603",
+          "US-C2-2504"
+        ],
+        "top_hit_titles": [
+          "Medication Prescribing for Compliance",
+          "Medical Record Viewing for Care Improvement",
+          "Appointment Scheduling for Care Improvement",
+          "View Medical Records to Save Time",
+          "Handle Patient Care to Reduce Errors",
+          "Manage Health Data to Enhance Safety",
+          "View Medical Records for Better Care",
+          "Health Data Management for Compliance",
+          "Patient Information Updates to Save Time",
+          "System Updates for Safety"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "hospital",
+        "query_id": "hospital-q2",
+        "query": "automated lab report with critical value flags and encrypted storage",
+        "filters": {
+          "journey": "clinical-care",
+          "persona": "Healthcare Provider"
+        },
+        "relevant_ids": [
+          "US-C2-2414"
+        ],
+        "top_hit_ids": [
+          "US-C2-3096",
+          "US-C2-2655",
+          "US-C2-3016",
+          "US-C2-2901",
+          "US-C2-2524",
+          "US-C2-2650",
+          "US-C2-2513",
+          "US-C2-2742",
+          "US-C2-2767",
+          "US-C2-2686"
+        ],
+        "top_hit_titles": [
+          "View Medical Records to Save Time",
+          "Appointment Scheduling for Safety",
+          "Medication Prescription for Compliance",
+          "Health Data Management for Care Improvement",
+          "Efficient Health Data Management",
+          "Medical Record Viewing for Safety",
+          "Medical Information Processing for Care Improvement",
+          "System Update to Reduce Errors",
+          "Health Data Management to Save Time",
+          "Medical Record Viewing for Safety"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.1,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "hospital",
+        "query_id": "hospital-q3",
+        "query": "prevent double booking in appointment scheduling",
+        "filters": {
+          "journey": "clinical-care",
+          "persona": "Healthcare Provider"
+        },
+        "relevant_ids": [
+          "US-C2-2350"
+        ],
+        "top_hit_ids": [
+          "US-C2-3174",
+          "US-C2-2517",
+          "US-C2-2993",
+          "US-C2-3031",
+          "US-C2-2964",
+          "US-C2-2709",
+          "US-C2-3030",
+          "US-C2-2684",
+          "US-C2-3020",
+          "US-C2-2925"
+        ],
+        "top_hit_titles": [
+          "Handle Patient Care to Reduce Errors",
+          "Health Data Management for Care Improvement",
+          "Lab Report Generation for Care Improvement",
+          "Lab Report Generation for Safety",
+          "Patient Care Handling for Care Improvement",
+          "Medication Prescribing for Compliance",
+          "Medication Prescription to Reduce Errors",
+          "Medication Prescribing for Safety",
+          "Lab Report Generation to Save Time",
+          "Health Data Management for Compliance"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "hospital",
+        "query_id": "hospital-q4",
+        "query": "clinical safety guardrails with mandatory override reason",
+        "filters": {
+          "journey": "clinical-care",
+          "persona": "Patient"
+        },
+        "relevant_ids": [
+          "US-C2-2342"
+        ],
+        "top_hit_ids": [
+          "US-C2-2756",
+          "US-C2-3115",
+          "US-C2-3060",
+          "US-C2-2693",
+          "US-C2-2946",
+          "US-C2-2604",
+          "US-C2-3268",
+          "US-C2-3164",
+          "US-C2-2896",
+          "US-C2-2760"
+        ],
+        "top_hit_titles": [
+          "Health Data Management for Compliance",
+          "Access Records to Reduce Errors",
+          "Medication Prescription for Safety",
+          "Patient Information Updates to Reduce Errors",
+          "Medical Information Processing for Safety",
+          "Lab Report Generation for Safety",
+          "Low-Latency Patient Record Access",
+          "Access Records to Reduce Errors",
+          "Patient Care Handling to Reduce Errors",
+          "Health Data Management for Compliance"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.2,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "hospital",
+        "query_id": "hospital-q5",
+        "query": "patient portal health data verification and correction request workflow",
+        "filters": {
+          "journey": "clinical-care",
+          "persona": "Patient"
+        },
+        "relevant_ids": [
+          "US-C2-2485"
+        ],
+        "top_hit_ids": [
+          "US-C2-2705",
+          "US-C2-3416",
+          "US-C2-2760",
+          "US-C2-2701",
+          "US-C2-2755",
+          "US-C2-3119",
+          "US-C2-3054",
+          "US-C2-2693",
+          "US-C2-2520",
+          "US-C2-2342"
+        ],
+        "top_hit_titles": [
+          "Medication Prescribing to Save Time",
+          "Digital Prescription Refill Request",
+          "Health Data Management for Compliance",
+          "Medical Record Viewing to Save Time",
+          "Health Data Management for Safety",
+          "Handle Patient Care Activities",
+          "Schedule Appointment for Compliance",
+          "Patient Information Updates to Reduce Errors",
+          "System Updates to Reduce Errors",
+          "Clinical Safety Logic & Guardrails"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "finance",
+        "query_id": "finance-q1",
+        "query": "download statements to review financial goals",
+        "filters": {
+          "journey": "financial-services",
+          "persona": "Financial Advisor"
+        },
+        "relevant_ids": [
+          "US-C1-284"
+        ],
+        "top_hit_ids": [
+          "US-C1-303",
+          "US-C1-016",
+          "US-C1-215",
+          "US-C1-624",
+          "US-C1-033",
+          "US-C1-308",
+          "US-C1-232",
+          "US-C1-355",
+          "US-C1-129"
+        ],
+        "top_hit_titles": [
+          "Access System to Meet Financial Goals",
+          "Handle Finances to Meet Financial Goals",
+          "Schedule Appointment to Save Time",
+          "Authorized Client Spending Analytics",
+          "Process Application to Improve Security",
+          "Access System to Improve Security",
+          "Schedule Appointment to Improve Security",
+          "View Account Balance for Regulatory Compliance",
+          "Schedule Appointment to Track Spending"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "finance",
+        "query_id": "finance-q2",
+        "query": "view account balance for compliance and audit trail",
+        "filters": {
+          "journey": "financial-services",
+          "persona": "Investor"
+        },
+        "relevant_ids": [
+          "US-C1-256"
+        ],
+        "top_hit_ids": [
+          "US-C1-477",
+          "US-C1-474",
+          "US-C1-120",
+          "US-C1-006",
+          "US-C1-259",
+          "US-C1-434",
+          "US-C1-428",
+          "US-C1-005",
+          "US-C1-149",
+          "US-C1-419"
+        ],
+        "top_hit_titles": [
+          "View Account Balance for Regulatory Compliance",
+          "Download Statements to Save Time",
+          "Schedule Appointment for Regulatory Compliance",
+          "Handle Finances to Meet Financial Goals",
+          "Schedule Appointment to Review Spending",
+          "Transfer Funds to Meet Financial Goals",
+          "Transfer Funds to Improve Security",
+          "Manage Account to Improve Security",
+          "Schedule Appointment to Save Time",
+          "Transfer Funds for Regulatory Compliance"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "finance",
+        "query_id": "finance-q3",
+        "query": "loan application with required fields and regulatory compliance",
+        "filters": {
+          "journey": "financial-services",
+          "persona": "Loan Officer"
+        },
+        "relevant_ids": [
+          "US-C1-261"
+        ],
+        "top_hit_ids": [
+          "US-C1-105",
+          "US-C1-194",
+          "US-C1-347",
+          "US-C1-309",
+          "US-C1-034",
+          "US-C1-135",
+          "US-C1-265",
+          "US-C1-037",
+          "US-C1-292",
+          "US-C1-353"
+        ],
+        "top_hit_titles": [
+          "Download Statements to Save Time",
+          "Schedule Appointment to Track Spending",
+          "Apply for Loan to Save Time",
+          "Access System for Regulatory Compliance",
+          "Manage Account to Track Spending",
+          "Schedule Appointment to Improve Security",
+          "Schedule Appointment to Track Spending",
+          "Handle Finances to Improve Security",
+          "Transfer Funds to Support Financial Goals",
+          "Download Statements to Improve Security"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.1,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "finance",
+        "query_id": "finance-q4",
+        "query": "transfer funds to support financial goals",
+        "filters": {
+          "journey": "financial-services",
+          "persona": "Loan Officer"
+        },
+        "relevant_ids": [
+          "US-C1-292"
+        ],
+        "top_hit_ids": [
+          "US-C1-239",
+          "US-C1-042",
+          "US-C1-028",
+          "US-C1-433",
+          "US-C1-194",
+          "US-C1-479",
+          "US-C1-736",
+          "US-C1-270",
+          "US-C1-034",
+          "US-C1-267"
+        ],
+        "top_hit_titles": [
+          "View Account Balance to Meet Financial Goals",
+          "Access System to Improve Security",
+          "Process Application for Compliance",
+          "Download Statements to Improve Security",
+          "Schedule Appointment to Track Spending",
+          "Apply for Loan to Track Spending",
+          "Optimized Loan Processing Workflow",
+          "Apply for Loan to Support Financial Goals",
+          "Manage Account to Track Spending",
+          "Apply for Loan to Track Spending"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.1,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "finance",
+        "query_id": "finance-q5",
+        "query": "update information to satisfy regulatory requirements",
+        "filters": {
+          "journey": "financial-services",
+          "persona": "Account Holder"
+        },
+        "relevant_ids": [
+          "US-C1-334"
+        ],
+        "top_hit_ids": [
+          "US-C1-166",
+          "US-C1-432",
+          "US-C1-068",
+          "US-C1-153",
+          "US-C1-010",
+          "US-C1-390",
+          "US-C1-342",
+          "US-C1-147",
+          "US-C1-332",
+          "US-C1-401"
+        ],
+        "top_hit_titles": [
+          "Transfer Funds to Improve Security",
+          "Transfer Funds to Track Spending",
+          "Schedule Appointment for Regulatory Compliance",
+          "Download Statements to Improve Security",
+          "Process Application for Compliance",
+          "Transfer Funds for Regulatory Compliance",
+          "Handle Finances to Meet Financial Goals",
+          "Schedule Appointment to Track Spending",
+          "Access System to Meet Financial Goals",
+          "Transfer Funds to Improve Security"
+        ],
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_k": 0.0,
+        "redundancy_ratio": 0.1,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "ecommerce",
+        "query_id": "ecommerce-q1",
+        "query": "search products by location and delivery availability",
+        "filters": {
+          "journey": "search",
+          "persona": "Shopper"
+        },
+        "relevant_ids": [
+          "US-C3-4610"
+        ],
+        "top_hit_ids": [
+          "US-C3-4610",
+          "US-C3-5001",
+          "US-C3-4736",
+          "US-C3-4800"
+        ],
+        "top_hit_titles": [
+          "Locality-Based Availability Search",
+          "Technical Specification Discovery",
+          "Tracking-Verified Product Search",
+          "Technical Specification Discovery"
+        ],
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "redundancy_ratio": 0.25,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "ecommerce",
+        "query_id": "ecommerce-q2",
+        "query": "checkout with shipping validation and tracking id",
+        "filters": {
+          "journey": "checkout",
+          "persona": "Shopper"
+        },
+        "relevant_ids": [
+          "US-C3-4629"
+        ],
+        "top_hit_ids": [
+          "US-C3-4804",
+          "US-C3-4629",
+          "US-C3-4671"
+        ],
+        "top_hit_titles": [
+          "Cost-Optimized Checkout Finalization",
+          "Logistics-Linked Checkout",
+          "High-Accuracy Transaction Finalization"
+        ],
+        "recall_at_k": 1.0,
+        "mrr": 0.5,
+        "ndcg_at_k": 0.6309297535714575,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "ecommerce",
+        "query_id": "ecommerce-q3",
+        "query": "bulk discount tiers and cart savings",
+        "filters": {
+          "journey": "shopping",
+          "persona": "Buyer"
+        },
+        "relevant_ids": [
+          "US-C3-4750"
+        ],
+        "top_hit_ids": [
+          "US-C3-5002",
+          "US-C3-4236",
+          "US-C3-4750",
+          "US-C3-4266",
+          "US-C3-4457",
+          "US-C3-4478",
+          "US-C3-4410",
+          "US-C3-4240",
+          "US-C3-4534",
+          "US-C3-4506"
+        ],
+        "top_hit_titles": [
+          "Pre-Purchase Evaluation Cart",
+          "Post-Purchase Product Review",
+          "Bulk Discount Cart Integration",
+          "Unified Order History",
+          "Search Products for Delivery Availability",
+          "Informed Order Status Monitoring",
+          "Attribute-Based Technical Sourcing",
+          "Savings and Discount Dashboard",
+          "Post-Purchase Lifecycle Compliance",
+          "Spend Management via Order Tracking"
+        ],
+        "recall_at_k": 1.0,
+        "mrr": 0.3333333333333333,
+        "ndcg_at_k": 0.5,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "ecommerce",
+        "query_id": "ecommerce-q4",
+        "query": "order handling with pick list and barcode scanning",
+        "filters": {
+          "journey": "management",
+          "persona": "Vendor"
+        },
+        "relevant_ids": [
+          "US-C3-4550"
+        ],
+        "top_hit_ids": [
+          "US-C3-4550",
+          "US-C3-4541",
+          "US-C3-4548"
+        ],
+        "top_hit_titles": [
+          "Fulfillment Order Handling",
+          "Merchant Product Listing Management",
+          "Financial Performance Dashboard"
+        ],
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      },
+      {
+        "domain": "ecommerce",
+        "query_id": "ecommerce-q5",
+        "query": "track orders to analyze bottlenecks and carrier performance",
+        "filters": {
+          "journey": "orders",
+          "persona": "Store Owner"
+        },
+        "relevant_ids": [
+          "US-C3-4599"
+        ],
+        "top_hit_ids": [
+          "US-C3-4599",
+          "US-C3-4690",
+          "US-C3-4806",
+          "US-C3-4856",
+          "US-C3-5007"
+        ],
+        "top_hit_titles": [
+          "Operational Lifecycle Tracking",
+          "Logistics Cost Optimization",
+          "Operational Efficiency Analytics",
+          "Logistics Fulfillment Oversight",
+          "Logistics Efficiency Analytics"
+        ],
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "redundancy_ratio": 0.0,
+        "grounding_coverage": 1.0
+      }
+    ]
+  },
+  "delta": {
+    "grounding_coverage": 0.0,
+    "mrr": 0.016666666666666635,
+    "ndcg_at_k": 0.013350213033204272,
+    "recall_at_k": 0.0,
+    "redundancy_ratio": -0.013333333333333336
+  }
+}

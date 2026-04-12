@@ -1,0 +1,25 @@
+{
+  "created_at_utc": "2026-03-20T09:09:32.941747+00:00",
+  "index_version": "20260319-Phase2B",
+  "source_build_summary": "apps/api/rag/build/build_all_indices_20260319-Phase2B.json",
+  "pinned_manifest_hashes": {
+    "hospital": {
+      "manifest_hash": "4fcecb0f8fd884d962486db94bebb7bf7c7e1bd7f511194d3ab350eb85aebbd7",
+      "built_at_utc": "2026-03-19T13:44:50.819188+00:00",
+      "total_chunks": 547
+    },
+    "finance": {
+      "manifest_hash": "5f8cde37e7ae07ab7ddbed7e8855a70aadebe68ad284f8b5f616b7641d96a6e1",
+      "built_at_utc": "2026-03-19T13:44:53.164638+00:00",
+      "total_chunks": 362
+    },
+    "ecommerce": {
+      "manifest_hash": "3e4a304c9dab7ef8e962e748402779fc0d91e74dd8c2cc0ae1178fd8384e0ea7",
+      "built_at_utc": "2026-03-19T13:44:54.799484+00:00",
+      "total_chunks": 107
+    }
+  },
+  "replay": {
+    "eval_command": "python -m rag.scripts.eval_rag --build-summary apps/api/rag/build/build_all_indices_20260319-Phase2B.json --output docs/rag/before_vs_after_metrics.json"
+  }
+}
