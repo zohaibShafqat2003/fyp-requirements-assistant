@@ -1,0 +1,9 @@
+{
+  "base_url": "http://127.0.0.1:8000",
+  "benchmark_brief": "apps/api/tests/benchmarks/hospital_management_benchmark_edition.json",
+  "run_id": "6e34b529-e853-4c7c-aa08-cdf38edb0978",
+  "session_id": "a99a9742-193b-46d5-98b1-cf2c94149899",
+  "artifacts": [],
+  "artifact_count": 0,
+  "generated_at": "2026-04-14T02:01:14Z"
+}

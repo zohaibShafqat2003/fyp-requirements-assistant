@@ -17,6 +17,19 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
+def _resolve_role(
+    raw_role: str,
+    allowed_roles: list[str] | None = None,
+) -> tuple[str, bool, str]:
+    """Lazy wrapper to avoid import cycles with maf.agents package init."""
+    from maf.agents.normalize_guard import resolve_persona_to_canonical
+
+    return resolve_persona_to_canonical(
+        raw_role=raw_role,
+        allowed_roles=allowed_roles,
+    )
+
+
 def _devplan_endpoints(dev_plan: dict[str, Any] | None) -> list[dict[str, Any]]:
     """Return endpoint list from either canonical or legacy dev-plan keys."""
     dp = dev_plan or {}
@@ -145,6 +158,10 @@ def check_role_catalogue_consistency(
     if not catalogue:
         return []
 
+    resolver_allowed = list(key_personas or [])
+    if not resolver_allowed:
+        resolver_allowed = [p.strip().title() for p in (story_personas or set()) if p.strip()]
+
     # Collect all roles referenced in UI contracts (screens)
     screens = uiux_pack.get("screens") or []
     ui_roles: dict[str, list[str]] = {}  # role → list of screen names
@@ -153,7 +170,11 @@ def check_role_catalogue_consistency(
         screen_name = screen.get("name") or screen.get("screen_name") or "unknown"
         perms = screen.get("permissions_required") or []
         for role in perms:
-            role_lower = role.strip().lower()
+            resolved, _mapped, _reason = _resolve_role(
+                raw_role=str(role or ""),
+                allowed_roles=resolver_allowed or None,
+            )
+            role_lower = str(resolved or role).strip().lower()
             if role_lower == "*":
                 continue  # wildcard — skip
             ui_roles.setdefault(role_lower, []).append(screen_name)
@@ -163,7 +184,11 @@ def check_role_catalogue_consistency(
         screen_name = contract.get("screen_name") or "unknown"
         perms = contract.get("permissions_required") or []
         for role in perms:
-            role_lower = role.strip().lower()
+            resolved, _mapped, _reason = _resolve_role(
+                raw_role=str(role or ""),
+                allowed_roles=resolver_allowed or None,
+            )
+            role_lower = str(resolved or role).strip().lower()
             if role_lower == "*":
                 continue
             ui_roles.setdefault(role_lower, []).append(screen_name)
@@ -331,17 +356,27 @@ def check_persona_governance(
     violations: list[dict[str, Any]] = []
     for s in stories:
         persona = str(s.get("persona") or "").strip()
-        if persona and persona not in allowed_roles:
+        if not persona:
+            continue
+        resolved, _mapped, reason = _resolve_role(
+            raw_role=persona,
+            allowed_roles=sorted(allowed_roles),
+        )
+        if resolved in allowed_roles:
+            continue
+        if persona:
             violations.append({
                 "rule": "persona_not_in_allowed_roles",
                 "severity": "high",
                 "story_id": s.get("id"),
                 "persona": persona,
+                "resolved": resolved,
+                "reason": reason,
                 "allowed": sorted(allowed_roles),
             })
             logger.warning(
-                "7a_persona_not_in_allowed_roles: story=%s persona=%s",
-                s.get("id"), persona,
+                "7a_persona_not_in_allowed_roles: story=%s persona=%s resolved=%s reason=%s",
+                s.get("id"), persona, resolved, reason,
             )
     return violations
 
@@ -385,7 +420,13 @@ def check_endpoint_roles(
     for ep in _devplan_endpoints(dev_plan):
         for role in (ep.get("authz") or ep.get("authz_roles") or []):
             role_l = str(role or "").strip().lower()
-            if role in allowed_roles or role_l in system_auth_scopes:
+            if role_l in system_auth_scopes:
+                continue
+            resolved, _mapped, reason = _resolve_role(
+                raw_role=str(role or ""),
+                allowed_roles=sorted(allowed_roles),
+            )
+            if resolved in allowed_roles:
                 continue
             if role not in allowed_roles:
                 violations.append({
@@ -393,10 +434,12 @@ def check_endpoint_roles(
                     "severity": "high",
                     "endpoint_id": ep.get("endpoint_id"),
                     "role": role,
+                    "resolved": resolved,
+                    "reason": reason,
                 })
                 logger.warning(
-                    "7a_endpoint_authz_role_not_allowed: endpoint=%s role=%s",
-                    ep.get("endpoint_id"), role,
+                    "7a_endpoint_authz_role_not_allowed: endpoint=%s role=%s resolved=%s reason=%s",
+                    ep.get("endpoint_id"), role, resolved, reason,
                 )
     return violations
 
@@ -409,16 +452,24 @@ def check_uiux_roles(
     violations: list[dict[str, Any]] = []
     for screen in ((uiux_pack or {}).get("screens") or []):
         for role in (screen.get("permissions_required") or []):
+            resolved, _mapped, reason = _resolve_role(
+                raw_role=str(role or ""),
+                allowed_roles=sorted(allowed_roles),
+            )
+            if resolved in allowed_roles:
+                continue
             if role not in allowed_roles:
                 violations.append({
                     "rule": "uiux_permission_role_not_allowed",
                     "severity": "medium",
                     "screen_id": screen.get("screen_id"),
                     "role": role,
+                    "resolved": resolved,
+                    "reason": reason,
                 })
                 logger.warning(
-                    "7a_uiux_permission_role_not_allowed: screen=%s role=%s",
-                    screen.get("screen_id"), role,
+                    "7a_uiux_permission_role_not_allowed: screen=%s role=%s resolved=%s reason=%s",
+                    screen.get("screen_id"), role, resolved, reason,
                 )
     return violations
 

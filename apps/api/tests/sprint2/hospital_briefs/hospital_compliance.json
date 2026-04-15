@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Hospital Audit, Consent, and Compliance Control",
+    "scope": "System for consent capture, access auditing, department-level controls, privacy enforcement, and compliance reporting.",
+    "constraints": [
+      "Every access to sensitive patient data must be traceable.",
+      "Consent status must be visible before sensitive actions."
+    ],
+    "domain_hint": "healthcare",
+    "roles": ["Hospital Admin", "Doctor", "Nurse", "Patient"]
+  }
+}

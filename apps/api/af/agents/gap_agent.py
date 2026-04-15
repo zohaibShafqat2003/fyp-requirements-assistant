@@ -14,6 +14,7 @@ import af.runtime as af_runtime
 
 from maf.agents.gap_agent import apply_gap_patches, _sorted_gaps, _make_story_for_gap
 from maf.agents._schema_guard import canonicalize_stories
+from maf.agents.normalize_guard import resolve_persona_to_canonical
 
 from .base import AgentResult, BaseAFAgent, af_mock_mode, run_with_schema, stable_json
 
@@ -231,6 +232,55 @@ async def run_gap_agent_af(
     _allowed_roles = sorted({str(r).strip() for r in list(rich_roles or []) if str(r).strip()})
     _allowed_roles_text = ", ".join(_allowed_roles) if _allowed_roles else "(none provided)"
 
+    def _canonicalize_action_personas(raw_actions: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int, int]:
+        """Canonicalize persona in add_story/update_story gap actions."""
+        _domain = str((domain_pack or {}).get("domain") or "")
+        out: list[dict[str, Any]] = []
+        mapped_count = 0
+        dropped_count = 0
+
+        for action in list(raw_actions or []):
+            a = copy.deepcopy(action)
+            op = str(a.get("op") or "")
+            if op == "add_story" and isinstance(a.get("story"), dict):
+                story = dict(a["story"])
+                raw_persona = str(story.get("persona") or "").strip()
+                if raw_persona:
+                    resolved, was_mapped, _reason = resolve_persona_to_canonical(
+                        raw_role=raw_persona,
+                        allowed_roles=_allowed_roles,
+                        domain_id=_domain,
+                    )
+                    if was_mapped:
+                        mapped_count += 1
+                    if _allowed_roles and resolved not in _allowed_roles:
+                        dropped_count += 1
+                        continue
+                    story["persona"] = resolved
+                a["story"] = story
+
+            if op == "update_story" and isinstance(a.get("fields"), dict):
+                fields = dict(a["fields"])
+                raw_persona = str(fields.get("persona") or "").strip()
+                if raw_persona:
+                    resolved, was_mapped, _reason = resolve_persona_to_canonical(
+                        raw_role=raw_persona,
+                        allowed_roles=_allowed_roles,
+                        domain_id=_domain,
+                    )
+                    if was_mapped:
+                        mapped_count += 1
+                    if _allowed_roles and resolved not in _allowed_roles:
+                        fields.pop("persona", None)
+                        dropped_count += 1
+                    else:
+                        fields["persona"] = resolved
+                a["fields"] = fields
+
+            out.append(a)
+
+        return out, mapped_count, dropped_count
+
     if af_mock_mode():
         # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
         agent = GapAFAgent(runtime_module=af_runtime)
@@ -270,12 +320,15 @@ async def run_gap_agent_af(
         # _forced_response_text returns {"actions": [...], "patch": {}} - NOT
         # the final {"stories": ..., "patch": ...} shape the runner expects.
         mock_output = mock_result.output if isinstance(mock_result.output, dict) else {}
-        mock_actions = list(mock_output.get("actions") or [])
+        mock_actions_raw = list(mock_output.get("actions") or [])
+        mock_actions, mock_mapped, mock_dropped = _canonicalize_action_personas(mock_actions_raw)
         mock_patched, mock_meta = _apply_af_gap_actions(
             _stories_d, mock_actions, max_stories=max_stories
         )
         mock_patch_meta = dict(mock_output.get("patch") or {})
         mock_patch_meta.setdefault("af_actions_count", len(mock_actions))
+        mock_patch_meta["repair_persona_alias"] = int(mock_mapped)
+        mock_patch_meta["drop_unresolved_persona"] = int(mock_dropped)
         mock_patch_meta.update(mock_meta)
         return AgentResult(
             output={"stories": mock_patched, "patch": mock_patch_meta},
@@ -370,14 +423,31 @@ async def run_gap_agent_af(
     # The LLM returns small patch *actions*; we apply them deterministically
     # and surface the familiar {"stories": [...], "patch": {...}} to the runner.
     if result.value is not None:
-        actions = list(result.value.actions or [])
+        actions_raw = list(result.value.actions or [])
+        actions, action_persona_mapped, action_persona_dropped = _canonicalize_action_personas(actions_raw)
         patched_stories, action_meta = _apply_af_gap_actions(
             _stories_d, actions, max_stories=max_stories
         )
         patch_meta = dict(result.value.patch or {})
         patch_meta.setdefault("af_actions_count", len(actions))
+        patch_meta["repair_persona_alias"] = int(action_persona_mapped)
+        patch_meta["drop_unresolved_persona"] = int(action_persona_dropped)
         patch_meta.update(action_meta)
         output = {"stories": patched_stories, "patch": patch_meta}
+
+        if action_persona_mapped or action_persona_dropped:
+            await emit_trace(
+                db=db,
+                session_id=session_id,
+                run_id=run_id,
+                agent="af",
+                type="gap.actions_persona_canonicalized",
+                data={
+                    "mapped_count": int(action_persona_mapped),
+                    "dropped_count": int(action_persona_dropped),
+                },
+                node_id=node_id,
+            )
     else:
         output = {}
 

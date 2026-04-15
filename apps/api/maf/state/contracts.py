@@ -372,7 +372,13 @@ class RagHitMaf(BaseModel):
     domain: str | None = None
     journey: str | None = None
     persona: str | None = None
+    tags: list[str] = Field(default_factory=list)
     source: str | None = None
+    snippet: str | None = None
+    normalized_terms_used: list[str] = Field(default_factory=list)
+    glossary_version: str | None = None
+    embedding_model: str | None = None
+    content_hash: str | None = None
     evidence_id: str | None = None
     grounding_status: str = Field(
         "supported",

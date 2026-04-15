@@ -1,0 +1,84 @@
+{
+  "meta": {
+    "generated_at": "2026-04-14T00:00:00Z",
+    "status": "template",
+    "benchmark": "apps/api/tests/benchmarks/hospital_management_benchmark_edition.json"
+  },
+  "config": {
+    "rag_mode": "",
+    "k": 0,
+    "hybrid_enabled": null,
+    "mmr_enabled": null,
+    "domain": "hospital",
+    "manifest_hash": ""
+  },
+  "nodes": [
+    {
+      "node_id": "System_Analyze",
+      "query": "",
+      "top_k": [],
+      "metrics": {
+        "relevance": 0,
+        "diversity": 0,
+        "journey_coverage": 0,
+        "role_coverage": 0,
+        "redundancy": 0
+      }
+    },
+    {
+      "node_id": "Business_Analyze",
+      "query": "",
+      "top_k": [],
+      "metrics": {
+        "relevance": 0,
+        "diversity": 0,
+        "journey_coverage": 0,
+        "role_coverage": 0,
+        "redundancy": 0
+      }
+    },
+    {
+      "node_id": "UIUX_Design",
+      "query": "",
+      "top_k": [],
+      "metrics": {
+        "relevance": 0,
+        "diversity": 0,
+        "journey_coverage": 0,
+        "role_coverage": 0,
+        "redundancy": 0
+      }
+    },
+    {
+      "node_id": "LeadDev_Plan",
+      "query": "",
+      "top_k": [],
+      "metrics": {
+        "relevance": 0,
+        "diversity": 0,
+        "journey_coverage": 0,
+        "role_coverage": 0,
+        "redundancy": 0
+      }
+    },
+    {
+      "node_id": "Validate",
+      "query": "",
+      "top_k": [],
+      "metrics": {
+        "relevance": 0,
+        "diversity": 0,
+        "journey_coverage": 0,
+        "role_coverage": 0,
+        "redundancy": 0
+      }
+    }
+  ],
+  "aggregate": {
+    "relevance": 0,
+    "diversity": 0,
+    "journey_coverage": 0,
+    "role_coverage": 0,
+    "redundancy": 0
+  }
+}

@@ -10,7 +10,7 @@ from orchestrator.trace import emit_trace
 from maf.state.contracts import UIUXPack, InformationArchitecture, IASection, ScreenSpec, DesignTokens, UIContract
 from maf.agents.story_selector import select_screens_round_robin, UIUX_MAX_SCREENS
 from maf.agents._schema_guard import stable_screen_id, stable_contract_id
-from maf.agents.normalize_guard import ROLE_ALIAS_MAP
+from maf.agents.normalize_guard import resolve_persona_to_canonical
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +50,12 @@ def _grounding_status(evidence_ids: list[str], explicit: str | None = None) -> s
     return "supported" if evidence_ids else "unverified"
 
 
-def _screens_from_stories(stories: list[dict[str, Any]]) -> list[ScreenSpec]:
+def _screens_from_stories(
+    stories: list[dict[str, Any]],
+    *,
+    allowed_roles: list[str] | None = None,
+    domain_id: str | None = None,
+) -> list[ScreenSpec]:
     """Build one ScreenSpec per story, tagged with its journey, capped at UIUX_MAX_SCREENS round-robin.
 
     Each screen now carries:
@@ -64,7 +69,27 @@ def _screens_from_stories(stories: list[dict[str, Any]]) -> list[ScreenSpec]:
     for s in stories:
         title = str(s.get("title") or "").strip()
         journey = str(s.get("journey") or "").strip() or None
-        persona = str(s.get("persona") or "User").strip()
+        raw_persona = str(s.get("persona") or "User").strip()
+        persona, was_mapped, reason = resolve_persona_to_canonical(
+            raw_role=raw_persona,
+            allowed_roles=allowed_roles,
+            domain_id=domain_id,
+        )
+        if was_mapped:
+            logger.info(
+                "uiux_permission_role_canonicalized: story=%s '%s' -> '%s' reason=%s",
+                s.get("id"),
+                raw_persona,
+                persona,
+                reason,
+            )
+        elif allowed_roles and persona == raw_persona and reason.startswith("unresolved"):
+            logger.warning(
+                "uiux_permission_role_unresolved: story=%s role=%s allowed=%s",
+                s.get("id"),
+                raw_persona,
+                sorted(set(allowed_roles)),
+            )
         story_id = str(s.get("id") or "").strip()
         jn = (journey or "this module").replace("_", " ")
         if not title or title.lower() in seen_names:
@@ -198,6 +223,8 @@ def build_uiux_pack(
     domain_pack: dict[str, Any] | None,
 ) -> dict[str, Any]:
     stories = list(stories or [])
+    _allowed_roles = list((context_pack or {}).get("key_personas") or [])
+    _domain_id = str((context_pack or {}).get("domain") or "").strip() or None
 
     journeys = []
     for s in stories:
@@ -212,7 +239,11 @@ def build_uiux_pack(
 
     nav = ["Home", *[s.name for s in sections[1:]]]
 
-    screens = _screens_from_stories(stories)
+    screens = _screens_from_stories(
+        stories,
+        allowed_roles=_allowed_roles or None,
+        domain_id=_domain_id,
+    )
 
     # Simple deterministic tokens; do not invent branding.
     tokens = DesignTokens(
@@ -238,15 +269,15 @@ def build_uiux_pack(
 
     ui_contracts = _build_ui_contracts(screens)
 
-    # Phase 5: validate screen permissions_required against context_pack.key_personas + ROLE_ALIAS_MAP
-    _allowed_roles: set[str] = set((context_pack or {}).get("key_personas") or [])
-    if _allowed_roles:
+    # Phase 5: validate screen permissions_required against context_pack.key_personas
+    _allowed_set: set[str] = set(_allowed_roles or [])
+    if _allowed_set:
         for sc in screens:
             for perm_role in (sc.permissions_required or []):
-                if perm_role not in _allowed_roles and perm_role.lower() not in ROLE_ALIAS_MAP:
+                if perm_role not in _allowed_set:
                     logger.warning(
                         "uiux_invalid_permission_role: screen=%s role=%s allowed=%s",
-                        sc.screen_id, perm_role, sorted(_allowed_roles),
+                        sc.screen_id, perm_role, sorted(_allowed_set),
                     )
 
     pack = UIUXPack(

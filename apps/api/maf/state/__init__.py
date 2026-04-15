@@ -44,6 +44,17 @@ from .threads import (
     load_thread,
 )
 
+from .debug_models import (
+    NodeValidationStatus,
+    NodeDebugEnvelope,
+    make_node_debug_envelope,
+)
+
+from .state_diff import (
+    IMPORTANT_STATE_FIELDS,
+    compute_state_diff_summary,
+)
+
 from .hashing import (
     canonical_json,
     sha256_hex,
@@ -93,6 +104,13 @@ __all__ = [
     "next_agent_idx",
     "append_message",
     "load_thread",
+    # Debug envelope
+    "NodeValidationStatus",
+    "NodeDebugEnvelope",
+    "make_node_debug_envelope",
+    # State diff
+    "IMPORTANT_STATE_FIELDS",
+    "compute_state_diff_summary",
     # Hashing
     "canonical_json",
     "sha256_hex",

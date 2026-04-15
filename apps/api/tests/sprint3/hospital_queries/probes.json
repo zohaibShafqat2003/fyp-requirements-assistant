@@ -1,0 +1,82 @@
+[
+  {
+    "id": "hosp_appointment_scheduling",
+    "domain": "hospital",
+    "query": "patient appointment scheduling with provider availability and slot conflict prevention",
+    "expected_journeys": ["clinical-care"],
+    "expected_personas": ["Patient", "Healthcare Provider", "Receptionist"],
+    "notes": "Step 4 probe: appointment scheduling"
+  },
+  {
+    "id": "hosp_opd_triage",
+    "domain": "hospital",
+    "query": "opd triage workflow for symptom prioritization nurse assessment and urgency tagging",
+    "expected_journeys": ["clinical-care"],
+    "expected_personas": ["Nurse", "Medical Staff", "Doctor"],
+    "notes": "Step 4 probe: OPD triage"
+  },
+  {
+    "id": "hosp_emergency_intake",
+    "domain": "hospital",
+    "query": "emergency intake registration stabilization and immediate care handoff workflow",
+    "expected_journeys": ["clinical-care"],
+    "expected_personas": ["Nurse", "Doctor", "Healthcare Provider"],
+    "notes": "Step 4 probe: emergency intake"
+  },
+  {
+    "id": "hosp_admission_discharge",
+    "domain": "hospital",
+    "query": "inpatient admission discharge workflow bed assignment discharge summary and follow-up",
+    "expected_journeys": ["clinical-care"],
+    "expected_personas": ["Hospital Admin", "Nurse", "Patient"],
+    "notes": "Step 4 probe: admission/discharge"
+  },
+  {
+    "id": "hosp_lab_diagnostics",
+    "domain": "hospital",
+    "query": "lab diagnostics ordering specimen processing report generation and critical value alerting",
+    "expected_journeys": ["clinical-care"],
+    "expected_personas": ["Doctor", "Nurse", "Medical Staff"],
+    "notes": "Step 4 probe: lab diagnostics"
+  },
+  {
+    "id": "hosp_pharmacy_dispensing",
+    "domain": "hospital",
+    "query": "pharmacy dispensing workflow prescription verification drug interaction and dispense logging",
+    "expected_journeys": ["clinical-care"],
+    "expected_personas": ["Doctor", "Caregiver", "Medical Staff"],
+    "notes": "Step 4 probe: pharmacy"
+  },
+  {
+    "id": "hosp_billing_insurance",
+    "domain": "hospital",
+    "query": "hospital billing insurance claims preauthorization and reimbursement workflow",
+    "expected_journeys": ["clinical-care"],
+    "expected_personas": ["Billing Operator", "Hospital Admin", "Patient"],
+    "notes": "Step 4 probe: billing/insurance"
+  },
+  {
+    "id": "hosp_ward_transfer",
+    "domain": "hospital",
+    "query": "ward transfer workflow from opd to inpatient including handoff and continuity notes",
+    "expected_journeys": ["clinical-care"],
+    "expected_personas": ["Nurse", "Healthcare Provider", "Hospital Admin"],
+    "notes": "Step 4 probe: ward transfer"
+  },
+  {
+    "id": "hosp_discharge_followup",
+    "domain": "hospital",
+    "query": "patient discharge follow-up scheduling medication plan and post care monitoring",
+    "expected_journeys": ["clinical-care"],
+    "expected_personas": ["Patient", "Caregiver", "Doctor"],
+    "notes": "Step 4 probe: discharge follow-up"
+  },
+  {
+    "id": "hosp_admin_compliance",
+    "domain": "hospital",
+    "query": "hospital admin compliance audit logs access control and policy enforcement workflow",
+    "expected_journeys": ["clinical-care"],
+    "expected_personas": ["Hospital Admin", "Auditor", "Receptionist"],
+    "notes": "Step 4 probe: admin/compliance"
+  }
+]

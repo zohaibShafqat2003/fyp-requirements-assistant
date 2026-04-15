@@ -25,6 +25,7 @@ from validate.cross_checks import (
     run_cross_artifact_checks,
 )
 from validate.grounding import evaluate_rag_grounding
+from maf.agents.normalize_guard import resolve_persona_to_canonical
 
 
 def _to_story_for_validation(story_dict: dict[str, Any]) -> StoryForValidation:
@@ -53,7 +54,24 @@ def validate_outputs(
     key_personas: list[str] | None = None,
     rag_hits: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    vstories = [_to_story_for_validation(s) for s in stories]
+    _normalized_stories: list[dict[str, Any]] = []
+    _allowed_roles = sorted({str(r).strip() for r in (key_personas or []) if str(r).strip()})
+    for s in stories:
+        s_norm = dict(s)
+        persona = str(s_norm.get("persona") or "").strip()
+        if persona and _allowed_roles:
+            resolved, mapped, reason = resolve_persona_to_canonical(
+                raw_role=persona,
+                allowed_roles=_allowed_roles,
+                domain_id=domain,
+            )
+            if mapped:
+                s_norm["persona"] = resolved
+            elif reason.startswith("unresolved"):
+                s_norm["_persona_resolution_reason"] = reason
+        _normalized_stories.append(s_norm)
+
+    vstories = [_to_story_for_validation(s) for s in _normalized_stories]
 
     invest_scores = []
     iso_scores = []
@@ -114,10 +132,10 @@ def validate_outputs(
     ambiguity_findings = detect_ambiguities(vstories)
 
     # ── NFR over-linking detection ───────────────────────────────────────────
-    nfr_overlink_warning = check_nfr_over_linking(stories)
+    nfr_overlink_warning = check_nfr_over_linking(_normalized_stories)
 
     # ── Weak-AC detection ────────────────────────────────────────────────────
-    weak_ac_findings = check_weak_acs(stories)
+    weak_ac_findings = check_weak_acs(_normalized_stories)
     weak_ac_story_count = len(weak_ac_findings)
     total_weak_acs = sum(f["count"] for f in weak_ac_findings)
 
@@ -202,7 +220,7 @@ def validate_outputs(
         dev_plan.model_dump() if hasattr(dev_plan, "model_dump") else None
     )
     cross_report = run_cross_artifact_checks(
-        stories=stories,
+        stories=_normalized_stories,
         uiux_pack=_uiux_dict,
         dev_plan=_devplan_dict,
     )
@@ -236,7 +254,7 @@ def validate_outputs(
     # ── Phase 5: Grounding gates (coverage, unsupported critical, collapse, domain consistency)
     rag_grounding = evaluate_rag_grounding(
         domain=domain,
-        stories=stories,
+        stories=_normalized_stories,
         uiux_pack=_uiux_dict,
         dev_plan=_devplan_dict,
         rag_hits=rag_hits,

@@ -9,7 +9,7 @@ from typing import Any
 from orchestrator.trace import emit_trace
 
 from maf.agents._schema_guard import sha256_of_obj, stable_endpoint_id, stable_contract_id, normalize_resource_name
-from maf.agents.normalize_guard import ROLE_ALIAS_MAP
+from maf.agents.normalize_guard import resolve_persona_to_canonical
 from maf.agents.leaddev_domains import (
     resolve_domain,
     get_resource_fields,
@@ -72,12 +72,7 @@ def _validate_endpoint_roles(
     authz: list[str],
     allowed: set[str],
 ) -> list[str]:
-    """Phase 6: Filter endpoint authz roles against the canonical allowed set.
-
-    Roles not in `allowed` AND not in ROLE_ALIAS_MAP are dropped.
-    Pseudo auth markers (e.g. 'authenticated') are silently removed.
-    Returns the cleaned authz list (never empty — falls back to one canonical role).
-    """
+    """Phase 6: Canonicalize endpoint authz roles against the allowed role set."""
     if not allowed:
         return authz
     _pseudo_tokens = {
@@ -92,24 +87,44 @@ def _validate_endpoint_roles(
         "system",
     }
 
-    bad = [
-        r for r in authz
-        if r not in allowed and r.lower() not in ROLE_ALIAS_MAP and r.lower() not in _pseudo_tokens
-    ]
-    if bad:
-        logger.warning(
-            "endpoint_authz_role_not_allowed: endpoint=%s roles=%s",
-            endpoint_id, bad,
+    clean: list[str] = []
+    seen: set[str] = set()
+    bad: list[str] = []
+    for role in authz:
+        role_s = str(role or "").strip()
+        if not role_s:
+            continue
+        role_l = role_s.lower()
+        if role_l in _pseudo_tokens:
+            continue
+
+        resolved, _mapped, reason = resolve_persona_to_canonical(
+            raw_role=role_s,
+            allowed_roles=sorted(allowed),
         )
-    clean = [
-        r for r in authz
-        if r not in bad and r.lower() not in _pseudo_tokens
-    ]
-    if clean:
-        return clean
-    # Never emit pseudo roles into governance; pick a stable canonical fallback.
-    fallback = "Admin" if "Admin" in allowed else sorted(allowed)[0]
-    return [fallback]
+        if resolved in allowed:
+            k = resolved.lower()
+            if k in seen:
+                continue
+            seen.add(k)
+            clean.append(resolved)
+            continue
+
+        bad.append(role_s)
+        logger.warning(
+            "endpoint_authz_role_not_allowed: endpoint=%s role=%s reason=%s",
+            endpoint_id,
+            role_s,
+            reason,
+        )
+
+    if bad and not clean:
+        logger.warning(
+            "endpoint_authz_roles_dropped: endpoint=%s rejected=%s",
+            endpoint_id,
+            bad,
+        )
+    return clean
 
 
 # ── Standard fields every entity gets ─────────────────────────────────────────
@@ -291,6 +306,7 @@ def build_dev_plan(
     stories = list(stories or [])
     domain_str = (context_pack or {}).get("domain", "unknown")
     canon_domain = resolve_domain(domain_str)
+    _canonical_roles: set[str] = set((context_pack or {}).get("key_personas") or [])
 
     # ── Resource extraction from story title prefixes ─────────────────────────
     resources: set[str] = set()
@@ -385,6 +401,15 @@ def build_dev_plan(
             # Inject domain-specific extra roles (e.g. Pharmacist on prescription GET)
             extra_roles = get_extra_authz(domain_str, r, method)
             for er in extra_roles:
+                if _canonical_roles:
+                    resolved_er, _mapped_er, _reason_er = resolve_persona_to_canonical(
+                        raw_role=er,
+                        allowed_roles=sorted(_canonical_roles),
+                        domain_id=canon_domain,
+                    )
+                    if resolved_er in _canonical_roles and resolved_er not in authz:
+                        authz.append(resolved_er)
+                    continue
                 if er not in authz:
                     authz.append(er)
             req_schema = _request_schema(method, r, fields)
@@ -416,12 +441,27 @@ def build_dev_plan(
             ))
 
     # ── Audit log verification endpoint ──────────────────────────────────────
+    _audit_verify_authz: list[str] = ["Admin", "Compliance Officer"]
+    if _canonical_roles:
+        _audit_verify_authz = []
+        _audit_seen: set[str] = set()
+        for candidate in ["Hospital Admin", "Admin", "Auditor", "Compliance Officer"]:
+            resolved_candidate, _mapped_candidate, _reason_candidate = resolve_persona_to_canonical(
+                raw_role=candidate,
+                allowed_roles=sorted(_canonical_roles),
+                domain_id=canon_domain,
+            )
+            key = resolved_candidate.lower()
+            if resolved_candidate in _canonical_roles and key not in _audit_seen:
+                _audit_seen.add(key)
+                _audit_verify_authz.append(resolved_candidate)
+
     endpoints.append(ApiEndpoint(
         resource="audit-logs",
         method="GET",
         path="/audit-logs/verify",
         purpose="Verify audit log integrity: validates hash chain, returns first broken index if tampered",
-        authz=["Admin", "Compliance Officer"],
+        authz=_audit_verify_authz,
         request_schema={
             "from": "datetime (ISO 8601, start of verification window)",
             "to": "datetime (ISO 8601, end of verification window)",
@@ -572,8 +612,7 @@ def build_dev_plan(
         for ep in endpoints
     ]
 
-    # Phase 6: validate endpoint authz roles against context_pack.key_personas + ROLE_ALIAS_MAP
-    _canonical_roles: set[str] = set((context_pack or {}).get("key_personas") or [])
+    # Phase 6: validate endpoint authz roles against canonical context_pack.key_personas
     if _canonical_roles:
         endpoints = [
             ApiEndpoint(**{

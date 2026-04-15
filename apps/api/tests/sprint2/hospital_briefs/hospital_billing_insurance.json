@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Hospital Billing and Insurance Claims",
+    "scope": "System for invoice generation, service aggregation, payment collection, dues tracking, and insurance claim support.",
+    "constraints": [
+      "Billing adjustments must be auditable.",
+      "The system must support self-pay and insured patients."
+    ],
+    "domain_hint": "healthcare",
+    "roles": ["Billing Officer", "Patient", "Receptionist", "Hospital Admin"]
+  }
+}

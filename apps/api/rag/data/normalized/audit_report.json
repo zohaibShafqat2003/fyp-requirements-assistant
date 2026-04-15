@@ -1,10 +1,10 @@
 {
-  "input": "C:\\Users\\adenj\\OneDrive\\Pictures\\fyp-requirements-assistant\\apps\\api\\rag\\data\\raw\\stories2000+.jsonl",
+  "input": "C:\\Users\\DELL\\Documents\\fyp-requirements-assistant\\apps\\api\\rag\\data\\raw\\stories2000+.jsonl",
   "rows_total": 1496,
   "rows_normalized": 1486,
-  "rows_indexable": 1119,
+  "rows_indexable": 183,
   "quarantine_invalid": 0,
-  "quarantine_low_quality": 367,
+  "quarantine_low_quality": 1303,
   "quarantine_schema": 10,
   "missing_field_counts": {
     "id": 0,
@@ -19,101 +19,85 @@
   "persona_distribution_per_domain": {
     "hospital": [
       {
+        "persona": "nurse",
+        "count": 343
+      },
+      {
+        "persona": "doctor",
+        "count": 220
+      },
+      {
         "persona": "patient",
         "count": 127
       },
       {
-        "persona": "user",
-        "count": 125
+        "persona": "hospital admin",
+        "count": 106
       },
       {
-        "persona": "nurse",
-        "count": 124
+        "persona": "lab technician",
+        "count": 13
       },
       {
-        "persona": "healthcare provider",
-        "count": 115
+        "persona": "pharmacist",
+        "count": 7
       },
       {
-        "persona": "caregiver",
-        "count": 114
-      },
-      {
-        "persona": "doctor",
-        "count": 105
-      },
-      {
-        "persona": "medical staff",
-        "count": 104
-      },
-      {
-        "persona": "provider",
-        "count": 3
+        "persona": "billing officer",
+        "count": 1
       }
     ],
     "finance": [
       {
-        "persona": "investor",
-        "count": 93
+        "persona": "customer",
+        "count": 261
       },
       {
-        "persona": "customer",
-        "count": 91
+        "persona": "operations analyst",
+        "count": 117
       },
       {
         "persona": "loan officer",
-        "count": 86
+        "count": 112
       },
       {
-        "persona": "bank customer",
-        "count": 84
+        "persona": "compliance officer",
+        "count": 48
       },
       {
-        "persona": "account holder",
-        "count": 81
+        "persona": "auditor",
+        "count": 3
       },
       {
-        "persona": "financial advisor",
-        "count": 78
-      },
-      {
-        "persona": "user",
-        "count": 29
+        "persona": "relationship manager",
+        "count": 1
       }
     ],
     "ecommerce": [
       {
-        "persona": "store owner",
-        "count": 29
-      },
-      {
-        "persona": "buyer",
-        "count": 24
-      },
-      {
-        "persona": "vendor",
-        "count": 24
-      },
-      {
-        "persona": "shopper",
-        "count": 21
-      },
-      {
         "persona": "customer",
-        "count": 16
+        "count": 83
       },
       {
         "persona": "seller",
-        "count": 9
+        "count": 33
       },
       {
-        "persona": "user",
+        "persona": "inventory manager",
         "count": 4
+      },
+      {
+        "persona": "warehouse staff",
+        "count": 4
+      },
+      {
+        "persona": "customer support agent",
+        "count": 3
       }
     ]
   },
-  "exact_duplicate_ratio": 0.069705,
-  "near_duplicate_ratio": 0.024015,
+  "exact_duplicate_ratio": 0.076503,
+  "near_duplicate_ratio": 0.414201,
   "domain_distribution_before": {
     "e-commerce": 111,
     "ecommerce": 16,
@@ -127,12 +111,40 @@
   },
   "top_repeated_title_templates": [
     {
+      "template": "capture patient record",
+      "count": 178
+    },
+    {
+      "template": "triage emergency intake",
+      "count": 55
+    },
+    {
+      "template": "process patient record",
+      "count": 34
+    },
+    {
+      "template": "schedule appointment",
+      "count": 32
+    },
+    {
       "template": "apply for loan to track spending",
       "count": 25
     },
     {
       "template": "schedule appointment to improve security",
       "count": 24
+    },
+    {
+      "template": "update patient record",
+      "count": 24
+    },
+    {
+      "template": "record patient record",
+      "count": 23
+    },
+    {
+      "template": "validate prescription and medication dispense",
+      "count": 22
     },
     {
       "template": "download statements to track spending",
@@ -153,10 +165,6 @@
     {
       "template": "view account balance to save time",
       "count": 18
-    },
-    {
-      "template": "patient care handling for compliance",
-      "count": 17
     },
     {
       "template": "view account balance to meet financial goals",
@@ -181,30 +189,6 @@
     {
       "template": "download statements to meet financial goals",
       "count": 15
-    },
-    {
-      "template": "health data management for care improvement",
-      "count": 15
-    },
-    {
-      "template": "medical information processing for care improvement",
-      "count": 15
-    },
-    {
-      "template": "schedule appointment to track spending",
-      "count": 15
-    },
-    {
-      "template": "transfer funds to improve security",
-      "count": 15
-    },
-    {
-      "template": "transfer funds to meet financial goals",
-      "count": 15
-    },
-    {
-      "template": "download statements to save time",
-      "count": 14
     }
   ],
   "top_repeated_body_templates": [

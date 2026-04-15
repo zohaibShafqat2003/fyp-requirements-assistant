@@ -1,21 +1,23 @@
 {
-  "input_rows": 1016,
+  "input_rows": 99,
+  "missing_domain_rows": 0,
+  "unsupported_domain_rows": 0,
   "domains": {
     "hospital": {
-      "total": 547,
-      "gold": 442,
-      "silver": 105
+      "total": 66,
+      "gold": 30,
+      "silver": 36
     },
     "finance": {
-      "total": 362,
-      "gold": 78,
-      "silver": 284
+      "total": 30,
+      "gold": 22,
+      "silver": 8
     },
     "ecommerce": {
-      "total": 107,
-      "gold": 50,
-      "silver": 57
+      "total": 3,
+      "gold": 0,
+      "silver": 3
     }
   },
-  "output_root": "C:\\Users\\adenj\\OneDrive\\Pictures\\fyp-requirements-assistant\\apps\\api\\rag\\data"
+  "output_root": "C:\\Users\\DELL\\Documents\\fyp-requirements-assistant\\apps\\api\\rag\\data"
 }

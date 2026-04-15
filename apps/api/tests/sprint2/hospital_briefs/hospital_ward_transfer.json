@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Ward Transfer and Bed Management",
+    "scope": "System for patient bed assignment, ward transfer requests, occupancy tracking, and handoff coordination.",
+    "constraints": [
+      "Only authorized staff may approve bed changes.",
+      "All transfers must be logged."
+    ],
+    "domain_hint": "healthcare",
+    "roles": ["Nurse", "Doctor", "Hospital Admin"]
+  }
+}

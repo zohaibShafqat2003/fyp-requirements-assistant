@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Discharge and Follow-Up Care Coordination",
+    "scope": "System for discharge approvals, discharge summary generation, medication instructions, follow-up appointments, and patient reminders.",
+    "constraints": [
+      "Discharge summaries must be available to authorized users.",
+      "Follow-up reminders should be trackable."
+    ],
+    "domain_hint": "healthcare",
+    "roles": ["Doctor", "Nurse", "Patient", "Receptionist"]
+  }
+}

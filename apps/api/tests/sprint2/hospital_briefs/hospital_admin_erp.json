@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Hospital Operations and Administration ERP",
+    "scope": "Integrated hospital operations platform covering registration, appointments, admissions, lab, pharmacy, billing, reporting, and user administration.",
+    "constraints": [
+      "The system must support multiple departments.",
+      "Role-based dashboards are required."
+    ],
+    "domain_hint": "healthcare",
+    "roles": ["Hospital Admin", "Receptionist", "Doctor", "Nurse", "Lab Technician", "Pharmacist", "Billing Officer"]
+  }
+}

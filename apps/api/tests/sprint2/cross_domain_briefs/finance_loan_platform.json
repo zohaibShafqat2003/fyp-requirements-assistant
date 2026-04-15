@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Digital Loan Origination and Account Management",
+    "scope": "System for loan application intake, document verification, approval workflows, account balance review, repayment schedules, and audit tracking.",
+    "constraints": [
+      "Must support applicants, loan officers, and compliance staff.",
+      "Financial records must be auditable."
+    ],
+    "domain_hint": "finance",
+    "roles": ["Applicant", "Loan Officer", "Compliance Officer", "Account Holder"]
+  }
+}

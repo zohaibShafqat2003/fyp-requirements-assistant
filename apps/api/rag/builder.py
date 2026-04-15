@@ -53,10 +53,15 @@ class ChunkInput(TypedDict):
     chunk_id: str
     text: str
     body: str
+    original_title: str
     title: str
     domain: str
     journey: str
     persona: str
+    keywords: List[str]
+    business_object: str
+    module: str
+    capability_group: str
     tags: List[str]
     source: Optional[str]
     glossary_version: str
@@ -435,10 +440,15 @@ class FaissIndexBuilder:
                 "chunk_id": c["chunk_id"],
                 "text": c["text"],
                 "body": c["body"],
+                "original_title": c["original_title"],
                 "title": c["title"],
                 "domain": c["domain"],
                 "journey": c["journey"],
                 "persona": c["persona"],
+                "keywords": c.get("keywords", []),
+                "business_object": c.get("business_object", ""),
+                "module": c.get("module", ""),
+                "capability_group": c.get("capability_group", ""),
                 "tags": c["tags"],
                 "source": c["source"],
                 "glossary_version": c["glossary_version"],
@@ -526,24 +536,43 @@ def load_stories_as_chunks(
     This is a helper for the ingest pipeline.
     """
     chunks: List[ChunkInput] = []
+    seen_chunk_ids: set[str] = set()
+    seen_content_hashes: set[str] = set()
+    duplicate_chunk_ids = 0
+    duplicate_content = 0
     
     with open(stories_path, "r", encoding="utf-8") as f:
         for line_num, line in enumerate(f, 1):
             if not line.strip():
                 continue
-            
+
             data = json.loads(line)
             story_id = str(data.get("id", "")).strip()
             if not story_id:
                 continue
+
             story_domain = str(data.get("domain") or domain).strip().lower()
             story_journey = str(data.get("journey") or "general").strip()
             story_persona = str(data.get("persona") or "").strip()
             story_title = str(data.get("title") or "").strip()
+            story_original_title = str(data.get("original_title") or story_title).strip()
             story_body_raw = str(data.get("body") or data.get("story") or "").strip()
+            story_text = str(data.get("story_text") or data.get("story") or story_body_raw).strip()
+            story_summary = str(data.get("summary") or "").strip()
+            story_business_objective = str(data.get("business_objective") or "").strip()
+            story_doc_kind = str(data.get("doc_kind") or "user_story").strip()
+
             story_tags = data.get("tags") or []
+            story_keywords = data.get("keywords") or []
             if not isinstance(story_tags, list):
                 story_tags = [str(story_tags)]
+            if not isinstance(story_keywords, list):
+                story_keywords = [str(story_keywords)]
+
+            story_business_object = str(data.get("business_object") or "").strip()
+            story_module = str(data.get("module") or "").strip()
+            story_capability_group = str(data.get("capability_group") or "").strip()
+
             story_source = data.get("source")
             source_quality = str(data.get("source_quality") or "rich").strip().lower()
             schema_variant = str(data.get("schema_variant") or "canonical").strip().lower()
@@ -559,15 +588,98 @@ def load_stories_as_chunks(
             quality_weight = quality_weight_for_tier(quality_tier)
             ranking_penalty = round(1.0 - quality_weight, 6)
             grounding_ready = bool(indexable and bool(story_title) and bool(story_body_raw))
-            
-            # Normalize text
-            normalized_body, _ = normalize_text(
+
+            # Enforce one-story-per-chunk minimum shape and skip malformed stories.
+            if not all([story_id, story_domain, story_journey, story_persona, story_title]):
+                continue
+
+            normalized_body, normalized_terms = normalize_text(
                 story_body_raw,
                 domain,
                 glossary,
             )
-            
-            # Compute content hash
+
+            if not story_keywords:
+                story_keywords = normalized_terms[:12]
+
+            compact_ac = data.get("acceptance_criteria") or []
+            if not isinstance(compact_ac, list):
+                compact_ac = [compact_ac]
+            compact_flow = data.get("process_flow") or []
+            if not isinstance(compact_flow, list):
+                compact_flow = [compact_flow]
+
+            ac_text = " | ".join(str(x).strip() for x in compact_ac if str(x).strip())
+            flow_text = " | ".join(str(x).strip() for x in compact_flow if str(x).strip())
+            keywords_text = " | ".join(str(k).strip() for k in story_keywords if str(k).strip())
+            tags_text = " | ".join(str(t).strip() for t in story_tags if str(t).strip())
+            role_signal = f"{story_persona} | {story_persona}" if story_persona else ""
+            journey_signal = f"{story_journey} | {story_journey}" if story_journey else ""
+
+            # Structured sections improve semantic separation for dense retrieval.
+            text_sections = [
+                "ORIGINAL TITLE:",
+                story_original_title,
+                "",
+                "NORMALIZED TITLE:",
+                story_title,
+                "",
+                "TITLE:",
+                story_title,
+                "",
+                "ROLE:",
+                story_persona,
+                "",
+                "ROLE_SIGNAL:",
+                role_signal,
+                "",
+                "JOURNEY:",
+                story_journey,
+                "",
+                "JOURNEY_SIGNAL:",
+                journey_signal,
+                "",
+                "DOC_KIND:",
+                story_doc_kind,
+                "",
+                "OBJECTIVE:",
+                story_business_objective,
+                "",
+                "SUMMARY:",
+                story_summary,
+                "",
+                "STORY:",
+                story_text,
+                "",
+                "NORMALIZED_STORY:",
+                normalized_body,
+                "",
+                "PROCESS FLOW:",
+                flow_text,
+                "",
+                "ACCEPTANCE CRITERIA:",
+                ac_text,
+                "",
+                "KEYWORDS:",
+                keywords_text,
+                "",
+                "TAGS:",
+                tags_text,
+                "",
+                "BUSINESS_OBJECT:",
+                story_business_object,
+                "",
+                "MODULE:",
+                story_module,
+                "",
+                "CAPABILITY_GROUP:",
+                story_capability_group,
+                "",
+                "DOMAIN:",
+                story_domain,
+            ]
+            enriched_text = "\n".join(str(s) for s in text_sections).strip()
+
             key = "|".join([
                 story_domain,
                 story_journey,
@@ -576,16 +688,32 @@ def load_stories_as_chunks(
                 story_body_raw,
             ])
             content_hash = compute_sha256_bytes(key.encode("utf-8"))
-            
+            chunk_id = f"{domain}#{story_id}"
+
+            if chunk_id in seen_chunk_ids:
+                duplicate_chunk_ids += 1
+                continue
+            if content_hash in seen_content_hashes:
+                duplicate_content += 1
+                continue
+
+            seen_chunk_ids.add(chunk_id)
+            seen_content_hashes.add(content_hash)
+
             chunk: ChunkInput = {
                 "id": story_id,
-                "chunk_id": f"{domain}#{story_id}",
-                "text": normalized_body,
+                "chunk_id": chunk_id,
+                "text": enriched_text,
                 "body": normalized_body,
+                "original_title": story_original_title,
                 "title": story_title,
                 "domain": story_domain,
                 "journey": story_journey,
                 "persona": story_persona,
+                "keywords": [str(k).strip() for k in story_keywords if str(k).strip()],
+                "business_object": story_business_object,
+                "module": story_module,
+                "capability_group": story_capability_group,
                 "tags": [str(t) for t in story_tags],
                 "source": str(story_source) if story_source is not None else None,
                 "glossary_version": glossary.glossary_version,
@@ -600,6 +728,12 @@ def load_stories_as_chunks(
                 "grounding_ready": grounding_ready,
             }
             chunks.append(chunk)
+
+    if duplicate_chunk_ids or duplicate_content:
+        print(
+            f"Skipped duplicates while loading {stories_path.name} for {domain}: "
+            f"duplicate_chunk_id={duplicate_chunk_ids}, duplicate_content={duplicate_content}"
+        )
     
     return chunks
 

@@ -2,7 +2,7 @@
 
 > **Status:** ✅ Implemented — All phases complete  
 > **Location:** `docs/ui/UI_Implementation_Guide.md`  
-> **Last Updated:** 2026-03-04
+> **Last Updated:** 2026-04-14
 
 ---
 
@@ -15,6 +15,19 @@
 5. [MAF/AF Alignment Fixes (pre-requisite)](#mafaf-alignment-fixes-pre-requisite)
 6. [Data Contracts](#data-contracts)
 7. [Deliverables Checklist](#deliverables-checklist)
+
+---
+
+## Reality Sync (2026-04-14)
+
+This guide contains historical V1 examples. The current codebase uses V2 as primary.
+
+- Current submit contract: `POST /maf/hello` with `{ "rich_brief": RichBrief }`
+- Legacy fallback still supported: `{ "brief": Brief }`
+- Compiler source of truth: `apps/ui/src/lib/intake/compilerV2.ts` (`compileRichBrief`)
+- API client source of truth: `packages/client/src/api.ts` (`startMafRun`)
+- Pipeline console tabs now: `Live Stream`, `Live State`, `Checkpoint JSON`, `Metadata`
+- `Prompt Hash` tab is removed from current runtime UI
 
 ---
 
@@ -42,20 +55,31 @@ UI adapts to the existing MAF entrypoint as-is.
 | `apps/ui/src/styles/**` | DB / checkpoints / storage code |
 | `packages/client/src/api.ts` | — |
 
-### Rule 3 — Form is UI-structured, submission stays `BriefInput` 🔒
+### Rule 3 — Form is UI-structured, submission stays `RichBrief` (V2) 🔒
 
 The wizard collects rich info, but the final payload sent to backend **must always be:**
 
 ```json
 {
-  "title": "...",
-  "scope": "...",
-  "constraints": ["..."],
-  "domain_hint": "healthcare|finance|ecommerce|null"
+  "rich_brief": {
+    "schema_version": "v2",
+    "title": "...",
+    "primary_objective": "...",
+    "scope": "...",
+    "domain": "healthcare|finance|ecommerce|...",
+    "roles": ["..."],
+    "capabilities": [],
+    "constraints": ["..."],
+    "quality_flags": {},
+    "output_pack": "...",
+    "depth": "...",
+    "max_stories": 30,
+    "success_metrics": []
+  }
 }
 ```
 
-The wizard is purely a UX upgrade. The backend sees the same shape it expects today.
+The wizard is purely a UX upgrade. Backend still supports legacy brief shape for compatibility.
 
 ### Rule 4 — Structured fields compile deterministically into `scope` + `constraints` 🔒
 
@@ -144,10 +168,10 @@ These defaults reduce hallucination and improve output reliability.
 ### Fix 1 — `packages/client/src/api.ts`
 Delete `createSession` and `startRun`. Add:
 ```ts
-export async function startMafRun(brief: BriefInput) {
+export async function startMafRun(richBrief: RichBrief) {
   const resp = await request<OkEnvelope<{ run_id: string; session_id: string }>>(
     "/maf/hello",
-    { method: "POST", body: JSON.stringify({ brief }) }
+    { method: "POST", body: JSON.stringify({ rich_brief: richBrief }) }
   );
   return resp.data;
 }
@@ -162,7 +186,7 @@ await startRun(session.session_id, brief);
 router.push(`/run/${session.session_id}`);
 
 // NEW:
-const { run_id } = await startMafRun(brief);  // ← run_id, not session_id
+const { run_id } = await startMafRun(richBrief);  // ← run_id, not session_id
 router.push(`/run/${run_id}`);
 ```
 
@@ -205,7 +229,7 @@ export interface GlobalQualitySummary {
 
 ## Phase UI-1 — Build Wizard (no backend)
 
-> **Goal:** Full stepper UI works and shows compiled `BriefInput` JSON in review step — no backend calls yet.
+> **Goal:** Full stepper UI works and shows compiled `RichBrief` JSON in review step — no backend calls yet.
 
 ### Files to create
 
@@ -250,7 +274,7 @@ Following `RequirementsIntakeV1`, here is what each step collects:
 | 5 Data & Compliance | data classes (pills), audit, retention | pills not checkboxes (reduces bias) |
 | 6 Quality & Risk | top 3 attributes max enforced, delivery pref | `MultiSelectChips` with max=3 |
 | 7 Custom Needs | free text + chips → structured intents | keyword match stays UI-side |
-| 8 Review & Submit | shows compiled `BriefInput` JSON + copy button | no backend call yet |
+| 8 Review & Submit | shows compiled `RichBrief` JSON + copy button | no backend call yet |
 
 ### Acceptance criteria ✅ — All complete
 
@@ -275,10 +299,10 @@ Following `RequirementsIntakeV1`, here is what each step collects:
 - **Remove** `createSession`, `startRun`
 - **Add:**
 ```ts
-export async function startMafRun(brief: BriefInput) {
+export async function startMafRun(richBrief: RichBrief) {
   const resp = await request<OkEnvelope<{ run_id: string; session_id: string }>>(
     "/maf/hello",
-    { method: "POST", body: JSON.stringify({ brief }) }
+    { method: "POST", body: JSON.stringify({ rich_brief: richBrief }) }
   );
   return resp.data;
 }
@@ -296,6 +320,8 @@ export async function startMafRun(brief: BriefInput) {
 - On error: show error message with `run_id` if available (crash recovery hint)
 
 ### Compiler functions (`lib/intake/compiler.ts`) ✅ Implemented
+
+Current V2 path uses `lib/intake/compilerV2.ts` and `compileRichBrief(intake)`.
 
 > **Note:** All compiler functions take the full `RequirementsIntake` object — not split arguments. Constraints are **conditionally gated** (nothing fires unless explicitly triggered), sorted alphabetically, and deduped via `Set`.
 

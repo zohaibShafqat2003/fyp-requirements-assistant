@@ -72,3 +72,49 @@ journeys:
       - "inpatient"
       - "bed"
 
+  - id: emergency_intake
+    name: "Emergency Intake and Triage"
+    description: "Rapid emergency intake, triage prioritization, and urgent assignment workflow."
+    verbs:
+      - "emergency"
+      - "triage"
+      - "severity"
+      - "urgent"
+      - "critical"
+      - "rapid intake"
+
+  - id: followup_referral
+    name: "Discharge and Follow-Up"
+    description: "Discharge instructions, follow-up planning, and referral tracking."
+    verbs:
+      - "follow-up"
+      - "follow up"
+      - "referral"
+      - "reminder"
+      - "discharge summary"
+      - "aftercare"
+
+  - id: approvals_compliance
+    name: "Audit, Consent, and Compliance"
+    description: "Consent capture, access auditing, and compliance reporting for sensitive operations."
+    verbs:
+      - "consent"
+      - "audit"
+      - "audit logging"
+      - "compliance"
+      - "privacy"
+      - "access control"
+      - "traceable"
+      - "department administration"
+      - "reporting dashboard"
+
+  - id: hospital_admin_erp
+    name: "Hospital Operations Administration"
+    description: "Cross-department operations and administrative orchestration across HMS modules."
+    verbs:
+      - "operations platform"
+      - "multiple departments"
+      - "role-based dashboards"
+      - "user administration"
+      - "integrated hospital operations"
+

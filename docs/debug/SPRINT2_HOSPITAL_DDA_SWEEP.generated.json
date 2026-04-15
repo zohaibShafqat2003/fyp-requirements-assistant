@@ -1,0 +1,135 @@
+[
+  {
+    "file": "hospital_admin_erp.json",
+    "domain_id": "hospital",
+    "journey": "hospital_admin_erp",
+    "confidence": 0.9,
+    "evidence": [
+      "hospital",
+      "admission",
+      "pharmacy",
+      "lab",
+      "appointment"
+    ],
+    "rationale": "Domain selected using domain_hint='healthcare'."
+  },
+  {
+    "file": "hospital_billing_insurance.json",
+    "domain_id": "hospital",
+    "journey": "billing",
+    "confidence": 0.9,
+    "evidence": [
+      "patient",
+      "hospital",
+      "insurance",
+      "audit"
+    ],
+    "rationale": "Domain selected using domain_hint='healthcare'."
+  },
+  {
+    "file": "hospital_compliance.json",
+    "domain_id": "hospital",
+    "journey": "approvals_compliance",
+    "confidence": 0.9,
+    "evidence": [
+      "patient",
+      "hospital",
+      "consent",
+      "audit"
+    ],
+    "rationale": "Domain selected using domain_hint='healthcare'."
+  },
+  {
+    "file": "hospital_discharge_followup.json",
+    "domain_id": "hospital",
+    "journey": "followup_referral",
+    "confidence": 0.9,
+    "evidence": [
+      "patient",
+      "discharge",
+      "lab",
+      "appointment"
+    ],
+    "rationale": "Domain selected using domain_hint='healthcare'."
+  },
+  {
+    "file": "hospital_emergency.json",
+    "domain_id": "hospital",
+    "journey": "emergency_intake",
+    "confidence": 0.9,
+    "evidence": [
+      "patient",
+      "doctor",
+      "triage",
+      "emergency",
+      "admission"
+    ],
+    "rationale": "Domain selected using domain_hint='healthcare'."
+  },
+  {
+    "file": "hospital_inpatient.json",
+    "domain_id": "hospital",
+    "journey": "ipd",
+    "confidence": 0.9,
+    "evidence": [
+      "patient",
+      "admission",
+      "discharge",
+      "ward",
+      "audit"
+    ],
+    "rationale": "Domain selected using domain_hint='healthcare'."
+  },
+  {
+    "file": "hospital_lab.json",
+    "domain_id": "hospital",
+    "journey": "labs",
+    "confidence": 0.9,
+    "evidence": [
+      "patient",
+      "clinic",
+      "hospital",
+      "lab"
+    ],
+    "rationale": "Domain selected using domain_hint='healthcare'."
+  },
+  {
+    "file": "hospital_opd.json",
+    "domain_id": "hospital",
+    "journey": "opd",
+    "confidence": 0.9,
+    "evidence": [
+      "patient",
+      "doctor",
+      "nurse",
+      "hospital",
+      "opd",
+      "appointment"
+    ],
+    "rationale": "Domain selected using domain_hint='healthcare'."
+  },
+  {
+    "file": "hospital_pharmacy.json",
+    "domain_id": "hospital",
+    "journey": "pharmacy",
+    "confidence": 0.9,
+    "evidence": [
+      "hospital",
+      "pharmacy",
+      "lab",
+      "prescription"
+    ],
+    "rationale": "Domain selected using domain_hint='healthcare'."
+  },
+  {
+    "file": "hospital_ward_transfer.json",
+    "domain_id": "hospital",
+    "journey": "ipd",
+    "confidence": 0.9,
+    "evidence": [
+      "patient",
+      "ward"
+    ],
+    "rationale": "Domain selected using domain_hint='healthcare'."
+  }
+]

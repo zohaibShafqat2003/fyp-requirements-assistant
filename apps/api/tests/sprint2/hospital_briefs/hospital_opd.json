@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Hospital OPD Appointment and Queue Management",
+    "scope": "System for outpatient registration, doctor scheduling, appointment booking, token queues, consultation notes, and follow-up planning.",
+    "constraints": [
+      "Must support front desk staff, doctors, nurses, and patients.",
+      "Must handle both pre-booked appointments and walk-in patients."
+    ],
+    "domain_hint": "healthcare",
+    "roles": ["Patient", "Doctor", "Nurse", "Receptionist"]
+  }
+}

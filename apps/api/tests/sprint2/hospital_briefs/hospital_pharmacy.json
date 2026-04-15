@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Hospital Pharmacy Prescription and Dispensing",
+    "scope": "System for prescription receipt, medicine availability checks, dispensing, stock warning, and dispense history tracking.",
+    "constraints": [
+      "Prescription changes must be logged.",
+      "Dispensing should only occur against valid prescriptions."
+    ],
+    "domain_hint": "healthcare",
+    "roles": ["Doctor", "Pharmacist", "Patient", "Hospital Admin"]
+  }
+}

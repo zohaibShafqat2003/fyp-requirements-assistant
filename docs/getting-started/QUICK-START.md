@@ -241,10 +241,10 @@ pnpm install
 
 ## Next Steps
 
-- Read [README.md](README.md) for project overview
-- Read [ARCHITECTURE.md](ARCHITECTURE.md) for system design
-- Read [PROGRESS.md](PROGRESS.md) for implementation status
-- Check [docs/](docs/) for layer-specific documentation
+- Read [README.md](../../README.md) for project overview
+- Read [ARCHITECTURE.md](../architecture/ARCHITECTURE.md) for system design
+- Read [PROGRESS.md](../progress/PROGRESS.md) for implementation status
+- Check [docs/](../) for layer-specific documentation
 
 ---
 

@@ -6,7 +6,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from rag.scripts._pipeline_common import write_jsonl
+from rag.scripts._pipeline_common import normalize_text_det, write_jsonl
 
 
 def _load_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -27,24 +27,41 @@ def run_exact_dedupe(normalized_dir: Path) -> dict[str, Any]:
     indexable = [r for r in rows if bool(r.get("indexable"))]
     non_indexable = [r for r in rows if not bool(r.get("indexable"))]
 
-    groups: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    groups: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for r in indexable:
-        key = (str(r.get("domain")), str(r.get("journey")), str(r.get("content_signature")))
+        # Phase C exact key: domain + persona + journey + normalized_title + story/content hash
+        key = (
+            str(r.get("domain") or "").strip().lower(),
+            str(r.get("persona") or "").strip().lower(),
+            str(r.get("journey") or "").strip().lower(),
+            normalize_text_det(str(r.get("title") or "")),
+            str(r.get("content_signature") or "").strip(),
+        )
         groups[key].append(r)
 
     kept: list[dict[str, Any]] = []
     duplicates: list[dict[str, Any]] = []
 
+    def score_row(record: dict[str, Any]) -> tuple[Any, ...]:
+        metadata_fill = sum(
+            1
+            for k in ["journey", "persona", "module", "capability_group", "business_object", "keywords"]
+            if bool(str(record.get(k) or "").strip())
+        )
+        return (
+            float(record.get("completeness_score", 0.0)),
+            len(record.get("acceptance_criteria") or []),
+            1 if str(record.get("quality_tier") or "").lower() == "gold" else 0,
+            len(normalize_text_det(str(record.get("title") or ""))),
+            len(record.get("process_flow") or []),
+            metadata_fill,
+            1 if str(record.get("source_quality", "rich")) == "rich" else 0,
+            str(record.get("id", "")),
+        )
+
     for key in sorted(groups.keys()):
         records = groups[key]
-        records_sorted = sorted(
-            records,
-            key=lambda r: (
-                -float(r.get("completeness_score", 0.0)),
-                0 if str(r.get("source_quality", "rich")) == "rich" else 1,
-                str(r.get("id", "")),
-            ),
-        )
+        records_sorted = sorted(records, key=score_row, reverse=True)
         rep = records_sorted[0]
         kept.append(rep)
         for dup in records_sorted[1:]:

@@ -11,6 +11,7 @@ import af.runtime as af_runtime
 
 from maf.agents.uiux_agent import build_uiux_pack, _build_ui_contracts
 from maf.agents.story_selector import select_screens_round_robin, UIUX_MAX_SCREENS
+from maf.agents.normalize_guard import resolve_persona_to_canonical
 from maf.state.contracts import UIUXPack, ScreenSpec
 
 from .base import AgentResult, BaseAFAgent, af_mock_mode, run_with_schema, stable_json
@@ -94,6 +95,36 @@ async def run_uiux_agent_af(
         if str(r).strip()
     })
     _allowed_roles_text = ", ".join(_allowed_roles) if _allowed_roles else "(none provided)"
+
+    def _canonicalize_roles(raw_roles: list[str]) -> tuple[list[str], int, int]:
+        """Canonicalize UIUX role lists to allowed canonical roles only."""
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        mapped_count = 0
+        dropped_count = 0
+        _domain = str((context_pack or {}).get("domain") or (domain_pack or {}).get("domain") or "")
+
+        for raw in list(raw_roles or []):
+            role_text = str(raw or "").strip()
+            if not role_text:
+                continue
+            resolved, was_mapped, _reason = resolve_persona_to_canonical(
+                raw_role=role_text,
+                allowed_roles=_allowed_roles,
+                domain_id=_domain,
+            )
+            if was_mapped:
+                mapped_count += 1
+            if _allowed_roles and resolved not in _allowed_roles:
+                dropped_count += 1
+                continue
+            key = resolved.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            cleaned.append(resolved)
+
+        return cleaned, mapped_count, dropped_count
 
     if af_mock_mode():
         # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
@@ -260,6 +291,45 @@ async def run_uiux_agent_af(
         if not output_pack.ui_contracts:
             output_pack = output_pack.model_copy(
                 update={"ui_contracts": _build_ui_contracts(fixed_screens)}
+            )
+
+        # 4. Canonicalize permissions for screens and UI contracts.
+        screen_role_maps = 0
+        screen_role_drops = 0
+        fixed_screens_2: list[ScreenSpec] = []
+        for sc in list(output_pack.screens or []):
+            _clean, _mapped, _dropped = _canonicalize_roles(list(sc.permissions_required or []))
+            screen_role_maps += _mapped
+            screen_role_drops += _dropped
+            fixed_screens_2.append(sc.model_copy(update={"permissions_required": _clean}))
+
+        fixed_contracts = []
+        contract_role_maps = 0
+        contract_role_drops = 0
+        for ctr in list(output_pack.ui_contracts or []):
+            _clean, _mapped, _dropped = _canonicalize_roles(list(ctr.permissions_required or []))
+            contract_role_maps += _mapped
+            contract_role_drops += _dropped
+            fixed_contracts.append(ctr.model_copy(update={"permissions_required": _clean}))
+
+        output_pack = output_pack.model_copy(
+            update={"screens": fixed_screens_2, "ui_contracts": fixed_contracts}
+        )
+
+        if (screen_role_maps + contract_role_maps + screen_role_drops + contract_role_drops) > 0:
+            await emit_trace(
+                db=db,
+                session_id=session_id,
+                run_id=run_id,
+                agent="af",
+                type="uiux.permissions_canonicalized",
+                data={
+                    "screen_role_mapped_count": screen_role_maps,
+                    "screen_role_dropped_count": screen_role_drops,
+                    "contract_role_mapped_count": contract_role_maps,
+                    "contract_role_dropped_count": contract_role_drops,
+                },
+                node_id=node_id,
             )
 
 

@@ -1,0 +1,22 @@
+{
+  "finance": {
+    "run_id": "20b29bd5-b4d5-44fe-89f1-9cdb59ee3f80",
+    "session_id": "13cc78c8-fb93-4491-a435-55b875ce0c27",
+    "domain_pack": {
+      "domain_id": "finance",
+      "domain": "Finance Platform",
+      "journey": "lending",
+      "confidence": 0.9
+    }
+  },
+  "ecommerce": {
+    "run_id": "3f89ac63-01e2-4f2e-9a75-e3f7a573241e",
+    "session_id": "66f4f711-2093-48b2-94dc-dcc76181e2d8",
+    "domain_pack": {
+      "domain_id": "ecommerce",
+      "domain": "E-commerce Platform",
+      "journey": "checkout",
+      "confidence": 0.9
+    }
+  }
+}

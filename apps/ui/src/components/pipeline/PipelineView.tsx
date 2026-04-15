@@ -12,6 +12,8 @@ import { usePipelineSSE } from "@/hooks/usePipelineSSE";
 import { useRunStatus } from "@/hooks/useRunStatus";
 import { useCheckpoints } from "@/hooks/useCheckpoints";
 import { useNodeDebugState } from "@/hooks/useNodeDebugState";
+import { useNodeDebugDiff } from "@/hooks/useNodeDebugDiff";
+import { useNodeDebugRag } from "@/hooks/useNodeDebugRag";
 import { useDebugStateSSE } from "@/hooks/useDebugStateSSE";
 import { NODE_META, PIPELINE_NODES } from "@/types/pipeline";
 
@@ -34,6 +36,9 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
 
   const checkpoints = useCheckpoints(runId, apiBase, !isDone);
   const debugState = useNodeDebugState(runId, apiBase);
+  const debugDiff = useNodeDebugDiff(runId, apiBase);
+  const debugRag = useNodeDebugRag(runId, apiBase);
+  const [activeDebugTab, setActiveDebugTab] = useState<"state" | "diff" | "rag">("state");
   // Always track the running node's live state; user-selected node takes priority
   const runningNodeId = nodes.find(n => n.status === "running")?.id ?? null;
   const liveDebugState = useDebugStateSSE(runId, apiBase, selectedNodeId ?? runningNodeId);
@@ -126,7 +131,11 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
   function handleSelectNode(id: string) {
     setSelectedNodeId(id);
     const hasCheckpoint = checkpoints.some(c => c.node_id === id);
-    if (hasCheckpoint) debugState.load(id);
+    if (hasCheckpoint) {
+      debugState.load(id);
+      debugDiff.load(id);
+      debugRag.load(id);
+    }
   }
 
   const latestCheckpoint = checkpoints.at(-1) ?? null;
@@ -209,6 +218,67 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
               </button>
             )}
           </div>
+
+          {selectedNodeId && (
+            <div
+              className="shrink-0 px-4 py-3"
+              style={{ borderBottom: "1px solid rgba(255,255,255,0.07)", backgroundColor: "rgba(255,255,255,0.02)" }}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-[11px] font-semibold text-text-2">Debug Inspector: {selectedNodeId}</p>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setActiveDebugTab("state")}
+                    className={`text-[10px] px-2 py-1 rounded ${activeDebugTab === "state" ? "bg-white/15 text-white" : "text-text-5"}`}
+                  >
+                    State
+                  </button>
+                  <button
+                    onClick={() => setActiveDebugTab("diff")}
+                    className={`text-[10px] px-2 py-1 rounded ${activeDebugTab === "diff" ? "bg-white/15 text-white" : "text-text-5"}`}
+                  >
+                    Diff
+                  </button>
+                  <button
+                    onClick={() => setActiveDebugTab("rag")}
+                    className={`text-[10px] px-2 py-1 rounded ${activeDebugTab === "rag" ? "bg-white/15 text-white" : "text-text-5"}`}
+                  >
+                    RAG
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-h-52 overflow-auto rounded border border-white/10 bg-black/30 p-2">
+                {activeDebugTab === "state" && (
+                  <pre className="text-[10px] text-slate-200 whitespace-pre-wrap">
+                    {debugState.loading
+                      ? "Loading state..."
+                      : debugState.error
+                        ? debugState.error
+                        : JSON.stringify(debugState.data, null, 2)}
+                  </pre>
+                )}
+                {activeDebugTab === "diff" && (
+                  <pre className="text-[10px] text-slate-200 whitespace-pre-wrap">
+                    {debugDiff.loading
+                      ? "Loading diff..."
+                      : debugDiff.error
+                        ? debugDiff.error
+                        : JSON.stringify(debugDiff.data, null, 2)}
+                  </pre>
+                )}
+                {activeDebugTab === "rag" && (
+                  <pre className="text-[10px] text-slate-200 whitespace-pre-wrap">
+                    {debugRag.loading
+                      ? "Loading rag evidence..."
+                      : debugRag.error
+                        ? debugRag.error
+                        : JSON.stringify(debugRag.data, null, 2)}
+                  </pre>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Feed — min-h-0 + flex-col so inner overflow-y-auto can scroll */}
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">

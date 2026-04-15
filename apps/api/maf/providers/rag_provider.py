@@ -26,6 +26,20 @@ def _phase_key(node_id: str) -> str:
     return f"phase:{node_id}"
 
 
+def _is_domain_coverage_error(exc: Exception) -> bool:
+    """Return True when RAG failure is due to unavailable domain coverage.
+
+    Sprint 2 allows fail-open behavior for domains that are not indexed yet
+    so cross-domain regression checks can continue while RAG quality is
+    deferred to Sprint 3.
+    """
+    msg = str(exc or "").lower()
+    return (
+        "unsupported domain" in msg
+        or "is not available in loaded glossary domains" in msg
+    )
+
+
 _DEFAULT_NODE_RETRIEVAL_POLICY: dict[str, dict[str, Any]] = {
     "System_Analyze": {
         "k": 10,
@@ -178,16 +192,60 @@ async def inject_rag(
     query_hash = _sha256_hex(query_norm)
 
     t0 = perf_counter()
-    out = await rag_search_fn(
-        db=db,
-        session_id=session_id,
-        run_id=run_id,
-        node_id=str(node_id),
-        domain=domain_norm,
-        query=query,
-        k=k,
-        pinned_manifest_hash=getattr(getattr(state, "pins", None), "rag_manifest_hash", None),
-    )
+    try:
+        out = await rag_search_fn(
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
+            node_id=str(node_id),
+            domain=domain_norm,
+            query=query,
+            k=k,
+            pinned_manifest_hash=getattr(getattr(state, "pins", None), "rag_manifest_hash", None),
+        )
+    except Exception as exc:
+        msg = str(exc or "")
+        if not _is_domain_coverage_error(exc):
+            raise
+
+        # Domain coverage can lag behind DDA routing. Keep pipeline running
+        # with explicit warning and deterministic empty evidence for this step.
+        rag_hits = RagHits(query=query, k=k, hits=[])
+        if isinstance(rag_by_step, dict):
+            rag_by_step[key] = rag_hits
+
+        warning = f"RAG skipped at node={node_id}: {msg}"
+        warnings = list(getattr(state, "run_warnings", []) or [])
+        if warning not in warnings:
+            warnings.append(warning)
+
+        await emit_trace_fn(
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
+            agent="maf",
+            type="rag_search",
+            data={
+                "node_id": str(node_id),
+                "rag_mode": mode,
+                "query_hash": query_hash,
+                "query_len": len(query),
+                "k": k,
+                "hits_count": 0,
+                "min_score": min_score,
+                "rag_manifest_hash": getattr(getattr(state, "pins", None), "rag_manifest_hash", None),
+                "source_counts": {},
+                "top_scores": [],
+                "domain": domain_norm,
+                "skipped": True,
+                "skip_reason": "unsupported_domain",
+                "warning": warning,
+            },
+            latency_ms=int((perf_counter() - t0) * 1000),
+            node_id=str(node_id),
+        )
+
+        return state.model_copy(update={"rag_hits": rag_hits, "rag_by_step": rag_by_step, "run_warnings": warnings})
     latency_ms = int((perf_counter() - t0) * 1000)
 
     actual_hash = (out.get("pins") or {}).get("rag_manifest_hash")
@@ -233,13 +291,27 @@ async def inject_rag(
         if score_f < min_score:
             continue
         evidence_id = str(hid)
+        raw_tags = h.get("tags")
+        tags = raw_tags if isinstance(raw_tags, list) else []
+        tags = [str(t).strip() for t in tags if str(t).strip()]
+        raw_terms = h.get("normalized_terms_used")
+        normalized_terms_used = raw_terms if isinstance(raw_terms, list) else []
+        normalized_terms_used = [str(t).strip() for t in normalized_terms_used if str(t).strip()]
         maf_hits.append(
             RagHitMaf(
                 id=str(hid),
                 score=score_f,
                 title=(h.get("title") if h.get("title") is not None else None),
-                domain=domain_id,
+                domain=(h.get("domain") if h.get("domain") is not None else domain_id),
+                journey=(h.get("journey") if h.get("journey") is not None else None),
+                persona=(h.get("persona") if h.get("persona") is not None else None),
+                tags=tags,
                 source=(h.get("source") if h.get("source") is not None else None),
+                snippet=(h.get("snippet") if h.get("snippet") is not None else None),
+                normalized_terms_used=normalized_terms_used,
+                glossary_version=(h.get("glossary_version") if h.get("glossary_version") is not None else None),
+                embedding_model=(h.get("embedding_model") if h.get("embedding_model") is not None else None),
+                content_hash=(h.get("content_hash") if h.get("content_hash") is not None else None),
                 evidence_id=evidence_id,
                 grounding_status="supported",
             )

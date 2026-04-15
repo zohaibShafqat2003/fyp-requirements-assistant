@@ -1,35 +1,158 @@
-glossary_version: "1.0.0"
+glossary_version: "1.1.0"
 
 domains:
   hospital:
     canonicals:
-      patient:
-        synonyms: ["pt", "customer"]
-        definition: "A person receiving care."
-        examples:
-          - "Patient books an appointment."
       appointment:
-        synonyms: ["booking", "slot"]
-        definition: "Scheduled interaction between patient and doctor."
+        synonyms: ["booking", "slot", "visit", "consultation slot"]
+        definition: "Scheduled interaction between patient and provider."
         examples:
           - "Appointment is confirmed via SMS."
+      triage:
+        synonyms: ["priority assessment", "initial assessment", "severity check"]
+        definition: "Clinical prioritization during intake."
+      admission:
+        synonyms: ["admit", "check-in", "inpatient intake"]
+        definition: "Formal inpatient intake into ward/bed."
+      discharge:
+        synonyms: ["release", "discharge summary", "checkout"]
+        definition: "Patient release from inpatient care."
+      lab_test:
+        synonyms: ["diagnostic test", "lab order", "sample test", "investigation"]
+        definition: "Diagnostic test workflow for patient samples."
+      lab_result:
+        synonyms: ["test result", "report result", "diagnostic result"]
+        definition: "Verified result from a lab test."
+      prescription:
+        synonyms: ["rx", "medication order", "drug order"]
+        definition: "Ordered medication for a patient."
+      pharmacy:
+        synonyms: ["dispensary", "medication desk", "drug counter"]
+        definition: "Medication dispensing workflow."
       billing:
-        synonyms: ["payment", "invoice"]
-        definition: "The process of charging the patient."
+        synonyms: ["payment", "invoice", "charges", "statement"]
+        definition: "Charging and payment workflow."
         examples:
           - "Patient pays the bill via online portal."
+      invoice:
+        synonyms: ["bill", "statement", "charge note"]
+        definition: "Billing document for services provided."
+      insurance_claim:
+        synonyms: ["claim", "payer claim", "insurance request"]
+        definition: "Insurance reimbursement workflow."
+      bed_allocation:
+        synonyms: ["bed assignment", "ward bed", "bed allotment"]
+        definition: "Assigning beds and ward capacity."
+      vitals:
+        synonyms: ["vital signs", "bp", "pulse", "temperature"]
+        definition: "Clinical observations in care workflow."
+      diagnosis:
+        synonyms: ["diagnostic impression", "clinical diagnosis", "assessment"]
+        definition: "Clinical diagnosis and assessment."
+      consent:
+        synonyms: ["patient consent", "approval form", "authorization"]
+        definition: "Consent management for procedures and data."
+      referral:
+        synonyms: ["follow-up referral", "specialist referral", "handoff"]
+        definition: "Referral to another provider or specialist."
+      emergency_intake:
+        synonyms: ["er intake", "urgent intake", "casualty intake"]
+        definition: "Emergency patient intake and stabilization."
+      outpatient:
+        synonyms: ["opd", "ambulatory", "clinic visit"]
+        definition: "Outpatient consultation workflow."
+      inpatient:
+        synonyms: ["ipd", "ward stay", "hospital stay"]
+        definition: "Inpatient admission and ward journey."
+      nurse_notes:
+        synonyms: ["nursing notes", "care notes", "bedside notes"]
+        definition: "Nursing documentation during care."
+      care_plan:
+        synonyms: ["treatment plan", "clinical plan", "plan of care"]
+        definition: "Planned clinical interventions and monitoring."
+      medical_record:
+        synonyms: ["ehr", "emr", "patient record", "chart"]
+        definition: "Patient longitudinal record data."
+      followup:
+        synonyms: ["review visit", "post-discharge review", "revisit"]
+        definition: "Follow-up care workflow."
+      compliance:
+        synonyms: ["regulatory", "audit", "policy adherence"]
+        definition: "Regulatory and policy conformance controls."
+      approval:
+        synonyms: ["authorize", "signoff", "clearance"]
+        definition: "Approval workflow for clinical/financial actions."
+      grievance:
+        synonyms: ["complaint", "patient complaint", "issue report"]
+        definition: "Support and grievance handling workflow."
+      transfer:
+        synonyms: ["ward transfer", "unit transfer", "patient transfer"]
+        definition: "Patient movement between wards/units."
+      inventory:
+        synonyms: ["stock", "medical stock", "supply"]
+        definition: "Inventory and stock management in hospital operations."
+      operation_theater:
+        synonyms: ["ot", "surgery room", "theater"]
+        definition: "Operation theater workflow and scheduling."
+      patient:
+        synonyms: ["pt", "care recipient"]
+        definition: "A person receiving care services."
     verbs:
-      - "book"
+      - "schedule"
+      - "reschedule"
+      - "cancel"
       - "admit"
       - "discharge"
-      - "pay"
+      - "assign"
+      - "record"
+      - "verify"
+      - "dispense"
+      - "approve"
+      - "reject"
+      - "escalate"
+      - "transfer"
+      - "monitor"
+      - "triage"
+      - "diagnose"
+      - "prescribe"
+      - "collect"
+      - "process"
+      - "bill"
+      - "claim"
+      - "reconcile"
+      - "audit"
+      - "consent"
+      - "refer"
     entities:
       - name: "Patient"
         attributes: ["id", "name", "mrn"]
       - name: "Doctor"
         attributes: ["id", "name", "specialty"]
+      - name: "Nurse"
+        attributes: ["id", "name", "ward"]
+      - name: "Receptionist"
+        attributes: ["id", "desk", "shift"]
+      - name: "Lab Technician"
+        attributes: ["id", "name", "lab_unit"]
+      - name: "Pharmacist"
+        attributes: ["id", "name", "license_no"]
+      - name: "Billing Officer"
+        attributes: ["id", "name", "department"]
+      - name: "Ward"
+        attributes: ["id", "name", "capacity"]
+      - name: "Prescription"
+        attributes: ["id", "issued_at", "status"]
+      - name: "Invoice"
+        attributes: ["id", "amount", "status"]
+      - name: "Insurance Claim"
+        attributes: ["id", "payer", "status"]
+      - name: "Lab Result"
+        attributes: ["id", "test_type", "status"]
     stop_terms:
       - "the"
       - "system"
       - "module"
       - "screen"
+      - "workflow"
+      - "management"
+      - "process"

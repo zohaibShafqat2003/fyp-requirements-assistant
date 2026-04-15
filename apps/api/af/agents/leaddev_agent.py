@@ -9,6 +9,7 @@ from orchestrator.trace import emit_trace
 import af.runtime as af_runtime
 
 from maf.agents.leaddev_agent import build_dev_plan
+from maf.agents.normalize_guard import resolve_persona_to_canonical
 from maf.state.contracts import DevPlan
 
 from .base import AgentResult, BaseAFAgent, af_mock_mode, run_with_schema, stable_json
@@ -127,6 +128,35 @@ async def run_leaddev_agent_af(
         if str(r).strip()
     })
     _allowed_roles_text = ", ".join(_allowed_roles) if _allowed_roles else "(none provided)"
+
+    def _canonicalize_roles(raw_roles: list[str]) -> tuple[list[str], int, int]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        mapped_count = 0
+        dropped_count = 0
+        _domain = str((context_pack or {}).get("domain") or (domain_pack or {}).get("domain") or "")
+
+        for raw in list(raw_roles or []):
+            role_text = str(raw or "").strip()
+            if not role_text:
+                continue
+            resolved, was_mapped, _reason = resolve_persona_to_canonical(
+                raw_role=role_text,
+                allowed_roles=_allowed_roles,
+                domain_id=_domain,
+            )
+            if was_mapped:
+                mapped_count += 1
+            if _allowed_roles and resolved not in _allowed_roles:
+                dropped_count += 1
+                continue
+            key = resolved.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            cleaned.append(resolved)
+
+        return cleaned, mapped_count, dropped_count
 
     if af_mock_mode():
         # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
@@ -290,8 +320,48 @@ async def run_leaddev_agent_af(
             node_id=node_id,
         )
 
+    output_value = result.value
+    if output_value is not None:
+        endpoint_role_maps = 0
+        endpoint_role_drops = 0
+        fixed_endpoints = []
+        for ep in list(output_value.api_endpoints or []):
+            _clean, _mapped, _dropped = _canonicalize_roles(list(ep.authz or []))
+            endpoint_role_maps += _mapped
+            endpoint_role_drops += _dropped
+            fixed_endpoints.append(ep.model_copy(update={"authz": _clean}))
+
+        contract_role_maps = 0
+        contract_role_drops = 0
+        fixed_contracts = []
+        for ctr in list(output_value.ui_contracts or []):
+            _clean, _mapped, _dropped = _canonicalize_roles(list(ctr.permissions_required or []))
+            contract_role_maps += _mapped
+            contract_role_drops += _dropped
+            fixed_contracts.append(ctr.model_copy(update={"permissions_required": _clean}))
+
+        output_value = output_value.model_copy(
+            update={"api_endpoints": fixed_endpoints, "ui_contracts": fixed_contracts}
+        )
+
+        if (endpoint_role_maps + endpoint_role_drops + contract_role_maps + contract_role_drops) > 0:
+            await emit_trace(
+                db=db,
+                session_id=session_id,
+                run_id=run_id,
+                agent="af",
+                type="leaddev.authz_canonicalized",
+                data={
+                    "endpoint_role_mapped_count": endpoint_role_maps,
+                    "endpoint_role_dropped_count": endpoint_role_drops,
+                    "contract_role_mapped_count": contract_role_maps,
+                    "contract_role_dropped_count": contract_role_drops,
+                },
+                node_id=node_id,
+            )
+
     return AgentResult(
-        output=result.value.model_dump() if result.value is not None else {},
+        output=output_value.model_dump() if output_value is not None else {},
         usage=result.usage,
         raw=result.raw_text,
     )

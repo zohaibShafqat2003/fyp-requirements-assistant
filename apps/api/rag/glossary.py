@@ -48,7 +48,7 @@ def load_domain_glossary(domain: str) -> DomainGlossary:
     Load glossary for a specific domain.
 
     Preferred file is data/<domain>/glossary.yaml.
-    For hospital, also supports legacy data/hospital/domain-glossary.yaml.
+    Also supports legacy data/<domain>/domain-glossary.yaml.
     """
     domain_name = (domain or "").strip().lower()
     if not domain_name:
@@ -56,10 +56,8 @@ def load_domain_glossary(domain: str) -> DomainGlossary:
 
     candidates = [
         DATA_ROOT / domain_name / "glossary.yaml",
+        DATA_ROOT / domain_name / "domain-glossary.yaml",
     ]
-
-    if domain_name == "hospital":
-        candidates.append(DATA_ROOT / "hospital" / "domain-glossary.yaml")
 
     for path in candidates:
         if path.exists():

@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Hospital Lab Ordering and Result Management",
+    "scope": "System for lab test ordering, sample tracking, result entry, critical result alerts, and report access by clinicians and patients.",
+    "constraints": [
+      "Critical lab values must be flagged.",
+      "Only authorized users can view results before release."
+    ],
+    "domain_hint": "healthcare",
+    "roles": ["Doctor", "Lab Technician", "Patient", "Nurse"]
+  }
+}

@@ -1,0 +1,36 @@
+version: 1
+domain: finance
+
+journeys:
+  - id: lending
+    name: "Loan Origination and Underwriting"
+    description: "Loan application intake, document checks, risk assessment, and approval decisions."
+    verbs:
+      - "loan"
+      - "origination"
+      - "underwriting"
+      - "application"
+      - "approval"
+      - "document verification"
+
+  - id: account_management
+    name: "Account and Repayment Management"
+    description: "Account balance review, repayment schedules, and statement tracking."
+    verbs:
+      - "account"
+      - "balance"
+      - "repayment"
+      - "schedule"
+      - "statement"
+      - "dues"
+
+  - id: finance_compliance
+    name: "Financial Audit and Compliance"
+    description: "Compliance checks, audit trails, and regulatory reporting for finance operations."
+    verbs:
+      - "compliance"
+      - "audit"
+      - "regulatory"
+      - "traceable"
+      - "risk"
+      - "kyc"

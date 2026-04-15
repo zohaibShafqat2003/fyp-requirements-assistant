@@ -26,8 +26,8 @@ def test_phase8_inject_rag_pins_and_stores_by_step():
         calls.append(kwargs)
         return {
             "hits": [
-                {"id": "b", "score": 0.9, "source": "s"},
-                {"id": "a", "score": 0.9, "source": "s"},
+                {"id": "b", "score": 0.9, "source": "s", "journey": "opd_consultation", "persona": "Nurse"},
+                {"id": "a", "score": 0.9, "source": "s", "journey": "opd_consultation", "persona": "Doctor"},
                 {"id": "c", "score": 0.2, "source": "s"},
             ],
             "pins": {"rag_manifest_hash": "a" * 64},
@@ -58,6 +58,11 @@ def test_phase8_inject_rag_pins_and_stores_by_step():
     assert out.pins.rag_manifest_hash == "a" * 64
     assert out.rag_hits is not None
     assert [h.id for h in out.rag_hits.hits] == ["a", "b", "c"]  # stable ordering
+    by_id = {h.id: h for h in out.rag_hits.hits}
+    assert by_id["a"].journey == "opd_consultation"
+    assert by_id["a"].persona == "Doctor"
+    assert by_id["b"].journey == "opd_consultation"
+    assert by_id["b"].persona == "Nurse"
     assert "System_Analyze" in out.rag_by_step
     assert out.rag_by_step["System_Analyze"].query == out.rag_hits.query
     assert len(calls) == 1
@@ -180,6 +185,66 @@ def test_phase8_inject_rag_manifest_mismatch_raises():
             assert "manifest hash mismatch" in str(e).lower()
 
 
+def test_phase8_inject_rag_unsupported_domain_skips_and_warns():
+    from maf.providers.rag_provider import inject_rag
+
+    async def fake_rag_search(**_kwargs):
+        raise RuntimeError("Unsupported domain 'school'. Canonical domains: ['ecommerce', 'finance', 'hospital']")
+
+    settings = type("S", (), {"MAF_RAG_MODE": "per_step", "MAF_RAG_K": 3, "MAF_RAG_MIN_SCORE": 0.0})()
+
+    state = _mk_state()
+
+    with patch("maf.providers.rag_provider.emit_trace", _noop_trace):
+        out = asyncio.run(
+            inject_rag(
+                db=None,
+                session_id=state.session_id,
+                run_id=state.run_id,
+                state=state,
+                node_id="System_Analyze",
+                domain_id="school",
+                settings=settings,
+                rag_search_fn=fake_rag_search,
+            )
+        )
+
+    assert out.rag_hits is not None
+    assert out.rag_hits.hits == []
+    assert "System_Analyze" in out.rag_by_step
+    assert any("RAG skipped at node=System_Analyze" in w for w in out.run_warnings)
+
+
+def test_phase8_inject_rag_domain_index_missing_skips_and_warns():
+    from maf.providers.rag_provider import inject_rag
+
+    async def fake_rag_search(**_kwargs):
+        raise ValueError("RAG index for domain 'finance' is not available in loaded glossary domains ['hospital']")
+
+    settings = type("S", (), {"MAF_RAG_MODE": "per_step", "MAF_RAG_K": 3, "MAF_RAG_MIN_SCORE": 0.0})()
+
+    state = _mk_state()
+
+    with patch("maf.providers.rag_provider.emit_trace", _noop_trace):
+        out = asyncio.run(
+            inject_rag(
+                db=None,
+                session_id=state.session_id,
+                run_id=state.run_id,
+                state=state,
+                node_id="System_Analyze",
+                domain_id="finance",
+                settings=settings,
+                rag_search_fn=fake_rag_search,
+            )
+        )
+
+    assert out.rag_hits is not None
+    assert out.rag_hits.hits == []
+    assert "System_Analyze" in out.rag_by_step
+    assert any("RAG skipped at node=System_Analyze" in w for w in out.run_warnings)
+
+
 def test_phase8_runner_injects_rag_before_agent_steps():
     from maf.runner import run_with_maf
 
@@ -229,7 +294,7 @@ def test_phase8_runner_injects_rag_before_agent_steps():
 
     rag_calls: list[str] = []
 
-    async def _fake_dda(*, db, session_id: str, run_id: str, node_id: str, brief: dict):
+    async def _fake_dda(*, db, session_id: str, run_id: str, node_id: str, brief: dict, role_state=None):
         return {"domain_pack": {"domain": "Hospital", "ontology_ref": "hospital-v1"}, "agent_kit": {}}
 
     async def _fake_rag(*, db, session_id: str, run_id: str, node_id: str, domain: str, query: str, k: int, pinned_manifest_hash=None):
