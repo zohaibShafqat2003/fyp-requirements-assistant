@@ -761,9 +761,9 @@ if rag_manifest_hash and db:
 
 ## References
 
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
-- [DEPLOYMENT.md](../../DEPLOYMENT.md)
-- [PROGRESS.md](../../PROGRESS.md)
+- [ARCHITECTURE.md](../architecture/ARCHITECTURE.md)
+- [DEPLOYMENT.md](../deployment/DEPLOYMENT.md)
+- [PROGRESS.md](../progress/PROGRESS.md)
 - [README.md](../../README.md)
 - [RULES.md](../../RULES.md)
-- [L6-IMPLEMENTATION-REPORT.md](../../L6-IMPLEMENTATION-REPORT.md)
+- [L6-IMPLEMENTATION-REPORT.md](L6-IMPLEMENTATION-REPORT.md)

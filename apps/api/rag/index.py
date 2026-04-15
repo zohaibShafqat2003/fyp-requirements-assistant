@@ -110,6 +110,7 @@ MMR_LAMBDA = float(os.getenv("RAG_MMR_LAMBDA", "0.7"))
 SEARCH_CANDIDATE_MULTIPLIER = int(os.getenv("RAG_SEARCH_CANDIDATE_MULTIPLIER", "8"))
 MMR_ENABLED_BY_DEFAULT = os.getenv("RAG_MMR_ENABLED", "1").strip().lower() not in {"0", "false", "off"}
 HYBRID_ENABLED_BY_DEFAULT = os.getenv("RAG_HYBRID_ENABLED", "1").strip().lower() not in {"0", "false", "off"}
+READY_DOMAIN = os.getenv("RAG_READY_DOMAIN", "hospital").strip().lower()
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
@@ -753,7 +754,11 @@ class RagIndexLoader:
 
         if self._manifest:
 
-            print(f"📦 RAG Manifest: hash={self._manifest_hash[:12]}..., chunks={self._manifest.get('corpus', {}).get('total_chunks', 'unknown')}, built={self._manifest.get('built_at_utc', 'unknown')}")
+            print(
+                f"RAG Manifest: hash={self._manifest_hash[:12]}..., "
+                f"chunks={self._manifest.get('corpus', {}).get('total_chunks', 'unknown')}, "
+                f"built={self._manifest.get('built_at_utc', 'unknown')}"
+            )
 
     
 
@@ -1281,6 +1286,19 @@ def load_artifacts() -> None:
     loader.load()
 
 
+def _get_ready_loader() -> RagIndexLoader:
+
+    """Get loader used by readiness and identity endpoints."""
+
+    domain = DOMAIN_ALIASES.get(READY_DOMAIN, READY_DOMAIN)
+
+    if domain in CANONICAL_DOMAINS:
+
+        return _get_latest_loader_for_domain(domain)
+
+    return _get_global_loader()
+
+
 
 
 
@@ -1290,7 +1308,7 @@ def is_ready() -> bool:
 
     try:
 
-        loader = _get_global_loader()
+        loader = _get_ready_loader()
 
         loader.load()
 
@@ -1310,7 +1328,7 @@ def get_index_identity() -> Optional[Dict[str, Any]]:
 
     try:
 
-        loader = _get_global_loader()
+        loader = _get_ready_loader()
 
         loader.load()
 
@@ -1332,7 +1350,7 @@ def get_manifest_hash() -> Optional[str]:
 
     try:
 
-        loader = _get_global_loader()
+        loader = _get_ready_loader()
 
         loader.load()
 
@@ -1366,7 +1384,7 @@ def search(
 
     """
 
-    loader = _get_global_loader()
+    loader = _get_latest_loader_for_domain(filters.domain)
 
     return loader.search(query, filters, k)
 

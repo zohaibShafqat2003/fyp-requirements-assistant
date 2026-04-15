@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Ecommerce Checkout and Order Fulfillment",
+    "scope": "System for product discovery, cart management, checkout, payment processing, shipment tracking, and order status updates.",
+    "constraints": [
+      "Must support shoppers, vendors, and store admins.",
+      "Order and payment events must be traceable."
+    ],
+    "domain_hint": "ecommerce",
+    "roles": ["Shopper", "Vendor", "Store Admin"]
+  }
+}

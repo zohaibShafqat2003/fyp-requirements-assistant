@@ -31,6 +31,8 @@ import logging
 
 import os
 
+from pathlib import Path
+
 import uuid
 
 from typing import Any
@@ -52,6 +54,94 @@ from config import settings
 logger = logging.getLogger("maf.router")
 
 
+_RAG_DATA_DIR = Path(__file__).parents[1] / "rag" / "data"
+_DEBUG_STORY_INDEX_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
+_DEBUG_STORY_FIELDS = (
+    "id",
+    "domain",
+    "journey",
+    "persona",
+    "title",
+    "summary",
+    "story_text",
+    "business_objective",
+    "business_object",
+    "module",
+    "capability_group",
+    "process_flow",
+    "acceptance_criteria",
+    "tags",
+    "keywords",
+    "doc_kind",
+    "source",
+    "quality_tier",
+    "source_quality",
+)
+
+
+def _load_debug_story_index(domain: str) -> dict[str, dict[str, Any]]:
+    """Load a lightweight story lookup index for debug enrichment."""
+    domain_norm = str(domain or "").strip().lower()
+    if not domain_norm:
+        return {}
+    cached = _DEBUG_STORY_INDEX_CACHE.get(domain_norm)
+    if cached is not None:
+        return cached
+
+    story_map: dict[str, dict[str, Any]] = {}
+    candidates = [
+        _RAG_DATA_DIR / domain_norm / "stories.jsonl",
+        _RAG_DATA_DIR / domain_norm / "stories.gold.jsonl",
+    ]
+
+    for path in candidates:
+        if not path.exists():
+            continue
+        try:
+            with path.open("r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except Exception:
+                        continue
+                    sid = str(row.get("id") or "").strip()
+                    if not sid or sid in story_map:
+                        continue
+                    story_map[sid] = {k: row.get(k) for k in _DEBUG_STORY_FIELDS}
+        except Exception:
+            continue
+
+    _DEBUG_STORY_INDEX_CACHE[domain_norm] = story_map
+    return story_map
+
+
+def _enrich_debug_hits(hits: list[Any], fallback_domain: str | None = None) -> list[dict[str, Any]]:
+    """Attach source story details to each debug RAG hit when possible."""
+    fallback = str(fallback_domain or "").strip().lower()
+    out: list[dict[str, Any]] = []
+    for hit in hits:
+        if not isinstance(hit, dict):
+            out.append({"value": hit})
+            continue
+
+        merged = dict(hit)
+        sid = str(merged.get("id") or "").strip()
+        domain = str(merged.get("domain") or fallback).strip().lower()
+        if domain and not merged.get("domain"):
+            merged["domain"] = domain
+
+        if sid and domain:
+            story = _load_debug_story_index(domain).get(sid)
+            if story:
+                merged["story_detail"] = story
+
+        out.append(merged)
+    return out
+
+
 
 _HELLO_BRIEF: dict[str, Any] = {
 
@@ -68,6 +158,8 @@ _HELLO_BRIEF: dict[str, Any] = {
 from maf.runner import run_with_maf
 
 from maf.state.checkpoints import get_latest_checkpoint, load_state_from_checkpoint
+
+from maf.state.state_diff import compute_state_diff_summary
 
 from maf.tools.compose import tool_compose_bundle
 
@@ -93,20 +185,28 @@ def _normalize_domain_hint(hint: str | None) -> str | None:
 
 
 # ── Role governance ────────────────────────────────────────────────────────────
-# Maps ontology-style legacy role names → canonical brief-friendly equivalents.
-# Only applied when the brief does NOT already contain the target role.
-_ROLE_ALIAS_MAP: dict[str, str] = {
+# Maps legacy role labels to canonical brief-facing roles.
+_ROLE_ALIAS_MAP_COMMON: dict[str, str] = {
     "compliance officer": "Auditor",
-    "billing operator":   "Admin",
-    "billing staff":      "Admin",
-    "clerk":              "Admin",
-    "staff":              "Admin",
+    "billing operator":   "Billing Operator",
+    "billing staff":      "Billing Operator",
+    "staff":              "Staff",
     "it admin":           "Admin",
     "it administrator":   "Admin",
 }
 
+_ROLE_ALIAS_MAP_HOSPITAL: dict[str, str] = {
+    "admin":                  "Hospital Admin",
+    "hospital admin":         "Hospital Admin",
+    "hospital administrator": "Hospital Admin",
+    "clerk":                  "Receptionist",
+    "front desk":             "Receptionist",
+    "front desk clerk":       "Receptionist",
+    "registration clerk":     "Receptionist",
+}
 
-def _canonicalize_roles(raw_roles: list) -> dict:
+
+def _canonicalize_roles(raw_roles: list, domain_hint: str | None = None) -> dict:
     """Normalize, alias-map and deduplicate roles from the brief payload.
 
     Returns a dict matching CanonicalRoleState fields.
@@ -114,13 +214,17 @@ def _canonicalize_roles(raw_roles: list) -> dict:
     seen: set[str] = set()
     canonical: list[str] = []
     alias_used: dict[str, str] = {}
+    domain = _normalize_domain_hint(domain_hint)
+    alias_map = dict(_ROLE_ALIAS_MAP_COMMON)
+    if domain == "hospital":
+        alias_map.update(_ROLE_ALIAS_MAP_HOSPITAL)
 
     for raw in (raw_roles or []):
         role = " ".join(str(raw or "").strip().split())
         if not role:
             continue
         low = role.lower()
-        mapped = _ROLE_ALIAS_MAP.get(low, role)
+        mapped = alias_map.get(low, role)
         if mapped != role:
             alias_used[role] = mapped
         if mapped not in seen:
@@ -358,7 +462,10 @@ async def maf_phase3_hello(req: MafHelloRequest | None = Body(default=None)):
 
                 rich_brief=rich_brief,
 
-                role_state=_canonicalize_roles(brief.get("roles") if brief else []),
+                role_state=_canonicalize_roles(
+                    brief.get("roles") if brief else [],
+                    domain_hint=(brief.get("domain_hint") if brief else None),
+                ),
 
                 settings=settings,
 
@@ -495,14 +602,164 @@ async def maf_replay_compose(run_id: str) -> OkEnvelope:
         db.close()
 
         # Restore REPLAY_MODE to its original value.
-
         if original_replay:
-
             os.environ["REPLAY_MODE"] = original_replay
-
         else:
-
             os.environ.pop("REPLAY_MODE", None)
+
+
+@router.get("/debug/diff/{run_id}/{node_id}")
+async def debug_checkpoint_diff(run_id: str, node_id: str) -> OkEnvelope:
+    """Return checkpoint state diff for this node vs previous checkpoint."""
+
+    if not settings.USE_MAF:
+        raise HTTPException(status_code=404, detail="MAF disabled (USE_MAF=0)")
+    if not getattr(settings, "DEBUG", True):
+        raise HTTPException(status_code=403, detail="Debug endpoints disabled (DEBUG=0)")
+
+    db = _get_db()
+    try:
+        from sqlalchemy import text as sa_text
+
+        current = db.execute(
+            sa_text(
+                """
+                SELECT node_id, idx, state_json, created_at
+                FROM run_checkpoints
+                WHERE run_id = :run_id AND node_id = :node_id
+                ORDER BY idx DESC
+                LIMIT 1
+                """
+            ),
+            {"run_id": run_id, "node_id": node_id},
+        ).mappings().first()
+
+        if not current:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No checkpoint found for run_id={run_id}, node_id={node_id}",
+            )
+
+        prev = db.execute(
+            sa_text(
+                """
+                SELECT node_id, idx, state_json, created_at
+                FROM run_checkpoints
+                WHERE run_id = :run_id AND idx < :idx
+                ORDER BY idx DESC
+                LIMIT 1
+                """
+            ),
+            {"run_id": run_id, "idx": int(current.get("idx") or 0)},
+        ).mappings().first()
+
+        def _decode_state(raw: Any) -> dict[str, Any]:
+            if isinstance(raw, dict):
+                return raw
+            if isinstance(raw, str):
+                try:
+                    return json.loads(raw)
+                except Exception:
+                    return {}
+            return {}
+
+        current_state = _decode_state(current.get("state_json"))
+        prev_state = _decode_state(prev.get("state_json") if prev else None)
+        diff = compute_state_diff_summary(before_state=prev_state, after_state=current_state)
+
+        return OkEnvelope(
+            data={
+                "run_id": run_id,
+                "node_id": node_id,
+                "idx": current.get("idx"),
+                "previous": {
+                    "node_id": prev.get("node_id") if prev else None,
+                    "idx": prev.get("idx") if prev else None,
+                    "created_at": str(prev.get("created_at")) if prev and prev.get("created_at") else None,
+                },
+                "current": {
+                    "node_id": node_id,
+                    "idx": current.get("idx"),
+                    "created_at": str(current.get("created_at")) if current.get("created_at") else None,
+                },
+                "diff": diff,
+            }
+        )
+    finally:
+        db.close()
+
+
+@router.get("/debug/rag/{run_id}/{node_id}")
+async def debug_checkpoint_rag(run_id: str, node_id: str) -> OkEnvelope:
+    """Return RAG evidence snapshot from the checkpoint state for this node."""
+
+    if not settings.USE_MAF:
+        raise HTTPException(status_code=404, detail="MAF disabled (USE_MAF=0)")
+    if not getattr(settings, "DEBUG", True):
+        raise HTTPException(status_code=403, detail="Debug endpoints disabled (DEBUG=0)")
+
+    db = _get_db()
+    try:
+        from sqlalchemy import text as sa_text
+
+        row = db.execute(
+            sa_text(
+                """
+                SELECT node_id, idx, state_json, created_at
+                FROM run_checkpoints
+                WHERE run_id = :run_id AND node_id = :node_id
+                ORDER BY idx DESC
+                LIMIT 1
+                """
+            ),
+            {"run_id": run_id, "node_id": node_id},
+        ).mappings().first()
+
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No checkpoint found for run_id={run_id}, node_id={node_id}",
+            )
+
+        state_json = row.get("state_json")
+        if isinstance(state_json, str):
+            state_json = json.loads(state_json)
+        elif state_json is None:
+            state_json = {}
+
+        rag_hits = (state_json or {}).get("rag_hits") if isinstance(state_json, dict) else None
+        rag_hits = rag_hits if isinstance(rag_hits, dict) else {}
+        raw_hits = list(rag_hits.get("hits") or [])
+
+        domain_pack = (state_json or {}).get("domain_pack") if isinstance(state_json, dict) else None
+        fallback_domain = None
+        if isinstance(domain_pack, dict):
+            fallback_domain = domain_pack.get("domain")
+        fallback_domain = str(fallback_domain or "").strip().lower() or None
+
+        hits = _enrich_debug_hits(raw_hits, fallback_domain=fallback_domain)
+
+        pins = (state_json or {}).get("pins") if isinstance(state_json, dict) else None
+        pins = pins if isinstance(pins, dict) else {}
+
+        return OkEnvelope(
+            data={
+                "run_id": run_id,
+                "node_id": node_id,
+                "idx": row.get("idx"),
+                "created_at": str(row.get("created_at")) if row.get("created_at") else None,
+                "rag": {
+                    "query": rag_hits.get("query"),
+                    "k": rag_hits.get("k"),
+                    "hits_count": len(hits),
+                    "hit_ids": [h.get("id") for h in hits if isinstance(h, dict) and h.get("id") is not None],
+                    "hits": hits,
+                    "rag_manifest_hash": pins.get("rag_manifest_hash"),
+                },
+            }
+        )
+    finally:
+        db.close()
 
 
 

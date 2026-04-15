@@ -1,0 +1,34 @@
+[
+  {
+    "id": "fin_account_open_manage",
+    "domain": "finance",
+    "query": "finance account opening onboarding kyc account management and profile update workflow",
+    "expected_journeys": ["financial-services"],
+    "expected_personas": ["Account Holder", "Bank Customer", "Investor"],
+    "notes": "Step 4 cross-domain probe: finance account management"
+  },
+  {
+    "id": "fin_loan_workflow",
+    "domain": "finance",
+    "query": "loan application verification underwriting approval disbursement and repayment workflow",
+    "expected_journeys": ["financial-services"],
+    "expected_personas": ["Loan Officer", "Bank Customer", "Financial Advisor"],
+    "notes": "Step 4 cross-domain probe: finance loan"
+  },
+  {
+    "id": "eco_browse_cart_checkout",
+    "domain": "ecommerce",
+    "query": "ecommerce browse products add to cart checkout payment confirmation workflow",
+    "expected_journeys": ["shopping", "checkout"],
+    "expected_personas": ["Shopper", "Buyer", "Store Owner"],
+    "notes": "Step 4 cross-domain probe: ecommerce checkout"
+  },
+  {
+    "id": "eco_fulfillment_returns",
+    "domain": "ecommerce",
+    "query": "order fulfillment shipping tracking returns refund and reverse logistics workflow",
+    "expected_journeys": ["orders", "management"],
+    "expected_personas": ["Vendor", "Seller", "Store Owner"],
+    "notes": "Step 4 cross-domain probe: ecommerce fulfillment/returns"
+  }
+]

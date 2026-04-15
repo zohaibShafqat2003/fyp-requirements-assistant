@@ -1,0 +1,73 @@
+{
+  "generated_at": "2026-04-14T02:03:04Z",
+  "base_url": "http://127.0.0.1:8000",
+  "run_id": "6e34b529-e853-4c7c-aa08-cdf38edb0978",
+  "session_id": "a99a9742-193b-46d5-98b1-cf2c94149899",
+  "endpoint_status": {
+    "DDA_Prepare": 200,
+    "System_Analyze": 200,
+    "Business_Analyze": 200,
+    "UIUX_Design": 200,
+    "LeadDev_Plan": 200,
+    "Validate": 200,
+    "Gap_Apply": 200,
+    "download_info": 200
+  },
+  "allowed_roles": [
+    "Patient",
+    "Doctor",
+    "Nurse",
+    "Receptionist",
+    "Lab Technician",
+    "Pharmacist",
+    "Billing Officer",
+    "Hospital Admin"
+  ],
+  "stage_roles": {
+    "System_Analyze.key_personas": [
+      "Billing Officer",
+      "Doctor",
+      "Hospital Admin",
+      "Lab Technician",
+      "Nurse",
+      "Patient",
+      "Pharmacist",
+      "Receptionist"
+    ],
+    "Business_Analyze.personas": [
+      "Billing Officer",
+      "Doctor",
+      "Hospital Admin",
+      "Lab Technician",
+      "Nurse",
+      "Patient",
+      "Pharmacist",
+      "Receptionist"
+    ],
+    "UIUX_Design.permissions": [
+      "Billing Officer",
+      "Doctor",
+      "Hospital Admin",
+      "Lab Technician",
+      "Nurse",
+      "Patient",
+      "Pharmacist",
+      "Receptionist"
+    ],
+    "LeadDev_Plan.authz": [
+      "Billing Officer",
+      "Doctor",
+      "Hospital Admin",
+      "Lab Technician",
+      "Nurse",
+      "Patient",
+      "Pharmacist",
+      "Receptionist"
+    ]
+  },
+  "violations": [],
+  "evidence_warnings": [],
+  "role_verification_verdict": "PASS",
+  "recommendation": "approve next sprint",
+  "role_test_prompt_file": "docs/debug/SPRINT2B_ROLE_TEST_PROMPT.md"
+}

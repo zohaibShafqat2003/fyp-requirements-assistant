@@ -1,0 +1,26 @@
+{
+  "title": "University Management System",
+  "scope": "End-to-end university platform covering admissions through graduation operations.",
+  "constraints": [
+    "Support admissions intake and review workflows",
+    "Support semester registration with course prerequisites",
+    "Support fees, challan generation, and payment reconciliation",
+    "Support timetable publishing and clash handling",
+    "Support exams, invigilation planning, and result processing",
+    "Support attendance recording and shortage alerts",
+    "Support transcript, CGPA, and degree progress",
+    "Support registrar and department admin approvals",
+    "Maintain auditability and role-based access",
+    "Produce API-ready and UI-ready requirement artifacts"
+  ],
+  "domain_hint": "school",
+  "roles": [
+    "Student",
+    "Faculty",
+    "Registrar",
+    "Exam Office",
+    "Finance",
+    "Librarian",
+    "Department Admin"
+  ]
+}

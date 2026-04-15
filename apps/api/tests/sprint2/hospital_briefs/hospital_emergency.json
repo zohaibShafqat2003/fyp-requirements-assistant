@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Emergency Intake and Triage System",
+    "scope": "System for emergency patient intake, triage prioritization, rapid doctor assignment, admission initiation, and urgent care tracking.",
+    "constraints": [
+      "Critical actions must be logged.",
+      "Patients must be prioritized by severity."
+    ],
+    "domain_hint": "healthcare",
+    "roles": ["Patient", "Doctor", "Nurse", "Receptionist", "Hospital Admin"]
+  }
+}

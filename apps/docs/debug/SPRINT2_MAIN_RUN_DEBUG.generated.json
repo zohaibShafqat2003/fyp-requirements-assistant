@@ -1,0 +1,1504 @@
+{
+  "dda_state": {
+    "ok": true,
+    "data": {
+      "run_id": "28027d47-7557-47a6-b843-b66f24663154",
+      "node_id": "DDA_Prepare",
+      "idx": 2,
+      "state_sha256": "63d1795ec3c267c912987af4c55b84e70986bde7c687c915c775a9f6eb57f1cb",
+      "created_at": "2026-04-13 23:49:39.909422+00:00",
+      "state": {
+        "pins": {
+          "rules_version": "442c131fd43e035187c67858b45b8f6cfa1beeeaa04e502a03b46fec82f94441",
+          "prompts_version": "ed9a3d349799681e91359f5f36d5db40e4cc489f6d7a82c0d0b2889586de491c",
+          "workflow_version": "d4e95040d75296333c5e6491b2b16d4db9e41b0b820bbc69d158e1a257f27b8d",
+          "rag_manifest_hash": null
+        },
+        "brief": {
+          "roles": [
+            "Patient",
+            "Doctor",
+            "Nurse",
+            "Receptionist",
+            "Lab Technician",
+            "Pharmacist",
+            "Billing Officer",
+            "Hospital Admin"
+          ],
+          "scope": "Design a complete hospital management system for a mid-sized multi-department hospital that supports patient care, clinical operations, diagnostics, pharmacy, billing, and administrative control through role-based workflows.",
+          "title": "Hospital Management System Benchmark Edition",
+          "constraints": [
+            "The system must support role-based access control so users only access information relevant to their duties.",
+            "Patient health information must be protected with strong privacy controls and access logging.",
+            "Critical actions such as admission, discharge, prescription changes, billing adjustments, and lab result updates must be auditable.",
+            "The system must support concurrent use by front desk, doctors, nurses, lab staff, pharmacy, and billing users during peak hospital hours.",
+            "The system should support both scheduled appointments and walk-in patients.",
+            "The system must handle outpatient, emergency, and inpatient workflows.",
+            "Billing outputs should support self-pay and insurance-assisted cases.",
+            "The system should generate clear, role-specific dashboards and reports for operations and administration.",
+            "Acceptance criteria should be specific, measurable, and aligned to real hospital workflows."
+          ],
+          "domain_hint": "hospital",
+          "capabilities": [
+            {
+              "name": "Patient Registration and Profile Management",
+              "selected_flows": [
+                "new patient registration",
+                "returning patient lookup",
+                "patient demographic update",
+                "guardian/emergency contact management"
+              ]
+            },
+            {
+              "name": "Appointments and OPD Management",
+              "selected_flows": [
+                "doctor schedule setup",
+                "appointment booking",
+                "reschedule and cancel appointment",
+                "token/queue management",
+                "walk-in patient handling"
+              ]
+            },
+            {
+              "name": "Emergency and Admission Workflows",
+              "selected_flows": [
+                "emergency intake",
+                "triage prioritization",
+                "bed allocation",
+                "admission approval",
+                "ward transfer",
+                "discharge processing"
+              ]
+            },
+            {
+              "name": "Consultation and Clinical Notes",
+              "selected_flows": [
+                "doctor consultation record",
+                "symptoms and diagnosis entry",
+                "treatment plan",
+                "follow-up recommendation",
+                "clinical note access by authorized staff"
+              ]
+            },
+            {
+              "name": "Diagnostics and Lab",
+              "selected_flows": [
+                "lab test ordering",
+                "sample collection tracking",
+                "result entry",
+                "critical result flagging",
+                "lab report viewing by authorized roles"
+              ]
+            },
+            {
+              "name": "Pharmacy and Medication",
+              "selected_flows": [
+                "prescription generation",
+                "medication availability check",
+                "dispensing workflow",
+                "substitution and stock warning",
+                "dispense history"
+              ]
+            },
+            {
+              "name": "Billing and Insurance",
+              "selected_flows": [
+                "invoice generation",
+                "service charge aggregation",
+                "advance payment",
+                "insurance claim tagging",
+                "payment receipt",
+                "outstanding dues tracking"
+              ]
+            },
+            {
+              "name": "Patient Portal and Communication",
+              "selected_flows": [
+                "view appointments",
+                "view prescriptions",
+                "view lab reports",
+                "download invoices",
+                "receive notifications and reminders"
+              ]
+            },
+            {
+              "name": "Audit, Privacy, and Administration",
+              "selected_flows": [
+                "role-based access control",
+                "audit logging",
+                "consent tracking",
+                "department/user administration",
+                "reporting dashboard"
+              ]
+            }
+          ]
+        },
+        "depth": "detailed",
+        "notes": [
+          "hello",
+          "hello world"
+        ],
+        "run_id": "28027d47-7557-47a6-b843-b66f24663154",
+        "iter_no": 0,
+        "routing": null,
+        "stories": null,
+        "dev_plan": null,
+        "rag_hits": null,
+        "agent_kit": {
+          "agents": [
+            {
+              "id": "dda:hospital:patient:v1",
+              "role": "Patient",
+              "goals": [
+                "Book, reschedule, and cancel appointments with doctors.",
+                "View prescriptions and lab test results shared by doctors.",
+                "Review billing summaries and payment history."
+              ],
+              "tools": [
+                "rag.search",
+                "validate.requirements"
+              ],
+              "kp_ids": [
+                "kp:hospital:roles:patient"
+              ],
+              "persona": "Represents a patient using the hospital system to manage their appointments, visits, lab results, and bills.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Cannot modify clinical notes or diagnoses recorded by doctors.",
+                "Cannot override or delete official billing records."
+              ]
+            },
+            {
+              "id": "dda:hospital:doctor:v1",
+              "role": "Doctor",
+              "goals": [
+                "View patient history and current complaints.",
+                "Record diagnoses, treatments, and clinical notes.",
+                "Order lab tests and review lab results.",
+                "Provide prescriptions and follow-up instructions."
+              ],
+              "tools": [
+                "rag.search",
+                "validate.requirements"
+              ],
+              "kp_ids": [
+                "kp:hospital:roles:doctor"
+              ],
+              "persona": "Represents a doctor who diagnoses patients, records visits, orders tests, and issues prescriptions.",
+              "version": 1,
+              "triggers": [
+                "after_ba_stories",
+                "during_srs_refinement"
+              ],
+              "guardrails": [
+                "Cannot directly modify patient billing records or payment status.",
+                "Must not access patient records without a clinical reason."
+              ]
+            },
+            {
+              "id": "dda:hospital:nurse:v1",
+              "role": "Nurse",
+              "goals": [
+                "Fulfil Nurse responsibilities within the hospital domain."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents the Nurse role in the hospital system.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Follow role-based access control and domain privacy policies."
+              ]
+            },
+            {
+              "id": "dda:hospital:receptionist:v1",
+              "role": "Receptionist",
+              "goals": [
+                "Fulfil Receptionist responsibilities within the hospital domain."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents the Receptionist role in the hospital system.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Follow role-based access control and domain privacy policies."
+              ]
+            },
+            {
+              "id": "dda:hospital:lab_technician:v1",
+              "role": "Lab Technician",
+              "goals": [
+                "Receive and acknowledge lab test orders from doctors.",
+                "Collect and process patient samples.",
+                "Enter and verify lab results in the system.",
+                "Flag critical or abnormal results for immediate doctor review."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents a laboratory technician who receives lab orders, collects samples, processes tests, and reports results.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Cannot modify doctor's clinical notes or prescriptions.",
+                "Cannot directly change billing records.",
+                "Must not release patient results without proper verification."
+              ]
+            },
+            {
+              "id": "dda:hospital:pharmacist:v1",
+              "role": "Pharmacist",
+              "goals": [
+                "View and verify prescriptions issued by doctors.",
+                "Dispense medication and record dispensing details.",
+                "Check for drug interactions and allergies before dispensing.",
+                "Manage pharmacy inventory and reorder supplies."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents a pharmacist who reviews prescriptions, dispenses medication, checks drug interactions, and maintains pharmacy inventory.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Cannot create or modify prescriptions \u2014 read-only access to prescription data.",
+                "Cannot modify clinical notes, diagnoses, or patient demographics.",
+                "Must verify doctor authorization before dispensing controlled substances."
+              ]
+            },
+            {
+              "id": "dda:hospital:billing_officer:v1",
+              "role": "Billing Officer",
+              "goals": [
+                "Fulfil Billing Officer responsibilities within the hospital domain."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents the Billing Officer role in the hospital system.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Follow role-based access control and domain privacy policies."
+              ]
+            },
+            {
+              "id": "dda:hospital:hospital_admin:v1",
+              "role": "Hospital Admin",
+              "goals": [
+                "Fulfil Hospital Admin responsibilities within the hospital domain."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents the Hospital Admin role in the hospital system.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Follow role-based access control and domain privacy policies."
+              ]
+            }
+          ],
+          "version": 1,
+          "policies": [
+            "Respect patient privacy and confidentiality.",
+            "Separate clinical responsibilities from billing responsibilities.",
+            "Apply least-privilege access to all patient data."
+          ],
+          "domain_pack": {
+            "domain": "Hospital Management",
+            "journey": "ipd",
+            "version": 1,
+            "evidence": [
+              "patient",
+              "doctor",
+              "nurse",
+              "clinic",
+              "hospital",
+              "emergency",
+              "admission",
+              "discharge",
+              "pharmacy",
+              "lab",
+              "diagnostic",
+              "prescription",
+              "appointment",
+              "insurance",
+              "audit"
+            ],
+            "domain_id": "hospital",
+            "rationale": "Domain selected using domain_hint='hospital'.",
+            "confidence": 0.9375,
+            "ontology_ref": "hospital-v1"
+          },
+          "routing_hints": {
+            "role_source": "brief"
+          }
+        },
+        "artifacts": [],
+        "domain_id": null,
+        "uiux_pack": null,
+        "gap_report": null,
+        "rich_roles": [
+          "Patient",
+          "Doctor",
+          "Nurse",
+          "Receptionist",
+          "Lab Technician",
+          "Pharmacist",
+          "Billing Officer",
+          "Hospital Admin"
+        ],
+        "role_state": {
+          "source": "brief",
+          "alias_map_used": {},
+          "canonical_roles": [
+            "Patient",
+            "Doctor",
+            "Nurse",
+            "Receptionist",
+            "Lab Technician",
+            "Pharmacist",
+            "Billing Officer",
+            "Hospital Admin"
+          ],
+          "requested_roles": [
+            "Patient",
+            "Doctor",
+            "Nurse",
+            "Receptionist",
+            "Lab Technician",
+            "Pharmacist",
+            "Billing Officer",
+            "Hospital Admin"
+          ]
+        },
+        "session_id": "55bc6fa4-c3ed-4608-b1ce-b91580bbb230",
+        "best_effort": false,
+        "domain_pack": {
+          "domain": "Hospital Management",
+          "journey": "ipd",
+          "version": 1,
+          "evidence": [
+            "patient",
+            "doctor",
+            "nurse",
+            "clinic",
+            "hospital",
+            "emergency",
+            "admission",
+            "discharge",
+            "pharmacy",
+            "lab",
+            "diagnostic",
+            "prescription",
+            "appointment",
+            "insurance",
+            "audit"
+          ],
+          "domain_id": "hospital",
+          "rationale": "Domain selected using domain_hint='hospital'.",
+          "confidence": 0.9375,
+          "ontology_ref": "hospital-v1"
+        },
+        "max_stories": 35,
+        "output_pack": "full",
+        "rag_by_step": {},
+        "context_pack": null,
+        "loop_history": [],
+        "run_warnings": [],
+        "allowed_roles": [
+          "Patient",
+          "Doctor",
+          "Nurse",
+          "Receptionist",
+          "Lab Technician",
+          "Pharmacist",
+          "Billing Officer",
+          "Hospital Admin"
+        ],
+        "quality_score": null,
+        "quality_report": null,
+        "primary_objective": "Design a complete hospital management system for a mid-sized multi-department hospital that supports patient care, clinical operations, diagnostics, pharmacy, billing, and administrative control through role-based workflows.",
+        "rich_capabilities": [
+          {
+            "name": "Patient Registration and Profile Management",
+            "selected_flows": [
+              "new patient registration",
+              "returning patient lookup",
+              "patient demographic update",
+              "guardian/emergency contact management"
+            ]
+          },
+          {
+            "name": "Appointments and OPD Management",
+            "selected_flows": [
+              "doctor schedule setup",
+              "appointment booking",
+              "reschedule and cancel appointment",
+              "token/queue management",
+              "walk-in patient handling"
+            ]
+          },
+          {
+            "name": "Emergency and Admission Workflows",
+            "selected_flows": [
+              "emergency intake",
+              "triage prioritization",
+              "bed allocation",
+              "admission approval",
+              "ward transfer",
+              "discharge processing"
+            ]
+          },
+          {
+            "name": "Consultation and Clinical Notes",
+            "selected_flows": [
+              "doctor consultation record",
+              "symptoms and diagnosis entry",
+              "treatment plan",
+              "follow-up recommendation",
+              "clinical note access by authorized staff"
+            ]
+          },
+          {
+            "name": "Diagnostics and Lab",
+            "selected_flows": [
+              "lab test ordering",
+              "sample collection tracking",
+              "result entry",
+              "critical result flagging",
+              "lab report viewing by authorized roles"
+            ]
+          },
+          {
+            "name": "Pharmacy and Medication",
+            "selected_flows": [
+              "prescription generation",
+              "medication availability check",
+              "dispensing workflow",
+              "substitution and stock warning",
+              "dispense history"
+            ]
+          },
+          {
+            "name": "Billing and Insurance",
+            "selected_flows": [
+              "invoice generation",
+              "service charge aggregation",
+              "advance payment",
+              "insurance claim tagging",
+              "payment receipt",
+              "outstanding dues tracking"
+            ]
+          },
+          {
+            "name": "Patient Portal and Communication",
+            "selected_flows": [
+              "view appointments",
+              "view prescriptions",
+              "view lab reports",
+              "download invoices",
+              "receive notifications and reminders"
+            ]
+          },
+          {
+            "name": "Audit, Privacy, and Administration",
+            "selected_flows": [
+              "role-based access control",
+              "audit logging",
+              "consent tracking",
+              "department/user administration",
+              "reporting dashboard"
+            ]
+          }
+        ],
+        "quality_score_prev": null,
+        "rich_quality_flags": {
+          "strict_traceability": true,
+          "strict_role_alignment": true,
+          "strict_journey_coverage": true
+        },
+        "baseline_story_count": null,
+        "rich_brief_schema_version": "v2"
+      }
+    }
+  },
+  "dda_diff": {
+    "ok": true,
+    "data": {
+      "run_id": "28027d47-7557-47a6-b843-b66f24663154",
+      "node_id": "DDA_Prepare",
+      "idx": 2,
+      "previous": {
+        "node_id": "NodeB",
+        "idx": 1,
+        "created_at": "2026-04-13 23:49:36.161933+00:00"
+      },
+      "current": {
+        "node_id": "DDA_Prepare",
+        "idx": 2,
+        "created_at": "2026-04-13 23:49:39.909422+00:00"
+      },
+      "diff": {
+        "changed_fields": [
+          "domain_pack"
+        ],
+        "before": {
+          "domain_pack": null
+        },
+        "after": {
+          "domain_pack": {
+            "domain": "Hospital Management",
+            "journey": "ipd",
+            "version": 1,
+            "evidence": [
+              "patient",
+              "doctor",
+              "nurse",
+              "clinic",
+              "hospital",
+              "emergency",
+              "admission",
+              "discharge",
+              "pharmacy",
+              "lab",
+              "diagnostic",
+              "prescription",
+              "appointment",
+              "insurance",
+              "audit"
+            ],
+            "domain_id": "hospital",
+            "rationale": "Domain selected using domain_hint='hospital'.",
+            "confidence": 0.9375,
+            "ontology_ref": "hospital-v1"
+          }
+        }
+      }
+    }
+  },
+  "sa_state": {
+    "ok": true,
+    "data": {
+      "run_id": "28027d47-7557-47a6-b843-b66f24663154",
+      "node_id": "System_Analyze",
+      "idx": 3,
+      "state_sha256": "4fb28d4215d6de1f6fe5142a8f5d32e2368dae63db4c3b3c38ca4f0be1d6bd3d",
+      "created_at": "2026-04-13 23:50:04.460227+00:00",
+      "state": {
+        "pins": {
+          "rules_version": "442c131fd43e035187c67858b45b8f6cfa1beeeaa04e502a03b46fec82f94441",
+          "prompts_version": "ed9a3d349799681e91359f5f36d5db40e4cc489f6d7a82c0d0b2889586de491c",
+          "workflow_version": "d4e95040d75296333c5e6491b2b16d4db9e41b0b820bbc69d158e1a257f27b8d",
+          "rag_manifest_hash": "75d2bf2ee5ca5e5203785a423b589827025536f2d8ae890248109dbc82154b24"
+        },
+        "brief": {
+          "roles": [
+            "Patient",
+            "Doctor",
+            "Nurse",
+            "Receptionist",
+            "Lab Technician",
+            "Pharmacist",
+            "Billing Officer",
+            "Hospital Admin"
+          ],
+          "scope": "Design a complete hospital management system for a mid-sized multi-department hospital that supports patient care, clinical operations, diagnostics, pharmacy, billing, and administrative control through role-based workflows.",
+          "title": "Hospital Management System Benchmark Edition",
+          "constraints": [
+            "The system must support role-based access control so users only access information relevant to their duties.",
+            "Patient health information must be protected with strong privacy controls and access logging.",
+            "Critical actions such as admission, discharge, prescription changes, billing adjustments, and lab result updates must be auditable.",
+            "The system must support concurrent use by front desk, doctors, nurses, lab staff, pharmacy, and billing users during peak hospital hours.",
+            "The system should support both scheduled appointments and walk-in patients.",
+            "The system must handle outpatient, emergency, and inpatient workflows.",
+            "Billing outputs should support self-pay and insurance-assisted cases.",
+            "The system should generate clear, role-specific dashboards and reports for operations and administration.",
+            "Acceptance criteria should be specific, measurable, and aligned to real hospital workflows."
+          ],
+          "domain_hint": "hospital",
+          "capabilities": [
+            {
+              "name": "Patient Registration and Profile Management",
+              "selected_flows": [
+                "new patient registration",
+                "returning patient lookup",
+                "patient demographic update",
+                "guardian/emergency contact management"
+              ]
+            },
+            {
+              "name": "Appointments and OPD Management",
+              "selected_flows": [
+                "doctor schedule setup",
+                "appointment booking",
+                "reschedule and cancel appointment",
+                "token/queue management",
+                "walk-in patient handling"
+              ]
+            },
+            {
+              "name": "Emergency and Admission Workflows",
+              "selected_flows": [
+                "emergency intake",
+                "triage prioritization",
+                "bed allocation",
+                "admission approval",
+                "ward transfer",
+                "discharge processing"
+              ]
+            },
+            {
+              "name": "Consultation and Clinical Notes",
+              "selected_flows": [
+                "doctor consultation record",
+                "symptoms and diagnosis entry",
+                "treatment plan",
+                "follow-up recommendation",
+                "clinical note access by authorized staff"
+              ]
+            },
+            {
+              "name": "Diagnostics and Lab",
+              "selected_flows": [
+                "lab test ordering",
+                "sample collection tracking",
+                "result entry",
+                "critical result flagging",
+                "lab report viewing by authorized roles"
+              ]
+            },
+            {
+              "name": "Pharmacy and Medication",
+              "selected_flows": [
+                "prescription generation",
+                "medication availability check",
+                "dispensing workflow",
+                "substitution and stock warning",
+                "dispense history"
+              ]
+            },
+            {
+              "name": "Billing and Insurance",
+              "selected_flows": [
+                "invoice generation",
+                "service charge aggregation",
+                "advance payment",
+                "insurance claim tagging",
+                "payment receipt",
+                "outstanding dues tracking"
+              ]
+            },
+            {
+              "name": "Patient Portal and Communication",
+              "selected_flows": [
+                "view appointments",
+                "view prescriptions",
+                "view lab reports",
+                "download invoices",
+                "receive notifications and reminders"
+              ]
+            },
+            {
+              "name": "Audit, Privacy, and Administration",
+              "selected_flows": [
+                "role-based access control",
+                "audit logging",
+                "consent tracking",
+                "department/user administration",
+                "reporting dashboard"
+              ]
+            }
+          ]
+        },
+        "depth": "detailed",
+        "notes": [
+          "hello",
+          "hello world"
+        ],
+        "run_id": "28027d47-7557-47a6-b843-b66f24663154",
+        "iter_no": 0,
+        "routing": null,
+        "stories": null,
+        "dev_plan": null,
+        "rag_hits": {
+          "k": 10,
+          "hits": [
+            {
+              "id": "hospital#hosp-story-2351",
+              "score": 1.0,
+              "title": "Review and update patient care information",
+              "domain": "hospital",
+              "source": "",
+              "journey": null,
+              "persona": null,
+              "evidence_id": "hospital#hosp-story-2351",
+              "grounding_status": "supported"
+            },
+            {
+              "id": "hospital#hosp-story-2353",
+              "score": 0.9713229428902781,
+              "title": "Review and update medical information",
+              "domain": "hospital",
+              "source": "",
+              "journey": null,
+              "persona": null,
+              "evidence_id": "hospital#hosp-story-2353",
+              "grounding_status": "supported"
+            },
+            {
+              "id": "hospital#hosp-story-2346",
+              "score": 0.9662375344540932,
+              "title": "Access and update patient health data efficiently",
+              "domain": "hospital",
+              "source": "",
+              "journey": null,
+              "persona": null,
+              "evidence_id": "hospital#hosp-story-2346",
+              "grounding_status": "supported"
+            },
+            {
+              "id": "hospital#hosp-story-2365",
+              "score": 0.9407216737853459,
+              "title": "Review and update medical information efficiently",
+              "domain": "hospital",
+              "source": "",
+              "journey": null,
+              "persona": null,
+              "evidence_id": "hospital#hosp-story-2365",
+              "grounding_status": "supported"
+            },
+            {
+              "id": "hospital#hosp-story-2370",
+              "score": 0.9395926166881956,
+              "title": "Access medical records to reduce errors",
+              "domain": "hospital",
+              "source": "",
+              "journey": null,
+              "persona": null,
+              "evidence_id": "hospital#hosp-story-2370",
+              "grounding_status": "supported"
+            },
+            {
+              "id": "hospital#hosp-story-2344",
+              "score": 0.9309707489856274,
+              "title": "Efficiently review and enter medical information",
+              "domain": "hospital",
+              "source": "",
+              "journey": null,
+              "persona": null,
+              "evidence_id": "hospital#hosp-story-2344",
+              "grounding_status": "supported"
+            },
+            {
+              "id": "hospital#hosp-story-2373",
+              "score": 0.9161860851035744,
+              "title": "View and update health data to reduce errors",
+              "domain": "hospital",
+              "source": "",
+              "journey": null,
+              "persona": null,
+              "evidence_id": "hospital#hosp-story-2373",
+              "grounding_status": "supported"
+            },
+            {
+              "id": "hospital#hosp-story-2360",
+              "score": 0.9006478155240636,
+              "title": "Update patient information to enhance safety",
+              "domain": "hospital",
+              "source": "",
+              "journey": null,
+              "persona": null,
+              "evidence_id": "hospital#hosp-story-2360",
+              "grounding_status": "supported"
+            },
+            {
+              "id": "hospital#hosp-story-2348",
+              "score": 0.896586114018298,
+              "title": "Review and update patient care tasks",
+              "domain": "hospital",
+              "source": "",
+              "journey": null,
+              "persona": null,
+              "evidence_id": "hospital#hosp-story-2348",
+              "grounding_status": "supported"
+            },
+            {
+              "id": "hospital#hosp-story-2350",
+              "score": 0.8419144689905305,
+              "title": "Schedule patient appointments",
+              "domain": "hospital",
+              "source": "",
+              "journey": null,
+              "persona": null,
+              "evidence_id": "hospital#hosp-story-2350",
+              "grounding_status": "supported"
+            }
+          ],
+          "query": "Hospital Management Hospital Management System Benchmark Edition Design a complete hospital management system for a mid-sized multi-department hospital that supports patient care, clinical operations, diagnostics, pharmacy, billing, and administrative control through role-based workflows. requirements domain glossary workflows\n\nRetrieval focus: requirements; scope; constraints"
+        },
+        "agent_kit": {
+          "agents": [
+            {
+              "id": "dda:hospital:patient:v1",
+              "role": "Patient",
+              "goals": [
+                "Book, reschedule, and cancel appointments with doctors.",
+                "View prescriptions and lab test results shared by doctors.",
+                "Review billing summaries and payment history."
+              ],
+              "tools": [
+                "rag.search",
+                "validate.requirements"
+              ],
+              "kp_ids": [
+                "kp:hospital:roles:patient"
+              ],
+              "persona": "Represents a patient using the hospital system to manage their appointments, visits, lab results, and bills.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Cannot modify clinical notes or diagnoses recorded by doctors.",
+                "Cannot override or delete official billing records."
+              ]
+            },
+            {
+              "id": "dda:hospital:doctor:v1",
+              "role": "Doctor",
+              "goals": [
+                "View patient history and current complaints.",
+                "Record diagnoses, treatments, and clinical notes.",
+                "Order lab tests and review lab results.",
+                "Provide prescriptions and follow-up instructions."
+              ],
+              "tools": [
+                "rag.search",
+                "validate.requirements"
+              ],
+              "kp_ids": [
+                "kp:hospital:roles:doctor"
+              ],
+              "persona": "Represents a doctor who diagnoses patients, records visits, orders tests, and issues prescriptions.",
+              "version": 1,
+              "triggers": [
+                "after_ba_stories",
+                "during_srs_refinement"
+              ],
+              "guardrails": [
+                "Cannot directly modify patient billing records or payment status.",
+                "Must not access patient records without a clinical reason."
+              ]
+            },
+            {
+              "id": "dda:hospital:nurse:v1",
+              "role": "Nurse",
+              "goals": [
+                "Fulfil Nurse responsibilities within the hospital domain."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents the Nurse role in the hospital system.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Follow role-based access control and domain privacy policies."
+              ]
+            },
+            {
+              "id": "dda:hospital:receptionist:v1",
+              "role": "Receptionist",
+              "goals": [
+                "Fulfil Receptionist responsibilities within the hospital domain."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents the Receptionist role in the hospital system.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Follow role-based access control and domain privacy policies."
+              ]
+            },
+            {
+              "id": "dda:hospital:lab_technician:v1",
+              "role": "Lab Technician",
+              "goals": [
+                "Receive and acknowledge lab test orders from doctors.",
+                "Collect and process patient samples.",
+                "Enter and verify lab results in the system.",
+                "Flag critical or abnormal results for immediate doctor review."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents a laboratory technician who receives lab orders, collects samples, processes tests, and reports results.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Cannot modify doctor's clinical notes or prescriptions.",
+                "Cannot directly change billing records.",
+                "Must not release patient results without proper verification."
+              ]
+            },
+            {
+              "id": "dda:hospital:pharmacist:v1",
+              "role": "Pharmacist",
+              "goals": [
+                "View and verify prescriptions issued by doctors.",
+                "Dispense medication and record dispensing details.",
+                "Check for drug interactions and allergies before dispensing.",
+                "Manage pharmacy inventory and reorder supplies."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents a pharmacist who reviews prescriptions, dispenses medication, checks drug interactions, and maintains pharmacy inventory.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Cannot create or modify prescriptions \u2014 read-only access to prescription data.",
+                "Cannot modify clinical notes, diagnoses, or patient demographics.",
+                "Must verify doctor authorization before dispensing controlled substances."
+              ]
+            },
+            {
+              "id": "dda:hospital:billing_officer:v1",
+              "role": "Billing Officer",
+              "goals": [
+                "Fulfil Billing Officer responsibilities within the hospital domain."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents the Billing Officer role in the hospital system.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Follow role-based access control and domain privacy policies."
+              ]
+            },
+            {
+              "id": "dda:hospital:hospital_admin:v1",
+              "role": "Hospital Admin",
+              "goals": [
+                "Fulfil Hospital Admin responsibilities within the hospital domain."
+              ],
+              "tools": [
+                "rag.search"
+              ],
+              "kp_ids": [],
+              "persona": "Represents the Hospital Admin role in the hospital system.",
+              "version": 1,
+              "triggers": [
+                "after_domain_detection",
+                "before_ba_stories"
+              ],
+              "guardrails": [
+                "Follow role-based access control and domain privacy policies."
+              ]
+            }
+          ],
+          "version": 1,
+          "policies": [
+            "Respect patient privacy and confidentiality.",
+            "Separate clinical responsibilities from billing responsibilities.",
+            "Apply least-privilege access to all patient data."
+          ],
+          "domain_pack": {
+            "domain": "Hospital Management",
+            "journey": "ipd",
+            "version": 1,
+            "evidence": [
+              "patient",
+              "doctor",
+              "nurse",
+              "clinic",
+              "hospital",
+              "emergency",
+              "admission",
+              "discharge",
+              "pharmacy",
+              "lab",
+              "diagnostic",
+              "prescription",
+              "appointment",
+              "insurance",
+              "audit"
+            ],
+            "domain_id": "hospital",
+            "rationale": "Domain selected using domain_hint='hospital'.",
+            "confidence": 0.9375,
+            "ontology_ref": "hospital-v1"
+          },
+          "routing_hints": {
+            "role_source": "brief"
+          }
+        },
+        "artifacts": [],
+        "domain_id": null,
+        "uiux_pack": null,
+        "gap_report": null,
+        "rich_roles": [
+          "Patient",
+          "Doctor",
+          "Nurse",
+          "Receptionist",
+          "Lab Technician",
+          "Pharmacist",
+          "Billing Officer",
+          "Hospital Admin"
+        ],
+        "role_state": {
+          "source": "brief",
+          "alias_map_used": {},
+          "canonical_roles": [
+            "Patient",
+            "Doctor",
+            "Nurse",
+            "Receptionist",
+            "Lab Technician",
+            "Pharmacist",
+            "Billing Officer",
+            "Hospital Admin"
+          ],
+          "requested_roles": [
+            "Patient",
+            "Doctor",
+            "Nurse",
+            "Receptionist",
+            "Lab Technician",
+            "Pharmacist",
+            "Billing Officer",
+            "Hospital Admin"
+          ]
+        },
+        "session_id": "55bc6fa4-c3ed-4608-b1ce-b91580bbb230",
+        "best_effort": false,
+        "domain_pack": {
+          "domain": "Hospital Management",
+          "journey": "ipd",
+          "version": 1,
+          "evidence": [
+            "patient",
+            "doctor",
+            "nurse",
+            "clinic",
+            "hospital",
+            "emergency",
+            "admission",
+            "discharge",
+            "pharmacy",
+            "lab",
+            "diagnostic",
+            "prescription",
+            "appointment",
+            "insurance",
+            "audit"
+          ],
+          "domain_id": "hospital",
+          "rationale": "Domain selected using domain_hint='hospital'.",
+          "confidence": 0.9375,
+          "ontology_ref": "hospital-v1"
+        },
+        "max_stories": 35,
+        "output_pack": "full",
+        "rag_by_step": {
+          "System_Analyze": {
+            "k": 10,
+            "hits": [
+              {
+                "id": "hospital#hosp-story-2351",
+                "score": 1.0,
+                "title": "Review and update patient care information",
+                "domain": "hospital",
+                "source": "",
+                "journey": null,
+                "persona": null,
+                "evidence_id": "hospital#hosp-story-2351",
+                "grounding_status": "supported"
+              },
+              {
+                "id": "hospital#hosp-story-2353",
+                "score": 0.9713229428902781,
+                "title": "Review and update medical information",
+                "domain": "hospital",
+                "source": "",
+                "journey": null,
+                "persona": null,
+                "evidence_id": "hospital#hosp-story-2353",
+                "grounding_status": "supported"
+              },
+              {
+                "id": "hospital#hosp-story-2346",
+                "score": 0.9662375344540932,
+                "title": "Access and update patient health data efficiently",
+                "domain": "hospital",
+                "source": "",
+                "journey": null,
+                "persona": null,
+                "evidence_id": "hospital#hosp-story-2346",
+                "grounding_status": "supported"
+              },
+              {
+                "id": "hospital#hosp-story-2365",
+                "score": 0.9407216737853459,
+                "title": "Review and update medical information efficiently",
+                "domain": "hospital",
+                "source": "",
+                "journey": null,
+                "persona": null,
+                "evidence_id": "hospital#hosp-story-2365",
+                "grounding_status": "supported"
+              },
+              {
+                "id": "hospital#hosp-story-2370",
+                "score": 0.9395926166881956,
+                "title": "Access medical records to reduce errors",
+                "domain": "hospital",
+                "source": "",
+                "journey": null,
+                "persona": null,
+                "evidence_id": "hospital#hosp-story-2370",
+                "grounding_status": "supported"
+              },
+              {
+                "id": "hospital#hosp-story-2344",
+                "score": 0.9309707489856274,
+                "title": "Efficiently review and enter medical information",
+                "domain": "hospital",
+                "source": "",
+                "journey": null,
+                "persona": null,
+                "evidence_id": "hospital#hosp-story-2344",
+                "grounding_status": "supported"
+              },
+              {
+                "id": "hospital#hosp-story-2373",
+                "score": 0.9161860851035744,
+                "title": "View and update health data to reduce errors",
+                "domain": "hospital",
+                "source": "",
+                "journey": null,
+                "persona": null,
+                "evidence_id": "hospital#hosp-story-2373",
+                "grounding_status": "supported"
+              },
+              {
+                "id": "hospital#hosp-story-2360",
+                "score": 0.9006478155240636,
+                "title": "Update patient information to enhance safety",
+                "domain": "hospital",
+                "source": "",
+                "journey": null,
+                "persona": null,
+                "evidence_id": "hospital#hosp-story-2360",
+                "grounding_status": "supported"
+              },
+              {
+                "id": "hospital#hosp-story-2348",
+                "score": 0.896586114018298,
+                "title": "Review and update patient care tasks",
+                "domain": "hospital",
+                "source": "",
+                "journey": null,
+                "persona": null,
+                "evidence_id": "hospital#hosp-story-2348",
+                "grounding_status": "supported"
+              },
+              {
+                "id": "hospital#hosp-story-2350",
+                "score": 0.8419144689905305,
+                "title": "Schedule patient appointments",
+                "domain": "hospital",
+                "source": "",
+                "journey": null,
+                "persona": null,
+                "evidence_id": "hospital#hosp-story-2350",
+                "grounding_status": "supported"
+              }
+            ],
+            "query": "Hospital Management Hospital Management System Benchmark Edition Design a complete hospital management system for a mid-sized multi-department hospital that supports patient care, clinical operations, diagnostics, pharmacy, billing, and administrative control through role-based workflows. requirements domain glossary workflows\n\nRetrieval focus: requirements; scope; constraints"
+          }
+        },
+        "context_pack": {
+          "risks": [
+            "Inaccurate patient data leading to medical errors.",
+            "Delays in appointment scheduling impacting patient care.",
+            "Inefficient clinical note-taking affecting treatment continuity.",
+            "Errors in lab result reporting causing misdiagnosis.",
+            "Medication dispensing errors leading to adverse drug events.",
+            "Issues with bed allocation leading to patient dissatisfaction.",
+            "Billing discrepancies and insurance claim rejections.",
+            "Unauthorized access to sensitive patient health information.",
+            "System downtime disrupting critical hospital operations."
+          ],
+          "domain": "hospital",
+          "version": 1,
+          "main_goals": [
+            "Streamline patient registration and appointment management.",
+            "Facilitate efficient doctor consultations and clinical record keeping.",
+            "Manage laboratory testing and diagnostic result processing.",
+            "Ensure accurate pharmacy dispensing and medication management.",
+            "Handle patient admissions, transfers, and discharges effectively.",
+            "Support robust billing and insurance claim processing.",
+            "Provide patients with access to their health information and appointments.",
+            "Maintain audit trails and ensure data privacy and security."
+          ],
+          "assumptions": [
+            "The system will be used by trained personnel across all roles.",
+            "Reliable network infrastructure is available throughout the hospital.",
+            "Integration with existing or future external systems (e.g., insurance providers) will be considered.",
+            "Data migration from legacy systems will be handled prior to full system deployment.",
+            "User adoption will be supported through comprehensive training and change management."
+          ],
+          "rag_hit_ids": [
+            "hospital#hosp-story-2351",
+            "hospital#hosp-story-2353",
+            "hospital#hosp-story-2346",
+            "hospital#hosp-story-2365",
+            "hospital#hosp-story-2370",
+            "hospital#hosp-story-2344",
+            "hospital#hosp-story-2373",
+            "hospital#hosp-story-2360",
+            "hospital#hosp-story-2348",
+            "hospital#hosp-story-2350"
+          ],
+          "key_personas": [
+            "Billing Officer",
+            "Doctor",
+            "Hospital Admin",
+            "Lab Technician",
+            "Nurse",
+            "Patient",
+            "Pharmacist",
+            "Receptionist"
+          ],
+          "core_journeys": [
+            "appointment_management",
+            "audit_and_compliance",
+            "billing_and_insurance_claim_processing",
+            "clinical_recording",
+            "doctor_consultation_and_diagnosis",
+            "emergency_room_triage_and_treatment",
+            "hospital_administration_and_reporting",
+            "identity_and_access_management",
+            "inpatient_admission_and_care",
+            "lab_test_ordering_and_result_reporting",
+            "patient_discharge_and_follow_up",
+            "patient_monitoring",
+            "patient_onboarding",
+            "patient_portal_access_and_interaction",
+            "pharmacy_prescription_dispensing",
+            "prescription_management",
+            "record_management",
+            "reporting_analytics",
+            "scalability_and_resilience"
+          ],
+          "rag_hit_titles": [
+            "Review and update patient care information",
+            "Review and update medical information",
+            "Access and update patient health data efficiently",
+            "Review and update medical information efficiently",
+            "Access medical records to reduce errors",
+            "Efficiently review and enter medical information",
+            "View and update health data to reduce errors",
+            "Update patient information to enhance safety",
+            "Review and update patient care tasks",
+            "Schedule patient appointments"
+          ],
+          "rag_manifest_hash": null
+        },
+        "loop_history": [],
+        "run_warnings": [],
+        "allowed_roles": [
+          "Patient",
+          "Doctor",
+          "Nurse",
+          "Receptionist",
+          "Lab Technician",
+          "Pharmacist",
+          "Billing Officer",
+          "Hospital Admin"
+        ],
+        "quality_score": null,
+        "quality_report": null,
+        "primary_objective": "Design a complete hospital management system for a mid-sized multi-department hospital that supports patient care, clinical operations, diagnostics, pharmacy, billing, and administrative control through role-based workflows.",
+        "rich_capabilities": [
+          {
+            "name": "Patient Registration and Profile Management",
+            "selected_flows": [
+              "new patient registration",
+              "returning patient lookup",
+              "patient demographic update",
+              "guardian/emergency contact management"
+            ]
+          },
+          {
+            "name": "Appointments and OPD Management",
+            "selected_flows": [
+              "doctor schedule setup",
+              "appointment booking",
+              "reschedule and cancel appointment",
+              "token/queue management",
+              "walk-in patient handling"
+            ]
+          },
+          {
+            "name": "Emergency and Admission Workflows",
+            "selected_flows": [
+              "emergency intake",
+              "triage prioritization",
+              "bed allocation",
+              "admission approval",
+              "ward transfer",
+              "discharge processing"
+            ]
+          },
+          {
+            "name": "Consultation and Clinical Notes",
+            "selected_flows": [
+              "doctor consultation record",
+              "symptoms and diagnosis entry",
+              "treatment plan",
+              "follow-up recommendation",
+              "clinical note access by authorized staff"
+            ]
+          },
+          {
+            "name": "Diagnostics and Lab",
+            "selected_flows": [
+              "lab test ordering",
+              "sample collection tracking",
+              "result entry",
+              "critical result flagging",
+              "lab report viewing by authorized roles"
+            ]
+          },
+          {
+            "name": "Pharmacy and Medication",
+            "selected_flows": [
+              "prescription generation",
+              "medication availability check",
+              "dispensing workflow",
+              "substitution and stock warning",
+              "dispense history"
+            ]
+          },
+          {
+            "name": "Billing and Insurance",
+            "selected_flows": [
+              "invoice generation",
+              "service charge aggregation",
+              "advance payment",
+              "insurance claim tagging",
+              "payment receipt",
+              "outstanding dues tracking"
+            ]
+          },
+          {
+            "name": "Patient Portal and Communication",
+            "selected_flows": [
+              "view appointments",
+              "view prescriptions",
+              "view lab reports",
+              "download invoices",
+              "receive notifications and reminders"
+            ]
+          },
+          {
+            "name": "Audit, Privacy, and Administration",
+            "selected_flows": [
+              "role-based access control",
+              "audit logging",
+              "consent tracking",
+              "department/user administration",
+              "reporting dashboard"
+            ]
+          }
+        ],
+        "quality_score_prev": null,
+        "rich_quality_flags": {
+          "strict_traceability": true,
+          "strict_role_alignment": true,
+          "strict_journey_coverage": true
+        },
+        "baseline_story_count": null,
+        "rich_brief_schema_version": "v2"
+      }
+    }
+  },
+  "rag_state": {
+    "ok": true,
+    "data": {
+      "run_id": "28027d47-7557-47a6-b843-b66f24663154",
+      "node_id": "DDA_Prepare",
+      "idx": 2,
+      "created_at": "2026-04-13 23:49:39.909422+00:00",
+      "rag": {
+        "query": null,
+        "k": null,
+        "hits_count": 0,
+        "hit_ids": [],
+        "hits": [],
+        "rag_manifest_hash": null
+      }
+    }
+  }
+}

@@ -7,7 +7,7 @@ from typing import Any
 from orchestrator.trace import emit_trace
 
 from maf.agents._schema_guard import canonicalize_stories
-from maf.agents.normalize_guard import ROLE_ALIAS_MAP
+from maf.agents.normalize_guard import resolve_persona_to_canonical
 from validate.nfr_linker import auto_link_nfrs
 
 
@@ -20,16 +20,16 @@ logger = logging.getLogger(__name__)
 # Used to detect journey/persona contradictions in generated stories.
 # Keys are canonical journey IDs; values are the personas authorised for that journey.
 JOURNEY_PERSONA_MAP: dict[str, list[str]] = {
-    "patient_onboarding":           ["Patient", "Clerk", "Admin"],
-    "appointment_management":       ["Patient", "Doctor", "Clerk", "Admin"],
+    "patient_onboarding":           ["Patient", "Receptionist", "Hospital Admin"],
+    "appointment_management":       ["Patient", "Doctor", "Receptionist", "Hospital Admin"],
     "clinical_recording":           ["Doctor", "Nurse", "Lab Technician"],
     "lab_management":               ["Lab Technician", "Doctor", "Nurse"],
     "prescription_management":      ["Pharmacist", "Doctor", "Nurse"],
-    "transaction_processing":       ["Billing Operator", "Admin", "Patient"],
-    "record_management":            ["Clerk", "Admin", "Doctor", "Nurse"],
-    "audit_and_compliance":         ["Auditor", "Compliance Officer", "Admin"],
-    "identity_and_access_management": ["Admin"],
-    "system_administration":        ["Admin"],
+    "transaction_processing":       ["Billing Officer", "Hospital Admin", "Patient"],
+    "record_management":            ["Receptionist", "Hospital Admin", "Doctor", "Nurse"],
+    "audit_and_compliance":         ["Auditor", "Hospital Admin"],
+    "identity_and_access_management": ["Hospital Admin"],
+    "system_administration":        ["Hospital Admin"],
     # school
     "academics":                    ["Student", "Teacher", "SchoolAdmin"],
     "admissions":                   ["Student", "SchoolAdmin"],
@@ -45,38 +45,32 @@ JOURNEY_PERSONA_MAP: dict[str, list[str]] = {
 def _canonical_brief_role(
     raw_role: str,
     brief_roles: set[str],
-    alias_map: dict[str, str],
+    domain_id: str | None = None,
 ) -> str | None:
     """Resolve a role string to a canonical role present in brief_roles."""
     role = str(raw_role or "").strip()
     if not role:
         return None
-    if role in brief_roles:
-        return role
 
-    # Case-insensitive exact match to preserve brief display casing.
-    low = role.lower()
-    for br in brief_roles:
-        if br.lower() == low:
-            return br
-
-    aliased = alias_map.get(low)
-    if aliased and aliased in brief_roles:
-        return aliased
-    return None
+    resolved, _mapped, _reason = resolve_persona_to_canonical(
+        raw_role=role,
+        allowed_roles=sorted(brief_roles),
+        domain_id=domain_id,
+    )
+    return resolved if resolved in brief_roles else None
 
 
 def _journey_allowed_personas(
     journey: str,
     brief_roles: set[str],
-    alias_map: dict[str, str],
+    domain_id: str | None = None,
 ) -> list[str]:
     """Build a journey-specific allowlist projected onto canonical brief roles."""
     projected: list[str] = []
     seen: set[str] = set()
 
     def _add(candidate: str) -> None:
-        resolved = _canonical_brief_role(candidate, brief_roles, alias_map)
+        resolved = _canonical_brief_role(candidate, brief_roles, domain_id=domain_id)
         if not resolved:
             return
         key = resolved.lower()
@@ -90,10 +84,10 @@ def _journey_allowed_personas(
 
     low_journey = str(journey or "").lower()
     if "appointment" in low_journey:
-        for p in ["Patient", "Doctor", "Nurse", "Care Coordinator", "Admin", "Clerk"]:
+        for p in ["Patient", "Doctor", "Nurse", "Care Coordinator", "Hospital Admin", "Receptionist"]:
             _add(p)
     if "audit" in low_journey or "compliance" in low_journey:
-        for p in ["Auditor", "Admin", "Compliance Officer"]:
+        for p in ["Auditor", "Hospital Admin"]:
             _add(p)
     if "clinical" in low_journey:
         for p in ["Doctor", "Nurse", "Lab Technician"]:
@@ -105,7 +99,7 @@ def _journey_allowed_personas(
         for p in ["Pharmacist", "Doctor", "Nurse"]:
             _add(p)
     if any(tok in low_journey for tok in ["iot", "device", "remote", "telemedicine"]):
-        for p in ["IoT Device Technician", "Care Coordinator", "Doctor", "Nurse", "Patient", "Admin"]:
+        for p in ["IoT Device Technician", "Care Coordinator", "Doctor", "Nurse", "Patient", "Hospital Admin"]:
             _add(p)
 
     # If no journey-specific projection exists, defer to all canonical brief roles.
@@ -117,39 +111,35 @@ def _journey_allowed_personas(
 def _validate_story_persona(
     story: dict,
     brief_roles: set[str],
-    alias_map: dict[str, str],
+    domain_id: str | None = None,
 ) -> dict | None:
     """Phase 3 persona validation.
 
-    Resolution order:
-      1. Exact match against brief roles → accept as-is.
-      2. Explicit alias_map (case-insensitive) → remap and log.
-      3. Reject — no silent catalog/ontology fallback.
+        Resolution order:
+            1. Exact match against brief roles → accept as-is.
+            2. Central canonical resolver (alias to allowed role) → remap and log.
+            3. Reject — no silent catalog/ontology fallback.
 
     Also logs a warning if the resolved persona is not in JOURNEY_PERSONA_MAP
     for that story's journey (contradiction check — non-blocking).
     """
     persona = str(story.get("persona") or "").strip()
-
-    # 1. Exact match (case-sensitive)
-    if persona in brief_roles:
-        resolved = persona
-    else:
-        # 2. Alias map (case-insensitive)
-        aliased = alias_map.get(persona.lower().strip())
-        if aliased and aliased in brief_roles:
-            logger.info("persona_alias_applied: '%s' -> '%s'", persona, aliased)
-            resolved = aliased
-        else:
-            # 3. Reject
-            logger.warning("persona_rejected_not_in_brief_or_alias: '%s'", persona)
-            return None
+    resolved, was_mapped, reason = resolve_persona_to_canonical(
+        raw_role=persona,
+        allowed_roles=sorted(brief_roles),
+        domain_id=domain_id,
+    )
+    if resolved not in brief_roles:
+        logger.warning("story_persona_unresolved: '%s' reason=%s", persona, reason)
+        return None
+    if was_mapped:
+        logger.info("story_persona_canonicalized: '%s' -> '%s' reason=%s", persona, resolved, reason)
 
     story = {**story, "persona": resolved}
 
     # Contradiction check (non-blocking)
     journey = str(story.get("journey") or "").strip()
-    journey_allowed = _journey_allowed_personas(journey, brief_roles, alias_map)
+    journey_allowed = _journey_allowed_personas(journey, brief_roles, domain_id=domain_id)
     if journey_allowed and resolved not in journey_allowed:
         logger.warning(
             "story_journey_persona_conflict: journey=%s persona=%s allowed=%s",
@@ -325,7 +315,7 @@ def generate_stories(
 
     stories: list[dict[str, Any]] = []
     for j_idx, journey in enumerate(journeys):
-        journey_roles = _journey_allowed_personas(journey, role_set, ROLE_ALIAS_MAP) or roles
+        journey_roles = _journey_allowed_personas(journey, role_set, domain_id=domain) or roles
         for slot in range(STORIES_PER_JOURNEY):
             # Cycle through journey-constrained roles deterministically.
             role = journey_roles[(j_idx + slot) % len(journey_roles)]
@@ -351,7 +341,7 @@ def generate_stories(
     for journey in journeys:
         if len(stories) >= _target:
             break
-        _journey_roles = _journey_allowed_personas(journey, role_set, ROLE_ALIAS_MAP) or roles
+        _journey_roles = _journey_allowed_personas(journey, role_set, domain_id=domain) or roles
         for role in _journey_roles:
             if len(stories) >= _target:
                 break
@@ -417,7 +407,7 @@ def generate_stories(
     if brief_roles:
         validated: list[dict] = []
         for _s in stories:
-            _vs = _validate_story_persona(_s, brief_roles, ROLE_ALIAS_MAP)
+            _vs = _validate_story_persona(_s, brief_roles, domain_id=domain)
             if _vs is not None:
                 validated.append(_vs)
             else:

@@ -21,7 +21,7 @@ It uses **AI agents** working together in a **deterministic pipeline** to produc
 
 ---
 
-## 🚀 Current Status: ✅ Microsoft Agentic Framework (AF) Integration — COMPLETE (2026-02-25)
+## 🚀 Current Status: ✅ L0-L6 + AF Integration Complete (Updated 2026-04-13)
 
 **All Phases A → G DONE.** The full AF integration plan is implemented in code.
 
@@ -43,7 +43,7 @@ It uses **AI agents** working together in a **deterministic pipeline** to produc
 - **Crash recovery**: `CRASH_AFTER_NODE` + `/maf/resume/{run_id}` verified end-to-end
 - **Replay**: `REPLAY_MODE=1` blocks AF/LLM calls, re-composes from checkpoint
 
-See: [`docs/maf/PHASE-G-IMPLEMENTATION.md`](docs/maf/PHASE-G-IMPLEMENTATION.md)
+See: [`docs/maf/PHASE-G-IMPLEMENTATION.md`](../maf/PHASE-G-IMPLEMENTATION.md)
 
 ---
 
@@ -73,7 +73,7 @@ Before integrating Microsoft Agentic Framework (MAF), we locked all foundational
 - **Hashing Functions**: 8 utilities
 - **Agent Prompts**: 6 complete + 1 policy + 1 README
 
-See: [`docs/maf/PHASE0_SUMMARY.md`](docs/maf/PHASE0_SUMMARY.md) for full details
+See: [`docs/maf/PHASE0_SUMMARY.md`](../maf/PHASE0_SUMMARY.md) for full details
 
 ---
 
@@ -348,10 +348,14 @@ fyp-requirements-assistant/
 │       └── L2-RAG.md                        # L2 RAG subsystem spec & implementation guide
 │
 ├── 📄 README.md                             # Project overview
-├── 📄 ARCHITECTURE.md                       # Full system architecture (L0-L6)
 ├── 📄 RULES.md                              # Engineering standards
-├── 📄 DEPLOYMENT.md                         # Railway + Vercel deployment guide
-├── 📄 PROGRESS.md                           # This file
+├── 📁 docs/
+│   ├── 📁 architecture/
+│   │   └── ARCHITECTURE.md                  # Full system architecture (L0-L6)
+│   ├── 📁 deployment/
+│   │   └── DEPLOYMENT.md                    # Railway + Vercel deployment guide
+│   └── 📁 progress/
+│       └── PROGRESS.md                      # This file
 ├── 📄 docker-compose.yml                    # Multi-container orchestration
 ├── 📄 package.json                          # Root workspace config
 ├── 📄 tsconfig.json                         # Root TypeScript config
@@ -676,9 +680,9 @@ pnpm dev
 | File | Purpose |
 |------|---------|
 | `README.md` | Project overview, quick start |
-| `ARCHITECTURE.md` | Full system design (1200+ lines) |
+| `docs/architecture/ARCHITECTURE.md` | Full system design (1200+ lines) |
 | `RULES.md` | Engineering standards |
-| `DEPLOYMENT.md` | Railway + Vercel deployment guide |
+| `docs/deployment/DEPLOYMENT.md` | Railway + Vercel deployment guide |
 | `docs/API.md` | HTTP API specification |
 | `docs/L0-UI-GATEWAY.md` | Layer 0 implementation guide (UI & API Gateway) |
 | `docs/layers/L1-DDA.md` | Layer 1 DDA subsystem spec & implementation guide |
@@ -686,10 +690,10 @@ pnpm dev
 | `docs/layers/L2-RAG.md` | Layer 2 RAG subsystem spec |
 | `docs/layers/L3-MVP-Orchestrator.md` | Layer 3 orchestrator spec |
 | `docs/layers/L4-QUALITY.md` | Layer 4 quality & governance spec |
-| `PHASE4-IMPLEMENTATION.md` | L4 backend implementation guide |
-| `L4-UI-INTEGRATION.md` | L4 frontend integration guide |
+| `docs/phases/phase4/PHASE4-IMPLEMENTATION.md` | L4 backend implementation guide |
+| `docs/layers/L4-UI-INTEGRATION.md` | L4 frontend integration guide |
 | `docs/layers/L5-COMPOSER.md` | Layer 5 artifact composer spec & implementation guide |
-| `PROGRESS.md` | This file — current state |
+| `docs/progress/PROGRESS.md` | This file — current state |
 
 ---
 
@@ -754,6 +758,7 @@ pnpm dev
 | 2026-02-25 | Post-G Fix 2 | ✅ Done | — | — | **COMPLETE**: `/maf/hello` returned generic 500 on crash discarding `run_id` — now returns `JSONResponse(500)` with `run_id` and `session_id` so caller can immediately call `/maf/resume`. |
 | 2026-02-25 | Post-G Fix 3 | ✅ Done | — | — | **COMPLETE**: `run_config.agent_framework_version` was `"unknown"` — fixed multi-dist pkg lookup in `compose.py` to match `bundle_manifest.py`'s `_agent_framework_version()`. |
 | 2026-02-25 | AF History Cap | ✅ Done | — | — | **COMPLETE**: Added `_cap_message_history()` to `af/runtime.py` — hard cap (default 18 msgs) pins system+last-user+last-assistant+tail, fills remaining slots from recent end. `AF_MAX_HISTORY_MESSAGES` / `AF_HISTORY_KEEP_TAIL` env vars. |
+| 2026-04-13 | Docs Reorganization + Architecture Cleanup | ✅ Done | — | — | **COMPLETE**: Root markdown files moved to `docs/*` hierarchy, cross-references updated to new paths, and `docs/architecture/ARCHITECTURE.md` cleaned (duplicate AF block removed while preserving in-depth details). |
 
 
 ---
@@ -820,7 +825,7 @@ Start with **in-memory or SQLite** while wiring the orchestrator. Plug in **Post
 
 ---
 
-## Status: L0 + L1 Complete — Ready for L2
+## Status: L0-L6 Complete + AF A-G Complete
 
 ### L0 (UI & API Gateway) ✅
 - ✅ Shared contracts (`@aimares/contracts`)
@@ -914,7 +919,7 @@ Start with **in-memory or SQLite** while wiring the orchestrator. Plug in **Post
   - Fixed `compute_coverage()` to extract domain from `ontology_ref` parameter
   - Removed async complexity from `_run_quality_and_gaps()` helper
 - ✅ **Testing**: 29 unit tests passing
-- ✅ **Documentation**: `L4-QUALITY.md`, `PHASE4-IMPLEMENTATION.md`, `L4-UI-INTEGRATION.md`
+- ✅ **Documentation**: `docs/layers/L4-QUALITY.md`, `docs/phases/phase4/PHASE4-IMPLEMENTATION.md`, `docs/layers/L4-UI-INTEGRATION.md`
 
 **🎉 L4 is fully operational!** Pipeline now runs: L1 (DDA) → L2 (RAG) → L3 (Orchestrator) → L4 (Quality + Governance)
 

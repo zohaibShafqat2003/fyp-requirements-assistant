@@ -9,7 +9,7 @@
 > - ✅ Downstream nodes can use that output
 > - ✅ AF thread + checkpoint + trace are all correct
 
-This plan is based directly on the documented agent structure in [AGENTS-IMPLEMENTATION.md](AGENTS-IMPLEMENTATION.md), [ARCHITECTURE.md](../../ARCHITECTURE.md), and [MASTER_REFERENCE.md](../../MASTER_REFERENCE.md).
+This plan is based directly on the documented agent structure in [AGENTS-IMPLEMENTATION.md](AGENTS-IMPLEMENTATION.md), [ARCHITECTURE.md](../architecture/ARCHITECTURE.md), and [MASTER_REFERENCE.md](../reference/MASTER_REFERENCE.md).
 
 ---
 
@@ -510,7 +510,7 @@ Use these for **every** audit:
 | `GET /maf/download/{run_id}` | Download artifact bundle |
 | `GET /maf/bundle/{run_id}` | Fetch bundle metadata |
 
-These are documented in [ARCHITECTURE.md](../../ARCHITECTURE.md) and [MASTER_REFERENCE.md](../../MASTER_REFERENCE.md).
+These are documented in [ARCHITECTURE.md](../architecture/ARCHITECTURE.md) and [MASTER_REFERENCE.md](../reference/MASTER_REFERENCE.md).
 
 ---
 

@@ -2,7 +2,7 @@
 
 > **AI-Assisted Multi-Agent Requirements Engineering System**  
 > **Final Year Project (FYP)**  
-> **Last Updated:** 2026-02-25  
+> **Last Updated:** 2026-04-13  
 > **Status:** ✅ **COMPLETE** — All layers L0–L6 + Microsoft Agentic Framework Integration (Phases A–G)
 
 ---
@@ -652,6 +652,7 @@ cd apps/api
 | AF Phase F | Replay guard, crash recovery, session DB | ✅ | — | Feb 22 2026 |
 | AF Phase G | run_config fail-fast, checksums verify, 57 tests | ✅ | 57 | Feb 22 2026 |
 | Post-G Fixes | idx fix, run_id on crash, AF ver fix, history cap | ✅ | — | Feb 25 2026 |
+| Docs Reorganization | Root markdown moved under docs/*, links corrected, architecture doc cleaned | ✅ | — | Apr 13 2026 |
 
 ---
 
@@ -856,13 +857,13 @@ REPLAY_MODE=0                # 1 = block LLM, replay from checkpoint
 
 | Document | Description |
 |----------|-------------|
-| [README.md](README.md) | Project overview, quick start, MAF endpoint table |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System design L0–L6 + AF integration architecture |
-| [PROGRESS.md](PROGRESS.md) | Phase checklist, full decision log (2025-12 → 2026-02) |
+| [README.md](../../README.md) | Project overview, quick start, MAF endpoint table |
+| [ARCHITECTURE.md](../architecture/ARCHITECTURE.md) | System design L0–L6 + AF integration architecture |
+| [PROGRESS.md](../progress/PROGRESS.md) | Phase checklist, full decision log (2025-12 → 2026-02) |
 | [MASTER_REFERENCE.md](MASTER_REFERENCE.md) | This document — single combined reference |
-| [docs/maf/PHASE-G-IMPLEMENTATION.md](docs/maf/PHASE-G-IMPLEMENTATION.md) | Phase G detail + 2026-02-25 bug fixes |
-| [docs/maf/AF_INTEGRATION_PLAN_FULL.md](docs/maf/AF_INTEGRATION_PLAN_FULL.md) | Full AF plan (Phases A–G) |
+| [docs/maf/PHASE-G-IMPLEMENTATION.md](../maf/PHASE-G-IMPLEMENTATION.md) | Phase G detail + 2026-02-25 bug fixes |
+| [docs/maf/AF_INTEGRATION_PLAN_FULL.md](../maf/AF_INTEGRATION_PLAN_FULL.md) | Full AF plan (Phases A–G) |
 
 ---
 
-*AIMARES — Final Year Project. Last updated 2026-02-25.*
+*AIMARES — Final Year Project. Last updated 2026-04-13.*

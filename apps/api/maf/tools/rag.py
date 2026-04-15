@@ -34,8 +34,17 @@ async def _rag_search_impl(
         {
             "id": h.id,
             "score": getattr(h, "score", None),
+            "domain": getattr(h, "domain", None),
+            "journey": getattr(h, "journey", None),
+            "persona": getattr(h, "persona", None),
+            "tags": list(getattr(h, "tags", []) or []),
             "source": getattr(h, "source", None),
             "title": getattr(h, "title", None),
+            "snippet": getattr(h, "snippet", None),
+            "normalized_terms_used": list(getattr(h, "normalized_terms_used", []) or []),
+            "glossary_version": getattr(h, "glossary_version", None),
+            "embedding_model": getattr(h, "embedding_model", None),
+            "content_hash": getattr(h, "content_hash", None),
         }
         for h in hits[:k]
     ]

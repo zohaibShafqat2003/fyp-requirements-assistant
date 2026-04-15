@@ -1,0 +1,123 @@
+{
+  "System_Analyze": {
+    "hits_count": 10,
+    "ids": [
+      "US-C2-3127",
+      "US-C2-3194",
+      "US-C2-3376",
+      "US-C2-3391",
+      "US-C2-3337",
+      "US-C2-3063",
+      "US-C2-2650",
+      "US-C2-3096"
+    ],
+    "top8_max_title_family": 2,
+    "top8_unique_titles": 7,
+    "top8_null_journey": 0,
+    "top8_null_persona": 0,
+    "top8_unique_journeys": 3,
+    "top8_journey_counts": {
+      "emergency_intake": 3,
+      "approvals_compliance": 3,
+      "opd_consultation": 2
+    }
+  },
+  "Business_Analyze": {
+    "hits_count": 12,
+    "ids": [
+      "US-C2-3054",
+      "US-C2-3376",
+      "US-C2-3094",
+      "US-C2-3337",
+      "US-C2-3127",
+      "US-C2-3082",
+      "US-C2-3086",
+      "US-C2-3063"
+    ],
+    "top8_max_title_family": 2,
+    "top8_unique_titles": 7,
+    "top8_null_journey": 0,
+    "top8_null_persona": 0,
+    "top8_unique_journeys": 3,
+    "top8_journey_counts": {
+      "opd_consultation": 6,
+      "emergency_intake": 1,
+      "approvals_compliance": 1
+    }
+  },
+  "UIUX_Design": {
+    "hits_count": 10,
+    "ids": [
+      "US-C2-3376",
+      "US-C2-3054",
+      "US-C2-3337",
+      "US-C2-3094",
+      "US-C2-3082",
+      "US-C2-3127",
+      "US-C2-3086",
+      "US-C2-3391"
+    ],
+    "top8_max_title_family": 2,
+    "top8_unique_titles": 7,
+    "top8_null_journey": 0,
+    "top8_null_persona": 0,
+    "top8_unique_journeys": 3,
+    "top8_journey_counts": {
+      "opd_consultation": 6,
+      "emergency_intake": 1,
+      "approvals_compliance": 1
+    }
+  },
+  "LeadDev_Plan": {
+    "hits_count": 12,
+    "ids": [
+      "US-C2-3376",
+      "US-C2-3337",
+      "US-C2-3388",
+      "US-C2-3094",
+      "US-C2-3054",
+      "US-C2-3082",
+      "US-C2-3127",
+      "US-C2-3086"
+    ],
+    "top8_max_title_family": 2,
+    "top8_unique_titles": 7,
+    "top8_null_journey": 0,
+    "top8_null_persona": 0,
+    "top8_unique_journeys": 3,
+    "top8_journey_counts": {
+      "opd_consultation": 6,
+      "approvals_compliance": 1,
+      "emergency_intake": 1
+    }
+  },
+  "Validate": {
+    "hits_count": 8,
+    "ids": [
+      "US-C2-3094",
+      "US-C2-3376",
+      "US-C2-3337",
+      "US-C2-3082",
+      "US-C2-3127",
+      "US-C2-3054",
+      "US-C2-3086",
+      "US-C2-3388"
+    ],
+    "top8_max_title_family": 2,
+    "top8_unique_titles": 7,
+    "top8_null_journey": 0,
+    "top8_null_persona": 0,
+    "top8_unique_journeys": 3,
+    "top8_journey_counts": {
+      "opd_consultation": 6,
+      "emergency_intake": 1,
+      "approvals_compliance": 1
+    }
+  },
+  "_overlap": {
+    "System_Analyze__Business_Analyze": 4,
+    "Business_Analyze__UIUX_Design": 7,
+    "UIUX_Design__LeadDev_Plan": 7,
+    "LeadDev_Plan__Validate": 8
+  }
+}

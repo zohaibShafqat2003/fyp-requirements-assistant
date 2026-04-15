@@ -1,0 +1,112 @@
+﻿{
+    "LeadDev_Plan":  {
+                         "hits_count":  11,
+                         "ids":  [
+                                     "US-C2-3270",
+                                     "US-C2-3341",
+                                     "US-C2-3388",
+                                     "US-C2-3162",
+                                     "US-C2-2581",
+                                     "US-C2-2350",
+                                     "US-C2-2641",
+                                     "US-C2-3082"
+                                 ],
+                         "top8_max_title_family":  2,
+                         "top8_unique_titles":  7,
+                         "top8_null_journey":  0,
+                         "top8_null_persona":  0,
+                         "top8_unique_journeys":  2,
+                         "top8_journey_counts":  {
+                                                     "opd_consultation":  3,
+                                                     "approvals_compliance":  5
+                                                 }
+                     },
+    "Validate":  {
+                     "hits_count":  8,
+                     "ids":  [
+                                 "US-C2-3270",
+                                 "US-C2-3162",
+                                 "US-C2-2831",
+                                 "US-C2-2907",
+                                 "US-C2-3150",
+                                 "US-C2-2902",
+                                 "US-C2-3127",
+                                 "US-C2-2641"
+                             ],
+                     "top8_max_title_family":  5,
+                     "top8_unique_titles":  4,
+                     "top8_null_journey":  0,
+                     "top8_null_persona":  0,
+                     "top8_unique_journeys":  3,
+                     "top8_journey_counts":  {
+                                                 "emergency_intake":  1,
+                                                 "opd_consultation":  1,
+                                                 "approvals_compliance":  6
+                                             }
+                 },
+    "UIUX_Design":  {
+                        "hits_count":  10,
+                        "ids":  [
+                                    "US-C2-3270",
+                                    "US-C2-2641",
+                                    "US-C2-2831",
+                                    "US-C2-3162",
+                                    "US-C2-2907",
+                                    "US-C2-3150",
+                                    "US-C2-3082",
+                                    "US-C2-2902"
+                                ],
+                        "top8_max_title_family":  5,
+                        "top8_unique_titles":  4,
+                        "top8_null_journey":  0,
+                        "top8_null_persona":  0,
+                        "top8_unique_journeys":  2,
+                        "top8_journey_counts":  {
+                                                    "opd_consultation":  2,
+                                                    "approvals_compliance":  6
+                                                }
+                    },
+    "System_Analyze":  {
+                           "hits_count":  10,
+                           "ids":  [
+                                       "US-C2-2932",
+                                       "US-C2-3127",
+                                       "US-C2-2564",
+                                       "US-C2-3150",
+                                       "US-C2-2964",
+                                       "US-C2-2902",
+                                       "US-C2-3270",
+                                       "US-C2-2831"
+                                   ],
+                           "top8_max_title_family":  4,
+                           "top8_unique_titles":  4,
+                           "top8_null_journey":  0,
+                           "top8_null_persona":  0,
+                           "top8_unique_journeys":  2,
+                           "top8_journey_counts":  {
+                                                       "emergency_intake":  3,
+                                                       "approvals_compliance":  5
+                                                   }
+                       },
+    "Business_Analyze":  {
+                             "hits_count":  12,
+                             "ids":  [
+                                         "US-C2-3270",
+                                         "US-C2-3162",
+                                         "US-C2-2902",
+                                         "US-C2-3181",
+                                         "US-C2-3150",
+                                         "US-C2-3141",
+                                         "US-C2-2932",
+                                         "US-C2-2831"
+                                     ],
+                             "top8_max_title_family":  6,
+                             "top8_unique_titles":  3,
+                             "top8_null_journey":  0,
+                             "top8_null_persona":  0,
+                             "top8_unique_journeys":  1,
+                             "top8_journey_counts":  {
+                                                         "approvals_compliance":  8
+                                                     }
+                         }
+}

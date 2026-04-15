@@ -47,24 +47,38 @@ logger = logging.getLogger(__name__)
 
 
 # ── Phase 4: Authoritative role alias map ─────────────────────────────────────
-# Maps business-friendly / LLM-invented role names TO brief-defined canonical roles.
-# This is the ONLY place role aliasing should happen.  Every entry must be justified.
+# One-way mapping from aliases/legacy labels to canonical role labels.
+# IMPORTANT: never map canonical business roles to generic roles.
 # Keys are lowercase; values are canonical display-cased role names.
 ROLE_ALIAS_MAP: dict[str, str] = {
-    # hospital specialties that map to Admin in most briefs
-    "billing operator":       "Admin",
-    "billing staff":          "Admin",
-    "clerk":                  "Admin",
-    "compliance officer":     "Auditor",
-    "it admin":               "Admin",
-    "it administrator":       "Admin",
-    "system":                 "Admin",
-    # lab / clinical specialties → explicit roles when in brief, otherwise map to Staff
-    "lab technician":         "Staff",
-    "pharmacist":             "Staff",
-    "nurse":                  "Staff",
-    # generic catch-alls
-    "staff":                  "Admin",
+    # hospital admin aliases
+    "admin":                 "Hospital Admin",
+    "hospital admin":        "Hospital Admin",
+    "hospital administrator": "Hospital Admin",
+    "system admin":          "Hospital Admin",
+    "system administrator":  "Hospital Admin",
+    # front-desk aliases
+    "clerk":                 "Receptionist",
+    "front desk":            "Receptionist",
+    "front desk clerk":      "Receptionist",
+    "front desk staff":      "Receptionist",
+    "registration clerk":    "Receptionist",
+    # role-specific aliases
+    "billing clerk":         "Billing Operator",
+    "billing staff":         "Billing Operator",
+    "finance officer":       "Billing Operator",
+    "cashier":               "Billing Operator",
+    "accounts clerk":        "Billing Operator",
+    "lab assistant":         "Lab Technician",
+    "laboratory technician": "Lab Technician",
+    "lab tech":              "Lab Technician",
+    # cross-domain generic labels (preserve meaning)
+    "administrator":         "Admin",
+    "it admin":              "Admin",
+    "it administrator":      "Admin",
+    "staff member":          "Staff",
+    "hospital staff":        "Staff",
+    "compliance officer":    "Auditor",
 }
 
 # ── Canonical persona vocabulary ──────────────────────────────────────────────
@@ -392,6 +406,114 @@ _JOURNEY_ALIASES: dict[str, str] = {
 _AS_A_RE = re.compile(r"^As an?\s+([^,]+),", re.IGNORECASE)
 
 
+def _norm_role_key(value: str) -> str:
+    """Return a comparison-safe key for role matching."""
+    return re.sub(r"\s+", " ", str(value or "").strip()).lower()
+
+
+def _allowed_roles_map(allowed_roles: list[str] | set[str] | tuple[str, ...] | None) -> dict[str, str]:
+    """Build case-insensitive lookup map preserving allowed display casing."""
+    out: dict[str, str] = {}
+    for role in (allowed_roles or []):
+        role_s = str(role or "").strip()
+        if not role_s:
+            continue
+        out[_norm_role_key(role_s)] = role_s
+    return out
+
+
+def resolve_persona_to_canonical(
+    raw_role: str,
+    allowed_roles: list[str] | set[str] | tuple[str, ...] | None = None,
+    domain_id: str | None = None,
+) -> tuple[str, bool, str]:
+    """Resolve a raw role to canonical form, preferring the allowed role catalogue.
+
+    Returns (resolved_role, was_mapped, reason).
+    If unresolved under an allowed-role contract, returns the original role unchanged.
+    """
+    role = str(raw_role or "").strip()
+    if not role:
+        return "", False, "empty"
+
+    low = _norm_role_key(role)
+    allowed_map = _allowed_roles_map(allowed_roles)
+
+    if allowed_map:
+        exact = allowed_map.get(low)
+        if exact:
+            return exact, exact != role, "exact_allowed"
+
+    candidates: list[str] = []
+
+    aliased = ROLE_ALIAS_MAP.get(low)
+    if aliased:
+        candidates.append(aliased)
+
+    synonym_key = _PERSONA_SYNONYMS.get(low)
+    if synonym_key:
+        synonym_display = CANONICAL_PERSONAS.get(synonym_key)
+        if synonym_display:
+            candidates.append(synonym_display)
+        synonym_alias = ROLE_ALIAS_MAP.get(_norm_role_key(synonym_key))
+        if synonym_alias:
+            candidates.append(synonym_alias)
+
+    canonical_display = CANONICAL_PERSONAS.get(low)
+    if canonical_display:
+        candidates.append(canonical_display)
+
+    domain = _norm_role_key(domain_id or "")
+    if domain == "hospital":
+        if low in {
+            "admin",
+            "administrator",
+            "hospital admin",
+            "hospital administrator",
+            "system admin",
+            "system administrator",
+            "it admin",
+            "it administrator",
+        }:
+            candidates.insert(0, "Hospital Admin")
+        if low in {
+            "clerk",
+            "receptionist",
+            "front desk",
+            "front desk clerk",
+            "front desk staff",
+            "registration clerk",
+            "front office",
+        }:
+            candidates.insert(0, "Receptionist")
+
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for c in candidates:
+        c_s = str(c or "").strip()
+        if not c_s:
+            continue
+        ck = _norm_role_key(c_s)
+        if ck in seen:
+            continue
+        seen.add(ck)
+        deduped.append(c_s)
+
+    if allowed_map:
+        for candidate in deduped:
+            matched = allowed_map.get(_norm_role_key(candidate))
+            if matched:
+                return matched, matched != role, "alias_to_allowed"
+
+        return role, False, "unresolved_not_in_allowed"
+
+    if deduped:
+        chosen = deduped[0]
+        return chosen, chosen != role, "alias_without_allowed"
+
+    return role, False, "unresolved"
+
+
 
 
 
@@ -431,75 +553,28 @@ def _resolve_persona(
 
     """
 
-    low = raw.strip().lower()
-
     _allowed = allowed_personas or CANONICAL_PERSONAS
+    resolved, was_mapped, reason = resolve_persona_to_canonical(
+        raw_role=raw,
+        allowed_roles=list(_allowed.values()),
+    )
 
+    if was_mapped:
+        logger.info("persona_canonicalized: '%s' -> '%s' reason=%s", raw, resolved, reason)
+        return resolved, True
 
+    if reason.startswith("unresolved"):
+        low = _norm_role_key(raw)
+        # Keep a lenient containment fallback only when it resolves to an allowed canonical role.
+        for allowed_canon in _allowed.values():
+            allowed_low = _norm_role_key(allowed_canon)
+            if allowed_low and (allowed_low in low or low in allowed_low):
+                return allowed_canon, allowed_canon != raw.strip()
 
-    # 1. Direct match in allowed list
+        logger.warning("persona_unresolved_no_fallback: '%s' not in allowed set", raw)
+        return raw, False
 
-    if low in _allowed:
-
-        result = _allowed[low]
-
-        return result, result != raw.strip()
-
-    # 1b. Authoritative role alias map fallback.
-    role_alias = ROLE_ALIAS_MAP.get(low)
-    if role_alias:
-        role_alias_key = role_alias.strip().lower()
-        if role_alias_key in _allowed:
-            logger.info("persona_role_alias_applied: '%s' -> '%s'", raw, _allowed[role_alias_key])
-            return _allowed[role_alias_key], True
-
-
-
-    # 2. Synonym map → allowed list
-
-    canon_key = _PERSONA_SYNONYMS.get(low)
-
-    if canon_key and canon_key in _allowed:
-
-        logger.info("persona_synonym_applied: '%s' -> '%s'", raw, _allowed[canon_key])
-
-        return _allowed[canon_key], True
-
-    if canon_key:
-        # If a synonym points to a persona that's not in the current allowed set,
-        # attempt one more remap through ROLE_ALIAS_MAP (e.g. billing operator -> admin).
-        for candidate in (canon_key, CANONICAL_PERSONAS.get(canon_key, "").strip().lower()):
-            if not candidate:
-                continue
-            role_alias = ROLE_ALIAS_MAP.get(candidate)
-            if not role_alias:
-                continue
-            role_alias_key = role_alias.strip().lower()
-            if role_alias_key in _allowed:
-                logger.info(
-                    "persona_synonym_then_role_alias_applied: '%s' -> '%s'",
-                    raw,
-                    _allowed[role_alias_key],
-                )
-                return _allowed[role_alias_key], True
-
-
-
-    # 3. Substring containment (e.g. "Senior Doctor" → "Doctor")
-
-    for allowed_low, allowed_canon in _allowed.items():
-
-        if allowed_low in low or low in allowed_low:
-
-            return allowed_canon, True
-
-
-
-    # 4. No silent fallback — log and return raw unchanged.
-
-    logger.warning("persona_unresolved_no_fallback: '%s' not in allowed set", raw)
-
-    return raw, False
+    return resolved, False
 
 
 
@@ -530,23 +605,13 @@ def _resolve_journey(raw: str) -> tuple[str, bool]:
 
 
     # Then use the SA canonicalize_journeys (which applies _JOURNEY_SYNONYMS)
-
     canonical = canonicalize_journeys([raw])
-
     if canonical and canonical[0] != low:
-
         return canonical[0], True
-
     if canonical:
-
         return canonical[0], False
 
-
-
     return raw, False
-
-
-
 
 
 def normalize_ba_output(
@@ -579,51 +644,19 @@ def normalize_ba_output(
 
     """
 
-    # Build allowed map — normalise the caller-supplied personas through the
-
-    # synonym map so that AF-SA-invented names like "Admin" or "Front Desk Staff"
-
-    # get merged into their canonical bucket before being used as the filter.
-
+    # Build allowed map using caller-supplied persona labels as the canonical source.
     _allowed: dict[str, str]
-
     if allowed_personas:
-
-        _raw = {p.strip().lower(): p.strip() for p in allowed_personas if p.strip()}
-
-        _allowed = {}
-
-        for low, display in _raw.items():
-
-            canon_key = _PERSONA_SYNONYMS.get(low)
-
-            if canon_key and canon_key in CANONICAL_PERSONAS:
-
-                # Map to canonical form (e.g. "admin" → "staff" → "Staff")
-
-                _allowed[canon_key] = CANONICAL_PERSONAS[canon_key]
-
-            elif low in CANONICAL_PERSONAS:
-
-                _allowed[low] = CANONICAL_PERSONAS[low]
-
-            else:
-
-                # Keep as-is (domain-specific persona not in synonym map)
-
-                _allowed[low] = display
-
+        _allowed = {
+            _norm_role_key(p): str(p).strip()
+            for p in allowed_personas
+            if str(p).strip()
+        }
     else:
-
         _allowed = dict(CANONICAL_PERSONAS)
 
-
-
     persona_mappings: dict[str, str] = {}
-
     journey_mappings: dict[str, str] = {}
-
-
 
     for s in stories:
 

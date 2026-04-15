@@ -1,0 +1,27 @@
+{
+  "title": "Hospital Management System Benchmark Edition",
+  "scope": "End-to-end hospital platform covering OPD, emergency intake, inpatient care, diagnostics, pharmacy, billing, and discharge operations.",
+  "constraints": [
+    "Support appointment booking, rescheduling, and cancellation",
+    "Support OPD triage and doctor consultation workflows",
+    "Support emergency intake with priority handling and rapid registration",
+    "Support inpatient admission, bed allocation, ward transfer, and discharge",
+    "Support lab order placement, sample tracking, and result publishing",
+    "Support pharmacy prescription verification and medicine dispensing",
+    "Support billing, insurance claim processing, and payment reconciliation",
+    "Support role-based access, consent boundaries, and privacy controls",
+    "Maintain auditability for critical clinical and financial actions",
+    "Produce API-ready and UI-ready requirement artifacts"
+  ],
+  "domain_hint": "hospital",
+  "roles": [
+    "Patient",
+    "Doctor",
+    "Nurse",
+    "Receptionist",
+    "Lab Technician",
+    "Pharmacist",
+    "Billing Officer",
+    "Hospital Admin"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "brief": {
+    "title": "Inpatient Admission, Bed Allocation, and Discharge",
+    "scope": "System for admissions, bed assignment, ward transfers, inpatient care coordination, discharge approval, and discharge summaries.",
+    "constraints": [
+      "Bed occupancy must be visible to authorized staff.",
+      "Discharge actions must be auditable."
+    ],
+    "domain_hint": "healthcare",
+    "roles": ["Doctor", "Nurse", "Receptionist", "Hospital Admin", "Patient"]
+  }
+}

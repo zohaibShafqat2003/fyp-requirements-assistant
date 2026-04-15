@@ -1,0 +1,220 @@
+{
+  "run_id": "99b8df6b-84f5-4433-8dce-72ab5cc957f7",
+  "nodes": [
+    {
+      "node": "NodeA",
+      "state": {
+        "ok": true,
+        "status": 200
+      },
+      "diff": {
+        "ok": true,
+        "status": 200
+      },
+      "changed_fields_count": 3,
+      "rag": {
+        "ok": true,
+        "status": 200
+      },
+      "rag_summary": {
+        "hits_count": 0,
+        "query": null
+      }
+    },
+    {
+      "node": "NodeB",
+      "state": {
+        "ok": true,
+        "status": 200
+      },
+      "diff": {
+        "ok": true,
+        "status": 200
+      },
+      "changed_fields_count": 0,
+      "rag": {
+        "ok": true,
+        "status": 200
+      },
+      "rag_summary": {
+        "hits_count": 0,
+        "query": null
+      }
+    },
+    {
+      "node": "DDA_Prepare",
+      "state": {
+        "ok": true,
+        "status": 200
+      },
+      "diff": {
+        "ok": true,
+        "status": 200
+      },
+      "changed_fields_count": 1,
+      "rag": {
+        "ok": true,
+        "status": 200
+      },
+      "rag_summary": {
+        "hits_count": 0,
+        "query": null
+      }
+    },
+    {
+      "node": "RAG_Search",
+      "state": {
+        "ok": false,
+        "status": 404
+      },
+      "diff": {
+        "ok": false,
+        "status": 404
+      },
+      "rag": {
+        "ok": false,
+        "status": 404
+      }
+    },
+    {
+      "node": "System_Analyze",
+      "state": {
+        "ok": true,
+        "status": 200
+      },
+      "diff": {
+        "ok": true,
+        "status": 200
+      },
+      "changed_fields_count": 3,
+      "rag": {
+        "ok": true,
+        "status": 200
+      },
+      "rag_summary": {
+        "hits_count": 0,
+        "query": "School / Education University Management System End-to-end university platform covering admissions through graduation operations. requirements domain glossary workflows\n\nRetrieval focus: requirements; scope; constraints"
+      }
+    },
+    {
+      "node": "Business_Analyze",
+      "state": {
+        "ok": true,
+        "status": 200
+      },
+      "diff": {
+        "ok": true,
+        "status": 200
+      },
+      "changed_fields_count": 3,
+      "rag": {
+        "ok": true,
+        "status": 200
+      },
+      "rag_summary": {
+        "hits_count": 0,
+        "query": "School / Education University Management System End-to-end university platform covering admissions through graduation operations. user stories acceptance criteria roles flows\n\nRetrieval focus: user story; acceptance criteria; business rule"
+      }
+    },
+    {
+      "node": "UIUX_Design",
+      "state": {
+        "ok": true,
+        "status": 200
+      },
+      "diff": {
+        "ok": true,
+        "status": 200
+      },
+      "changed_fields_count": 3,
+      "rag": {
+        "ok": true,
+        "status": 200
+      },
+      "rag_summary": {
+        "hits_count": 0,
+        "query": "School / Education University Management System End-to-end university platform covering admissions through graduation operations. ui ux guidelines screens forms validation patterns\n\nRetrieval focus: ui flow; screen behavior; accessibility"
+      }
+    },
+    {
+      "node": "LeadDev_Plan",
+      "state": {
+        "ok": true,
+        "status": 200
+      },
+      "diff": {
+        "ok": true,
+        "status": 200
+      },
+      "changed_fields_count": 3,
+      "rag": {
+        "ok": true,
+        "status": 200
+      },
+      "rag_summary": {
+        "hits_count": 0,
+        "query": "School / Education University Management System End-to-end university platform covering admissions through graduation operations. api endpoints database schema rbac services\n\nRetrieval focus: api; data model; architecture; non functional"
+      }
+    },
+    {
+      "node": "Validate",
+      "state": {
+        "ok": true,
+        "status": 200
+      },
+      "diff": {
+        "ok": true,
+        "status": 200
+      },
+      "changed_fields_count": 5,
+      "rag": {
+        "ok": true,
+        "status": 200
+      },
+      "rag_summary": {
+        "hits_count": 0,
+        "query": "School / Education University Management System End-to-end university platform covering admissions through graduation operations. quality checklist coverage gaps duplicates\n\nRetrieval focus: evidence; grounding; traceability"
+      }
+    },
+    {
+      "node": "Gap_Apply",
+      "state": {
+        "ok": true,
+        "status": 200
+      },
+      "diff": {
+        "ok": true,
+        "status": 200
+      },
+      "changed_fields_count": 4,
+      "rag": {
+        "ok": true,
+        "status": 200
+      },
+      "rag_summary": {
+        "hits_count": 0,
+        "query": "School / Education University Management System End-to-end university platform covering admissions through graduation operations. gap remediation patch actions coverage"
+      }
+    },
+    {
+      "node": "Compose",
+      "state": {
+        "ok": true,
+        "status": 200
+      },
+      "diff": {
+        "ok": true,
+        "status": 200
+      },
+      "changed_fields_count": 1,
+      "rag": {
+        "ok": true,
+        "status": 200
+      },
+      "rag_summary": {
+        "hits_count": 0,
+        "query": "School / Education University Management System End-to-end university platform covering admissions through graduation operations. quality checklist coverage gaps duplicates\n\nRetrieval focus: evidence; grounding; traceability"
+      }
+    }
+  ]
+}

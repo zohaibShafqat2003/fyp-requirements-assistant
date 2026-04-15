@@ -1,11 +1,47 @@
 # -*- coding: utf-8 -*-
 """MAF Runner.
 
-
-
 Phase 3: Deterministic "Hello World" workflow (no LLM) with
-
 persisted Postgres checkpoints and resumability.
+
+                try:
+                    _state_after_failure = state.model_dump() if hasattr(state, "model_dump") else _state_before_step
+                    _diff_failed = compute_state_diff_summary(
+                        before_state=_state_before_step,
+                        after_state=_state_after_failure,
+                    )
+                    _node_failed_event = make_node_debug_envelope(
+                                        _used_af_gap_output = False
+                        run_id=run_id,
+                        node_id=str(step),
+                        event_type="node_failed",
+                        started_at=_node_started_at,
+                        ended_at=_now_iso(),
+                        input_summary=_step_input_summary,
+                        rag_refs=_step_rag_refs,
+                        state_fields_changed=list(_diff_failed.get("changed_fields") or []),
+                        validation_status={
+                            "schema_parse_ok": False,
+                            "json_normalization_ok": False,
+                            "retry_count": 0,
+                            "patched_output": False,
+                            "guardrail_warning": len(state.run_warnings or []) > _warnings_before,
+                        },
+                        error_code=error_type,
+                        error_message=error_message,
+                    )
+                    await emit_debug_state_event(run_id, str(step), _node_failed_event)
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent=str(step),
+                        type="maf.node_failed",
+                        data=_node_failed_event,
+                        node_id=str(step),
+                    )
+                except Exception:
+                    pass
 
 """
 
@@ -18,6 +54,8 @@ from __future__ import annotations
 import copy
 
 import logging
+
+import time
 
 import os
 
@@ -113,6 +151,8 @@ from maf.state.hashing import (
     compute_prompts_version as _compute_prompts_version,
     compute_rules_version as _compute_rules_version,
 )
+from maf.state.debug_models import make_node_debug_envelope
+from maf.state.state_diff import compute_state_diff_summary
 
 from maf.workflow import (
     NODE_A,
@@ -942,6 +982,65 @@ def _append_warning(state: RunState, warning: str) -> RunState:
     return state.model_copy(update={"run_warnings": [*(state.run_warnings or []), warning]})
 
 
+def _repair_story_personas_to_allowed(
+    stories: list[dict[str, Any]],
+    *,
+    allowed_roles: list[str],
+    domain_id: str | None = None,
+) -> tuple[list[dict[str, Any]], int, int]:
+    """Canonicalize story personas toward allowed roles and drop unresolved ones."""
+    if not allowed_roles:
+        return stories, 0, 0
+
+    from maf.agents.normalize_guard import resolve_persona_to_canonical
+
+    allowed = sorted({str(r).strip() for r in allowed_roles if str(r).strip()})
+    if not allowed:
+        return stories, 0, 0
+
+    kept: list[dict[str, Any]] = []
+    repaired = 0
+    dropped = 0
+    for st in stories:
+        persona = str((st.get("persona") or "")).strip()
+        if not persona:
+            kept.append(st)
+            continue
+
+        resolved, was_mapped, reason = resolve_persona_to_canonical(
+            raw_role=persona,
+            allowed_roles=allowed,
+            domain_id=domain_id,
+        )
+        if resolved in allowed:
+            if was_mapped:
+                _patched = dict(st)
+                _patched["persona"] = resolved
+                kept.append(_patched)
+                repaired += 1
+                logger.info(
+                    "repair_persona_alias: story=%s '%s' -> '%s' reason=%s",
+                    st.get("id"),
+                    persona,
+                    resolved,
+                    reason,
+                )
+            else:
+                kept.append(st)
+            continue
+
+        dropped += 1
+        logger.warning(
+            "drop_unresolved_persona: story=%s persona=%s reason=%s allowed=%s",
+            st.get("id"),
+            persona,
+            reason,
+            allowed,
+        )
+
+    return kept, repaired, dropped
+
+
 
 
 
@@ -1623,7 +1722,53 @@ async def run_with_maf(
 
         while step is not None:
 
+            _node_started_at = _now_iso()
+            _node_started_mono = time.monotonic()
+            _state_before_step = state.model_dump()
+            _warnings_before = len(state.run_warnings or [])
+            _rag_hits = list(state.rag_hits.hits) if state.rag_hits else []
+            _step_rag_refs = {
+                "query": (state.rag_hits.query if state.rag_hits else None),
+                "k": (state.rag_hits.k if state.rag_hits else None),
+                "hits_count": len(_rag_hits),
+                "hit_ids": [getattr(h, "id", None) for h in _rag_hits if getattr(h, "id", None) is not None],
+            }
+            _step_input_summary = {
+                "stories": len(state.stories or []),
+                "rag_hits": len(state.rag_hits.hits) if state.rag_hits else 0,
+                "domain": str(
+                    (state.context_pack or {}).get("domain")
+                    or (state.domain_pack or {}).get("domain")
+                    or ""
+                ),
+                "iter_no": int(state.iter_no or 0),
+                "screens": len(state.uiux_pack.screens) if state.uiux_pack else 0,
+                "endpoints": len(state.dev_plan.api_endpoints) if state.dev_plan else 0,
+            }
+
             await emit_step_started(session_id=session_id, run_id=run_id, step_name=step)
+
+            try:
+                _node_started_event = make_node_debug_envelope(
+                    run_id=run_id,
+                    node_id=str(step),
+                    event_type="node_started",
+                    started_at=_node_started_at,
+                    input_summary=_step_input_summary,
+                    rag_refs=_step_rag_refs,
+                )
+                await emit_debug_state_event(run_id, str(step), _node_started_event)
+                await emit_trace(
+                    db=db,
+                    session_id=session_id,
+                    run_id=run_id,
+                    agent=str(step),
+                    type="maf.node_started",
+                    data=_node_started_event,
+                    node_id=str(step),
+                )
+            except Exception:
+                pass
 
 
 
@@ -3859,23 +4004,7 @@ async def run_with_maf(
                                 allowed_personas=_norm_allowed or None,
                             )
                             new_stories = _gap_norm.stories
-
-                            _allowed_set = {
-                                str(r).strip() for r in (state.rich_roles or []) if str(r).strip()
-                            }
-                            if _allowed_set:
-                                _filtered_stories: list[dict[str, Any]] = []
-                                for _st in new_stories:
-                                    _persona = str((_st.get("persona") or "")).strip()
-                                    if _persona and _persona not in _allowed_set:
-                                        logger.warning(
-                                            "gap_apply_story_dropped_not_allowed_persona: story=%s persona=%s",
-                                            _st.get("id"),
-                                            _persona,
-                                        )
-                                        continue
-                                    _filtered_stories.append(_st)
-                                new_stories = _filtered_stories
+                            _used_af_gap_output = True
 
                         elif isinstance(s, list):
 
@@ -3886,6 +4015,22 @@ async def run_with_maf(
                                 len(s), _AF_STORY_FLOOR,
 
                             )
+
+                    _gap_allowed_roles = [
+                        str(r).strip()
+                        for r in (state.rich_roles or state.allowed_roles or [])
+                        if str(r).strip()
+                    ]
+                    if _used_af_gap_output and _gap_allowed_roles:
+                        new_stories, _repair_count, _drop_count = _repair_story_personas_to_allowed(
+                            new_stories,
+                            allowed_roles=_gap_allowed_roles,
+                            domain_id=state.domain_id,
+                        )
+                        if _repair_count:
+                            state = _append_warning(state, f"gap_apply_repair_persona_alias_count:{_repair_count}")
+                        if _drop_count:
+                            state = _append_warning(state, f"gap_apply_drop_unresolved_persona_count:{_drop_count}")
 
 
 
@@ -4168,6 +4313,51 @@ async def run_with_maf(
             )
 
             latest_node_id = ckpt.node_id
+
+            try:
+                _diff_completed = compute_state_diff_summary(
+                    before_state=_state_before_step,
+                    after_state=state_json,
+                )
+                _latency_ms = max(0, int((time.monotonic() - _node_started_mono) * 1000))
+                _guardrail_warning = len(state.run_warnings or []) > _warnings_before
+                _node_completed_event = make_node_debug_envelope(
+                    run_id=run_id,
+                    node_id=str(step),
+                    event_type="node_completed",
+                    checkpoint_idx=int(ckpt.idx),
+                    started_at=_node_started_at,
+                    ended_at=_now_iso(),
+                    input_summary=_step_input_summary,
+                    rag_refs=_step_rag_refs,
+                    output_summary={
+                        "state_sha256": state_sha,
+                        "warnings": len(state.run_warnings or []),
+                        "latency_ms": _latency_ms,
+                        "prompt_tokens_estimate": None,
+                        "output_tokens_estimate": None,
+                    },
+                    state_fields_changed=list(_diff_completed.get("changed_fields") or []),
+                    validation_status={
+                        "schema_parse_ok": True,
+                        "json_normalization_ok": True,
+                        "retry_count": 0,
+                        "patched_output": False,
+                        "guardrail_warning": _guardrail_warning,
+                    },
+                )
+                await emit_debug_state_event(run_id, str(step), _node_completed_event)
+                await emit_trace(
+                    db=db,
+                    session_id=session_id,
+                    run_id=run_id,
+                    agent=str(step),
+                    type="maf.node_completed",
+                    data=_node_completed_event,
+                    node_id=str(step),
+                )
+            except Exception:
+                pass
 
 
 

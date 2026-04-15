@@ -1,7 +1,100 @@
-﻿glossary_version: '1.0.0'
+﻿glossary_version: "1.1.0"
+
 domains:
   finance:
-    canonicals: {}
-    stop_terms: []
-    verbs: []
-    entities: []
+    canonicals:
+      account:
+        synonyms: ["bank account", "customer account", "profile account"]
+        definition: "Core account record for a customer."
+      kyc:
+        synonyms: ["know your customer", "identity verification", "onboarding verification"]
+        definition: "Identity and compliance verification workflow."
+      loan:
+        synonyms: ["credit line", "borrowing", "loan request"]
+        definition: "Borrowing and credit workflow."
+      credit:
+        synonyms: ["credit score", "credit profile", "creditworthiness"]
+        definition: "Credit evaluation and decision data."
+      payment:
+        synonyms: ["pay", "payment transfer", "settlement"]
+        definition: "Payment movement and settlement workflow."
+      transaction:
+        synonyms: ["txn", "ledger entry", "transfer record"]
+        definition: "Atomic financial transaction entry."
+      balance:
+        synonyms: ["available balance", "account balance", "funds"]
+        definition: "Current amount available in account."
+      statement:
+        synonyms: ["account statement", "monthly statement", "ledger statement"]
+        definition: "Periodic transaction and balance summary."
+      fraud:
+        synonyms: ["fraud alert", "suspicious activity", "risk event"]
+        definition: "Fraud monitoring and review process."
+      compliance:
+        synonyms: ["regulatory", "audit", "policy control"]
+        definition: "Regulatory and internal compliance process."
+      underwriting:
+        synonyms: ["loan underwriting", "risk underwriting", "approval review"]
+        definition: "Loan risk and eligibility assessment."
+      reconciliation:
+        synonyms: ["reconcile", "matching", "books reconciliation"]
+        definition: "Reconciling ledger/account movements."
+      dispute:
+        synonyms: ["chargeback", "transaction dispute", "payment dispute"]
+        definition: "Dispute handling for transactions."
+      onboarding:
+        synonyms: ["customer onboarding", "new account setup", "signup"]
+        definition: "Initial customer setup and verification."
+      transfer:
+        synonyms: ["fund transfer", "wire", "remittance"]
+        definition: "Funds movement across accounts."
+    verbs:
+      - "open"
+      - "verify"
+      - "approve"
+      - "reject"
+      - "transfer"
+      - "process"
+      - "calculate"
+      - "flag"
+      - "audit"
+      - "reconcile"
+      - "settle"
+      - "disburse"
+      - "collect"
+      - "monitor"
+      - "review"
+      - "score"
+      - "authorize"
+      - "freeze"
+      - "unfreeze"
+      - "refund"
+    entities:
+      - name: "Customer"
+        attributes: ["id", "name", "risk_profile"]
+      - name: "Account"
+        attributes: ["id", "type", "status"]
+      - name: "Loan"
+        attributes: ["id", "amount", "status"]
+      - name: "Transaction"
+        attributes: ["id", "amount", "status"]
+      - name: "Compliance Officer"
+        attributes: ["id", "name", "region"]
+      - name: "Loan Officer"
+        attributes: ["id", "name", "branch"]
+      - name: "Auditor"
+        attributes: ["id", "name", "scope"]
+      - name: "Payment"
+        attributes: ["id", "method", "status"]
+      - name: "Statement"
+        attributes: ["id", "period", "status"]
+      - name: "Fraud Case"
+        attributes: ["id", "severity", "status"]
+    stop_terms:
+      - "the"
+      - "system"
+      - "module"
+      - "screen"
+      - "workflow"
+      - "management"
+      - "process"

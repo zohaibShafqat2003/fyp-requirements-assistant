@@ -1,0 +1,137 @@
+{
+  "rich_brief": {
+    "schema_version": "v2",
+    "title": "Hospital Management System Benchmark Edition",
+    "primary_objective": "Design a complete hospital management system for a mid-sized multi-department hospital that supports patient care, clinical operations, diagnostics, pharmacy, billing, and administrative control through role-based workflows.",
+    "domain": "healthcare",
+    "region": "pakistan",
+    "roles": [
+      "Patient",
+      "Doctor",
+      "Nurse",
+      "Receptionist",
+      "Lab Technician",
+      "Pharmacist",
+      "Billing Officer",
+      "Hospital Admin"
+    ],
+    "capabilities": [
+      {
+        "name": "Patient Registration and Profile Management",
+        "selected_flows": [
+          "new patient registration",
+          "returning patient lookup",
+          "patient demographic update",
+          "guardian/emergency contact management"
+        ]
+      },
+      {
+        "name": "Appointments and OPD Management",
+        "selected_flows": [
+          "doctor schedule setup",
+          "appointment booking",
+          "reschedule and cancel appointment",
+          "token/queue management",
+          "walk-in patient handling"
+        ]
+      },
+      {
+        "name": "Emergency and Admission Workflows",
+        "selected_flows": [
+          "emergency intake",
+          "triage prioritization",
+          "bed allocation",
+          "admission approval",
+          "ward transfer",
+          "discharge processing"
+        ]
+      },
+      {
+        "name": "Consultation and Clinical Notes",
+        "selected_flows": [
+          "doctor consultation record",
+          "symptoms and diagnosis entry",
+          "treatment plan",
+          "follow-up recommendation",
+          "clinical note access by authorized staff"
+        ]
+      },
+      {
+        "name": "Diagnostics and Lab",
+        "selected_flows": [
+          "lab test ordering",
+          "sample collection tracking",
+          "result entry",
+          "critical result flagging",
+          "lab report viewing by authorized roles"
+        ]
+      },
+      {
+        "name": "Pharmacy and Medication",
+        "selected_flows": [
+          "prescription generation",
+          "medication availability check",
+          "dispensing workflow",
+          "substitution and stock warning",
+          "dispense history"
+        ]
+      },
+      {
+        "name": "Billing and Insurance",
+        "selected_flows": [
+          "invoice generation",
+          "service charge aggregation",
+          "advance payment",
+          "insurance claim tagging",
+          "payment receipt",
+          "outstanding dues tracking"
+        ]
+      },
+      {
+        "name": "Patient Portal and Communication",
+        "selected_flows": [
+          "view appointments",
+          "view prescriptions",
+          "view lab reports",
+          "download invoices",
+          "receive notifications and reminders"
+        ]
+      },
+      {
+        "name": "Audit, Privacy, and Administration",
+        "selected_flows": [
+          "role-based access control",
+          "audit logging",
+          "consent tracking",
+          "department/user administration",
+          "reporting dashboard"
+        ]
+      }
+    ],
+    "constraints": [
+      "The system must support role-based access control so users only access information relevant to their duties.",
+      "Patient health information must be protected with strong privacy controls and access logging.",
+      "Critical actions such as admission, discharge, prescription changes, billing adjustments, and lab result updates must be auditable.",
+      "The system must support concurrent use by front desk, doctors, nurses, lab staff, pharmacy, and billing users during peak hospital hours.",
+      "The system should support both scheduled appointments and walk-in patients.",
+      "The system must handle outpatient, emergency, and inpatient workflows.",
+      "Billing outputs should support self-pay and insurance-assisted cases.",
+      "The system should generate clear, role-specific dashboards and reports for operations and administration.",
+      "Acceptance criteria should be specific, measurable, and aligned to real hospital workflows."
+    ],
+    "quality_flags": {
+      "strict_role_alignment": true,
+      "strict_journey_coverage": true,
+      "strict_traceability": true
+    },
+    "output_pack": "full",
+    "depth": "detailed",
+    "max_stories": 35,
+    "success_metrics": [
+      "All major hospital roles are represented correctly in generated requirements.",
+      "The requirement set covers registration, consultation, diagnostics, pharmacy, billing, admission/discharge, and administration.",
+      "Stories are role-specific and not generic.",
+      "Outputs remain aligned with the hospital domain and do not drift into other domain patterns."
+    ]
+  }
+}

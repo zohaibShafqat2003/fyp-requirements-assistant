@@ -147,8 +147,8 @@ aimares/
 │   ├── PHASE-G-IMPLEMENTATION.md   # Phase G + 2026-02-25 fixes
 │   └── PHASE0_TO_PHASE10_COMPLETE.md
 │
-├── ARCHITECTURE.md
-├── PROGRESS.md
+├── docs/architecture/ARCHITECTURE.md
+├── docs/progress/PROGRESS.md
 └── docker-compose.yml
 ```
 
@@ -198,8 +198,8 @@ cd apps/api
 
 | Document | Description |
 |----------|-------------|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System design L0–L6 + AF integration |
-| [PROGRESS.md](PROGRESS.md) | Phase checklist, decision log |
+| [ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) | System design L0–L6 + AF integration |
+| [PROGRESS.md](docs/progress/PROGRESS.md) | Phase checklist, decision log |
 | [docs/maf/PHASE-G-IMPLEMENTATION.md](docs/maf/PHASE-G-IMPLEMENTATION.md) | Phase G + post-G fixes detail |
 | [docs/maf/AF_INTEGRATION_PLAN_FULL.md](docs/maf/AF_INTEGRATION_PLAN_FULL.md) | Full AF integration plan (Phases A–G) |
 | [docs/maf/PHASE0_TO_PHASE10_COMPLETE.md](docs/maf/PHASE0_TO_PHASE10_COMPLETE.md) | Complete phase-by-phase implementation report |

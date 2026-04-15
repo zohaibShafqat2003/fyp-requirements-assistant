@@ -1,5 +1,9 @@
 # Phase 9 — Live Pipeline Visualization
 
+> Historical note (2026-04-14): This document preserves the original Phase 9 design snapshot.
+> Current runtime UI has evolved in later phases: `Prompt Hash` tab was removed from `NodeConsole`.
+> Current tabs are `Live Stream`, `Live State`, `Checkpoint JSON`, and `Metadata`.
+
 ## What This Phase Builds
 
 A **3-column live execution screen** that automatically activates while a run is `running` or `pending`.
@@ -662,6 +666,8 @@ export function StreamLog({ events }: StreamLogProps) {
 ### 9.8 `NodeConsole.tsx`
 
 **`apps/ui/src/components/pipeline/NodeConsole.tsx`**
+
+Historical snapshot below: includes the old Prompt Hash tab that is no longer present in current code.
 
 Center panel: 4 tabs (Stream / JSON State / Metadata / Prompt hash).
 

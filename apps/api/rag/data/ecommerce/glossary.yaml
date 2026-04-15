@@ -1,7 +1,97 @@
-﻿glossary_version: '1.0.0'
+﻿glossary_version: "1.1.0"
+
 domains:
   ecommerce:
-    canonicals: {}
-    stop_terms: []
-    verbs: []
-    entities: []
+    canonicals:
+      product:
+        synonyms: ["item", "sku", "catalog item"]
+        definition: "Sellable item listed in catalog."
+      cart:
+        synonyms: ["shopping cart", "basket", "bag"]
+        definition: "Temporary collection of products before order."
+      checkout:
+        synonyms: ["place order", "confirm purchase", "finalize order"]
+        definition: "Order placement and payment confirmation flow."
+      order:
+        synonyms: ["purchase order", "sales order", "order record"]
+        definition: "Confirmed purchase transaction."
+      inventory:
+        synonyms: ["stock", "availability", "inventory stock"]
+        definition: "Product stock and availability management."
+      shipment:
+        synonyms: ["shipping", "dispatch", "delivery shipment"]
+        definition: "Order dispatch and shipping workflow."
+      return:
+        synonyms: ["rma", "return request", "send back"]
+        definition: "Product return workflow."
+      refund:
+        synonyms: ["reimbursement", "money back", "refund payment"]
+        definition: "Refund workflow after return/cancellation."
+      payment:
+        synonyms: ["pay", "payment processing", "transaction"]
+        definition: "Payment authorization and settlement workflow."
+      discount:
+        synonyms: ["coupon", "promo", "promotion", "voucher"]
+        definition: "Discounting and promotion application workflow."
+      seller:
+        synonyms: ["merchant", "vendor", "store seller"]
+        definition: "Marketplace seller operations."
+      warehouse:
+        synonyms: ["fulfillment center", "stockroom", "warehouse ops"]
+        definition: "Fulfillment and inventory operations center."
+      tracking:
+        synonyms: ["order tracking", "shipment tracking", "track status"]
+        definition: "Post-order shipment status visibility."
+      cancellation:
+        synonyms: ["cancel order", "order cancel", "void order"]
+        definition: "Order cancellation workflow."
+    verbs:
+      - "browse"
+      - "add"
+      - "remove"
+      - "checkout"
+      - "pay"
+      - "ship"
+      - "deliver"
+      - "cancel"
+      - "return"
+      - "refund"
+      - "reserve"
+      - "confirm"
+      - "pack"
+      - "dispatch"
+      - "track"
+      - "apply"
+      - "redeem"
+      - "restock"
+      - "review"
+      - "rate"
+    entities:
+      - name: "Customer"
+        attributes: ["id", "name", "tier"]
+      - name: "Order"
+        attributes: ["id", "status", "total_amount"]
+      - name: "Product"
+        attributes: ["id", "sku", "price"]
+      - name: "Cart"
+        attributes: ["id", "item_count", "subtotal"]
+      - name: "Warehouse"
+        attributes: ["id", "name", "region"]
+      - name: "Seller"
+        attributes: ["id", "store_name", "rating"]
+      - name: "Shipment"
+        attributes: ["id", "carrier", "status"]
+      - name: "Payment"
+        attributes: ["id", "method", "status"]
+      - name: "Refund"
+        attributes: ["id", "amount", "status"]
+      - name: "Coupon"
+        attributes: ["id", "code", "status"]
+    stop_terms:
+      - "the"
+      - "system"
+      - "module"
+      - "screen"
+      - "workflow"
+      - "management"
+      - "process"
