@@ -8,7 +8,15 @@ from orchestrator.trace import emit_trace
 
 import af.runtime as af_runtime
 
-from maf.agents.system_analyst import build_context_pack, _roles_from_agent_kit, canonicalize_journeys
+from maf.agents.system_analyst import (
+    _roles_from_agent_kit,
+    build_assumptions,
+    build_context_pack,
+    build_core_journeys,
+    build_key_personas,
+    build_main_goals,
+    build_risks,
+)
 from maf.agents._schema_guard import ContextPackMaf
 
 from af.tools.rag_tools import tool_rag_search
@@ -21,108 +29,70 @@ def _expand_journeys_from_context(
     brief: dict[str, Any] | None,
     domain_pack: dict[str, Any] | None,
     agent_kit: dict[str, Any] | None,
+    rag_hits: list[dict[str, Any]] | None = None,
 ) -> list[str]:
-    """Post-process: merge AF-generated journeys with deterministic expansion.
-
-    The LLM only sees domain_pack.journey (single value) and brief scope, so it
-    tends to produce 1-2 journeys.  We union that with role+constraint expansion
-    from the deterministic layer to guarantee comprehensive coverage.
-    """
-    journeys: list[str] = list(af_journeys or [])
-
-    # Expand from roles (same logic as deterministic system_analyst)
-    roles = _roles_from_agent_kit(agent_kit)
-    role_lower = {r.lower() for r in roles}
-    for r in role_lower:
-        if "patient" in r:
-            journeys.extend(["patient_onboarding", "appointment_management"])
-        if "doctor" in r or "physician" in r or "clinician" in r:
-            journeys.extend(["clinical_recording", "prescription_management"])
-        if "admin" in r or "clerk" in r or "staff" in r or "operator" in r:
-            journeys.extend(["reporting_analytics", "record_management"])
-        if "vendor" in r or "third" in r:
-            journeys.append("third_party_integration")
-        if "regulator" in r or "auditor" in r:
-            journeys.append("audit_and_compliance")
-        if "nurse" in r:
-            journeys.append("patient_monitoring")
-
-    constraints = list((brief or {}).get("constraints") or [])
-    scope = str((brief or {}).get("scope") or "")
-    constraint_text = " ".join(str(c).lower() for c in constraints)
-    scope_lower = scope.lower()
-
-    if "audit" in constraint_text or "tamper" in constraint_text:
-        journeys.append("audit_and_compliance")
-    if "encrypt" in constraint_text or "pii" in constraint_text or "privacy" in constraint_text:
-        journeys.append("identity_and_access_management")
-    if "retain" in constraint_text or "archiv" in constraint_text:
-        journeys.append("data_retention_and_archival")
-    if "region" in constraint_text or "residency" in constraint_text:
-        journeys.append("multi_region_deployment")
-    if "offline" in constraint_text or "sync" in constraint_text:
-        journeys.append("offline_sync_and_reconciliation")
-    if "multi-language" in constraint_text or "locale" in constraint_text:
-        journeys.append("localization")
-    if "authenticat" in constraint_text or "authoris" in constraint_text or "authoriz" in constraint_text:
-        journeys.append("identity_and_access_management")
-    if "concurrent" in constraint_text or "availability" in constraint_text or "fault" in constraint_text:
-        journeys.append("scalability_and_resilience")
-    if "api" in constraint_text or "integration" in constraint_text:
-        journeys.append("third_party_integration")
-    if "notification" in scope_lower or "communication" in scope_lower:
-        journeys.append("notifications_and_alerts")
-    if "transaction" in scope_lower:
-        journeys.append("transaction_processing")
-    if "search" in scope_lower or "filter" in scope_lower:
-        journeys.append("search_and_filtering")
-    if "report" in scope_lower or "analytics" in scope_lower:
-        journeys.append("reporting_analytics")
-    if "record" in scope_lower:
-        journeys.append("record_management")
-
-    journeys = sorted(set(journeys))
-
-    # Canonicalize all names to snake_case + apply synonym map + deduplicate
-    journeys = canonicalize_journeys(journeys)
-
-    # Enforce minimum of 6
-    if len(journeys) < 6:
-        fallbacks = [
-            "core_workflow", "record_management", "reporting_analytics",
-            "identity_and_access_management", "notifications_and_alerts",
-            "data_retention_and_archival",
-        ]
-        for fb in fallbacks:
-            if fb not in journeys:
-                journeys.append(fb)
-            if len(journeys) >= 6:
-                break
-        journeys = sorted(set(journeys))
-
-    return journeys
+    """Merge AF-generated journeys with deterministic relevance-ranked expansion."""
+    return build_core_journeys(
+        brief=brief,
+        domain_pack=domain_pack,
+        agent_kit=agent_kit,
+        rag_hits=list(rag_hits or []),
+        seed_journeys=list(af_journeys or []),
+    )
 
 
 class SystemAnalystAFAgent(BaseAFAgent):
     name = "system_analyst"
 
     def build_messages(
-        self, *, brief: dict[str, Any], domain_pack: dict[str, Any] | None
+        self,
+        *,
+        brief: dict[str, Any],
+        domain_pack: dict[str, Any] | None,
+        agent_kit: dict[str, Any] | None = None,
+        rag_hits: list[dict[str, Any]] | None = None,
     ) -> list[dict[str, str]]:
-        constraints = brief.get("constraints")
+        roles = _roles_from_agent_kit(agent_kit)
+        roles_hint = ", ".join(roles) if roles else "not provided"
+
+        caps = list((brief or {}).get("capabilities") or [])
+        cap_lines: list[str] = []
+        for cap in caps:
+            name = cap.get("label") or cap.get("name") or cap.get("module_id") or ""
+            flows = list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or [])
+            if name:
+                cap_lines.append(f"  - {name}: flows={flows[:5]}")
+        cap_hint = ("\nCapabilities:\n" + "\n".join(cap_lines)) if cap_lines else ""
+
+        top_hits = list(rag_hits or [])[:5]
+        rag_hint = ""
+        if top_hits:
+            rag_lines = [
+                f"  [{h.get('id', '?')}] {h.get('title', '')} (journey={h.get('journey', '?')})"
+                for h in top_hits
+            ]
+            rag_hint = "\nTop RAG evidence:\n" + "\n".join(rag_lines)
+
         return [
             {
                 "role": "system",
-                "content": "You are a System Analyst. Produce structured system analysis as strict JSON.",
+                "content": (
+                    "You are a System Analyst. Produce structured system analysis as strict JSON.\n"
+                    "Identify ALL distinct end-to-end user journeys (minimum 6). "
+                    "Each role typically has multiple journeys."
+                ),
             },
             {
                 "role": "user",
                 "content": (
                     f"Title: {brief.get('title')}\n"
                     f"Scope: {brief.get('scope')}\n"
-                    f"Constraints: {constraints}\n"
+                    f"Constraints: {brief.get('constraints')}\n"
                     f"Domain: {(domain_pack or {}).get('domain')}\n"
-                    f"Journey: {(domain_pack or {}).get('journey')}"
+                    f"Journey hint: {(domain_pack or {}).get('journey')}\n"
+                    f"Roles: {roles_hint}"
+                    f"{cap_hint}"
+                    f"{rag_hint}"
                 ),
             },
         ]
@@ -271,8 +241,41 @@ async def run_system_analyst_agent_af(
         brief=brief_d,
         domain_pack=domain_pack,
         agent_kit=agent_kit,
+        rag_hits=list(rag_hits or []),
     )
     output["core_journeys"] = expanded
+
+    key_personas = build_key_personas(
+        brief=brief_d,
+        domain_pack=domain_pack,
+        agent_kit=agent_kit,
+    )
+    output["key_personas"] = key_personas
+
+    output["main_goals"] = build_main_goals(
+        brief=brief_d,
+        domain_pack=domain_pack,
+        key_personas=key_personas,
+        core_journeys=expanded,
+        rag_hits=list(rag_hits or []),
+    )
+
+    output["risks"] = build_risks(
+        brief=brief_d,
+        domain_pack=domain_pack,
+        key_personas=key_personas,
+        core_journeys=expanded,
+        rag_hits=list(rag_hits or []),
+    )
+
+    output["assumptions"] = build_assumptions(
+        brief=brief_d,
+        domain_pack=domain_pack,
+        key_personas=key_personas,
+        core_journeys=expanded,
+        rag_hits=list(rag_hits or []),
+        rag_manifest_hash=rag_manifest_hash,
+    )
 
     return AgentResult(
         output=output,

@@ -137,6 +137,24 @@ class Story(BaseModel):
         description="Grounding status for this story: supported | unverified | unsupported",
     )
 
+    # Sprint 5F — flow anchoring and specificity scoring
+    selected_flow_refs: list[str] = Field(
+        default_factory=list,
+        description="Selected flows from the rich brief that this story addresses",
+    )
+    capability_name: str = Field(
+        "",
+        description="Capability cluster this story belongs to (from rich brief capabilities)",
+    )
+    specificity_score: float = Field(
+        0.0,
+        description="Story specificity score (0-1); scores below 0.75 indicate generic stories",
+    )
+    genericity_flags: list[str] = Field(
+        default_factory=list,
+        description="Detected genericity flags: generic_title, generic_value, missing_flow_refs",
+    )
+
     def normalize(self) -> "Story":
         """Normalize story for deterministic hashing"""
         return Story(
@@ -157,6 +175,10 @@ class Story(BaseModel):
             trace_hints=self.trace_hints,
             evidence_ids=sorted([str(e).strip() for e in self.evidence_ids if str(e).strip()]),
             grounding_status=str(self.grounding_status or "unverified").strip().lower(),
+            selected_flow_refs=sorted(self.selected_flow_refs),
+            capability_name=self.capability_name.strip(),
+            specificity_score=round(float(self.specificity_score or 0.0), 4),
+            genericity_flags=sorted(self.genericity_flags),
         )
 
 
@@ -715,7 +737,36 @@ class RunState(BaseModel):
     
     context_pack: JsonObj | None = None
     stories: list[JsonObj] | None = None
-    
+    derived_nfrs: list[JsonObj] | None = None
+    ba_mode: str | None = None
+    ba_source: str | None = None
+    ba_fallback_reason: str | None = None
+    ba_af_status: JsonObj | None = None
+    ba_af_raw_output_summary: JsonObj | None = None
+    ba_native_output_summary: JsonObj | None = None
+    ba_af_raw_preview: JsonObj | None = None
+    ba_native_preview: JsonObj | None = None
+    ba_af_journey_repairs: list[str] | None = None
+    ba_af_normalization_errors: list[str] | None = None
+    ba_af_journey_resolution_debug: list[JsonObj] | None = None
+    ba_candidate_compare: JsonObj | None = None
+    ba_quality_compare: JsonObj | None = None
+    ba_quality_breakdown: JsonObj | None = None
+    ba_af_quality_errors: list[str] | None = None
+    ba_story_quality_samples: list[JsonObj] | None = None
+    ba_af_grounding_summary: JsonObj | None = None
+    ba_af_trace_summary: JsonObj | None = None
+    ba_af_genericity_summary: JsonObj | None = None
+    ba_af_flow_coverage_summary: JsonObj | None = None
+    ba_af_story_grammar_summary: JsonObj | None = None
+    ba_af_story_semantic_repair_summary: JsonObj | None = None
+    ba_af_story_polish_summary: JsonObj | None = None
+    ba_af_duplicate_summary: JsonObj | None = None
+    ba_af_flow_stability_summary: JsonObj | None = None
+    ba_af_semantic_repair_summary: JsonObj | None = None
+    selected_story_count: int | None = None
+    selected_derived_nfrs_count: int | None = None
+
     quality_report: JsonObj | None = None
     gap_report: JsonObj | None = None
 
@@ -773,6 +824,35 @@ class RunStatePatch(BaseModel):
     rag_by_step: dict[str, RagHits] | None = None
     context_pack: JsonObj | None = None
     stories: list[JsonObj] | None = None
+    derived_nfrs: list[JsonObj] | None = None
+    ba_mode: str | None = None
+    ba_source: str | None = None
+    ba_fallback_reason: str | None = None
+    ba_af_status: JsonObj | None = None
+    ba_af_raw_output_summary: JsonObj | None = None
+    ba_native_output_summary: JsonObj | None = None
+    ba_af_raw_preview: JsonObj | None = None
+    ba_native_preview: JsonObj | None = None
+    ba_af_journey_repairs: list[str] | None = None
+    ba_af_normalization_errors: list[str] | None = None
+    ba_af_journey_resolution_debug: list[JsonObj] | None = None
+    ba_candidate_compare: JsonObj | None = None
+    ba_quality_compare: JsonObj | None = None
+    ba_quality_breakdown: JsonObj | None = None
+    ba_af_quality_errors: list[str] | None = None
+    ba_story_quality_samples: list[JsonObj] | None = None
+    ba_af_grounding_summary: JsonObj | None = None
+    ba_af_trace_summary: JsonObj | None = None
+    ba_af_genericity_summary: JsonObj | None = None
+    ba_af_flow_coverage_summary: JsonObj | None = None
+    ba_af_story_grammar_summary: JsonObj | None = None
+    ba_af_story_semantic_repair_summary: JsonObj | None = None
+    ba_af_story_polish_summary: JsonObj | None = None
+    ba_af_duplicate_summary: JsonObj | None = None
+    ba_af_flow_stability_summary: JsonObj | None = None
+    ba_af_semantic_repair_summary: JsonObj | None = None
+    selected_story_count: int | None = None
+    selected_derived_nfrs_count: int | None = None
     quality_report: JsonObj | None = None
     gap_report: JsonObj | None = None
     uiux_pack: UIUXPack | None = None

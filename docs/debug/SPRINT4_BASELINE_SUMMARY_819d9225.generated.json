@@ -1,0 +1,386 @@
+﻿{
+    "run_id":  "819d9225-9203-4788-a4c3-f86f52995c75",
+    "branch":  "complete-till-sprint-3",
+    "commit":  "b87c31c",
+    "rag_manifest_hash":  "32207a39e203a6a9811ee434d6a842f237157e3947885cbc1da2141799da58b1",
+    "system_context_pack":  {
+                                "domain":  "hospital",
+                                "main_goals":  [
+                                                   "Efficient patient registration and management",
+                                                   "Streamlined appointment scheduling and management",
+                                                   "Effective emergency and inpatient care workflows",
+                                                   "Accurate diagnostic and laboratory test management",
+                                                   "Reliable pharmacy and prescription dispensing",
+                                                   "Comprehensive billing and insurance processing",
+                                                   "Enhanced patient self-service through a portal",
+                                                   "Robust administration, privacy, and audit capabilities"
+                                               ],
+                                "key_personas":  [
+                                                     "Billing Officer",
+                                                     "Doctor",
+                                                     "Hospital Admin",
+                                                     "Lab Technician",
+                                                     "Nurse",
+                                                     "Patient",
+                                                     "Pharmacist",
+                                                     "Receptionist"
+                                                 ],
+                                "core_journeys":  [
+                                                      "admission_approval",
+                                                      "appointment_booking_scheduled",
+                                                      "appointment_booking_walk_in",
+                                                      "appointment_management",
+                                                      "audit_and_compliance",
+                                                      "audit_log_review",
+                                                      "bed_allocation",
+                                                      "cancel_appointment",
+                                                      "clinical_recording",
+                                                      "critical_lab_result_notification",
+                                                      "diagnosis_and_treatment_plan",
+                                                      "discharge_processing",
+                                                      "doctor_consultation_record",
+                                                      "emergency_intake",
+                                                      "insurance_claim_processing",
+                                                      "invoice_generation",
+                                                      "lab_management",
+                                                      "lab_sample_collection",
+                                                      "medicine_dispensing",
+                                                      "outstanding_dues_tracking",
+                                                      "patient_lookup_returning",
+                                                      "patient_monitoring",
+                                                      "patient_onboarding",
+                                                      "patient_registration_new",
+                                                      "patient_view_appointments",
+                                                      "patient_view_invoices",
+                                                      "patient_view_lab_reports",
+                                                      "patient_view_prescriptions",
+                                                      "prescription_management",
+                                                      "prescription_substitution_handling",
+                                                      "record_management",
+                                                      "reporting_analytics",
+                                                      "reschedule_appointment",
+                                                      "role_based_access_control_setup",
+                                                      "transaction_processing",
+                                                      "triage_prioritization",
+                                                      "ward_transfer"
+                                                  ],
+                                "risks":  [
+                                              "Data privacy breaches",
+                                              "Inaccurate patient records leading to medical errors",
+                                              "Inefficient appointment scheduling causing patient dissatisfaction",
+                                              "Delays in emergency care due to system bottlenecks",
+                                              "Billing errors leading to financial disputes",
+                                              "Failure to comply with regulatory requirements",
+                                              "System downtime impacting critical operations",
+                                              "Lack of interoperability between modules"
+                                          ],
+                                "assumptions":  [
+                                                    "All users will have access to the necessary hardware and network connectivity.",
+                                                    "Existing data from previous systems can be migrated accurately.",
+                                                    "Staff will receive adequate training on the new system.",
+                                                    "Third-party integrations (e.g., insurance providers) will be available and functional.",
+                                                    "Regulatory and compliance standards will be clearly defined and accessible."
+                                                ],
+                                "rag_hit_ids_count":  10,
+                                "rag_hit_titles_count":  10,
+                                "rag_manifest_hash":  null,
+                                "version":  1
+                            },
+    "system_rag":  {
+                       "query":  "hospital management Hospital Management System Benchmark Edition - Role Governance Test Design a complete hospital management system for a mid-sized multi-department hospital that supports outpatient, emergency, inpatient, diagnostics, pharmacy, billing, administration, auditability, and patient self-service through role-based workflows. requirements domain glossary workflows\n\nRetrieval focus: requirements; scope; constraints",
+                       "k":  10,
+                       "hits_count":  10,
+                       "hit_ids":  [
+                                       "US-C2-3127",
+                                       "US-C2-3194",
+                                       "US-C2-3376",
+                                       "US-C2-3391",
+                                       "US-C2-3337",
+                                       "US-C2-3063",
+                                       "US-C2-2650",
+                                       "US-C2-3096",
+                                       "US-C2-3082",
+                                       "US-C3-4895"
+                                   ],
+                       "top8":  [
+                                    {
+                                        "id":  "US-C2-3127",
+                                        "title":  "Update Clinical System for Patient Care",
+                                        "journey":  "emergency_intake",
+                                        "persona":  "Nurse",
+                                        "score":  0.7965990461839126
+                                    },
+                                    {
+                                        "id":  "US-C2-3194",
+                                        "title":  "Update System to Ensure Compliance",
+                                        "journey":  "approvals_compliance",
+                                        "persona":  "Nurse",
+                                        "score":  0.6934671062639736
+                                    },
+                                    {
+                                        "id":  "US-C2-3376",
+                                        "title":  "Schedule appointment",
+                                        "journey":  "opd_consultation",
+                                        "persona":  "Patient",
+                                        "score":  0.5871436428325669
+                                    },
+                                    {
+                                        "id":  "US-C2-3391",
+                                        "title":  "Patient Information Verification Workflow",
+                                        "journey":  "approvals_compliance",
+                                        "persona":  "Patient",
+                                        "score":  0.5445771822031003
+                                    },
+                                    {
+                                        "id":  "US-C2-3337",
+                                        "title":  "Schedule appointment",
+                                        "journey":  "opd_consultation",
+                                        "persona":  "Nurse",
+                                        "score":  0.5138325244153654
+                                    },
+                                    {
+                                        "id":  "US-C2-3063",
+                                        "title":  "View Medical Records for Compliance",
+                                        "journey":  "approvals_compliance",
+                                        "persona":  "Doctor",
+                                        "score":  0.4854414320923245
+                                    },
+                                    {
+                                        "id":  "US-C2-2650",
+                                        "title":  "Record patient record",
+                                        "journey":  "emergency_intake",
+                                        "persona":  "Doctor",
+                                        "score":  0.48279248720044543
+                                    },
+                                    {
+                                        "id":  "US-C2-3096",
+                                        "title":  "View Medical Records to Save Time",
+                                        "journey":  "emergency_intake",
+                                        "persona":  "Doctor",
+                                        "score":  0.4714187012552772
+                                    }
+                                ]
+                   },
+    "system_diff":  {
+                        "changed_fields":  [
+                                               "rag_hits",
+                                               "context_pack"
+                                           ],
+                        "previous_node":  "DDA_Prepare",
+                        "previous_idx":  2
+                    },
+    "business_downstream":  {
+                                "stories_count":  30,
+                                "unique_personas":  [
+                                                        "Billing Officer",
+                                                        "Doctor",
+                                                        "Hospital Admin",
+                                                        "Lab Technician",
+                                                        "Nurse",
+                                                        "Patient",
+                                                        "Pharmacist",
+                                                        "Receptionist"
+                                                    ],
+                                "unique_journeys":  [
+                                                        "appointment_booking_scheduled",
+                                                        "audit_log_review",
+                                                        "bed_allocation",
+                                                        "cancel_appointment",
+                                                        "clinical_recording",
+                                                        "critical_lab_result_notification",
+                                                        "diagnosis_and_treatment_plan",
+                                                        "discharge_processing",
+                                                        "doctor_consultation_record",
+                                                        "emergency_intake",
+                                                        "insurance_claim_processing",
+                                                        "invoice_generation",
+                                                        "lab_management",
+                                                        "lab_sample_collection",
+                                                        "medicine_dispensing",
+                                                        "outstanding_dues_tracking",
+                                                        "patient_monitoring",
+                                                        "patient_registration_new",
+                                                        "patient_view_appointments",
+                                                        "patient_view_invoices",
+                                                        "patient_view_lab_reports",
+                                                        "patient_view_prescriptions",
+                                                        "prescription_management",
+                                                        "prescription_substitution_handling",
+                                                        "record_management",
+                                                        "reschedule_appointment",
+                                                        "role_based_access_control_setup",
+                                                        "transaction_processing",
+                                                        "triage_prioritization",
+                                                        "ward_transfer"
+                                                    ],
+                                "sample_titles":  [
+                                                      "Schedule Outpatient Appointment",
+                                                      "Review Audit Log",
+                                                      "Allocate Bed to Inpatient",
+                                                      "Cancel Scheduled Appointment",
+                                                      "Record Patient Clinical Information",
+                                                      "Notify Critical Lab Result",
+                                                      "Create Diagnosis and Treatment Plan",
+                                                      "Process Patient Discharge"
+                                                  ]
+                            },
+    "trace_summary":  {
+                          "event_count":  73,
+                          "system_business_events":  [
+                                                         {
+                                                             "idx":  9,
+                                                             "agent":  "System_Analyze",
+                                                             "type":  "maf.node_started",
+                                                             "node_id":  "System_Analyze",
+                                                             "status":  "running",
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  [
+
+                                                                                      ]
+                                                         },
+                                                         {
+                                                             "idx":  10,
+                                                             "agent":  "af",
+                                                             "type":  "af.tool_started",
+                                                             "node_id":  "System_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  11,
+                                                             "agent":  "af",
+                                                             "type":  "af.tool_completed",
+                                                             "node_id":  "System_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  12,
+                                                             "agent":  "maf",
+                                                             "type":  "rag_search",
+                                                             "node_id":  "System_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  13,
+                                                             "agent":  "system_analyst",
+                                                             "type":  "agent_started",
+                                                             "node_id":  "System_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  14,
+                                                             "agent":  "system_analyst",
+                                                             "type":  "agent_completed",
+                                                             "node_id":  "System_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  15,
+                                                             "agent":  "System_Analyze",
+                                                             "type":  "maf.node_completed",
+                                                             "node_id":  "System_Analyze",
+                                                             "status":  "completed",
+                                                             "latency_ms":  34000,
+                                                             "state_fields_changed":  [
+                                                                                          "rag_hits",
+                                                                                          "context_pack"
+                                                                                      ]
+                                                         },
+                                                         {
+                                                             "idx":  16,
+                                                             "agent":  "Business_Analyze",
+                                                             "type":  "maf.node_started",
+                                                             "node_id":  "Business_Analyze",
+                                                             "status":  "running",
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  [
+
+                                                                                      ]
+                                                         },
+                                                         {
+                                                             "idx":  17,
+                                                             "agent":  "af",
+                                                             "type":  "af.tool_started",
+                                                             "node_id":  "Business_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  18,
+                                                             "agent":  "af",
+                                                             "type":  "af.tool_completed",
+                                                             "node_id":  "Business_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  19,
+                                                             "agent":  "maf",
+                                                             "type":  "rag_search",
+                                                             "node_id":  "Business_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  20,
+                                                             "agent":  "runner",
+                                                             "type":  "runner.ba_debug_inputs",
+                                                             "node_id":  "Business_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  21,
+                                                             "agent":  "business_analyst",
+                                                             "type":  "agent_started",
+                                                             "node_id":  "Business_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  22,
+                                                             "agent":  "business_analyst",
+                                                             "type":  "agent_completed",
+                                                             "node_id":  "Business_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  23,
+                                                             "agent":  "business_analyst_af",
+                                                             "type":  "ba.inputs_debug",
+                                                             "node_id":  "Business_Analyze",
+                                                             "status":  null,
+                                                             "latency_ms":  null,
+                                                             "state_fields_changed":  null
+                                                         },
+                                                         {
+                                                             "idx":  24,
+                                                             "agent":  "Business_Analyze",
+                                                             "type":  "maf.node_completed",
+                                                             "node_id":  "Business_Analyze",
+                                                             "status":  "completed",
+                                                             "latency_ms":  29156,
+                                                             "state_fields_changed":  [
+                                                                                          "rag_hits",
+                                                                                          "stories"
+                                                                                      ]
+                                                         }
+                                                     ]
+                      }
+}

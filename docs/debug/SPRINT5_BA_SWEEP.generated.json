@@ -1,0 +1,381 @@
+{
+  "sweep_id": "sprint5-step16-hospital-ba-local",
+  "generated_on": "2026-04-22",
+  "source": {
+    "mode": "local_deterministic_generation",
+    "benchmark_reference": "apps/api/tests/benchmarks/hospital_management_benchmark_edition.json",
+    "implementation": "apps/api/maf/agents/business_analyst.py"
+  },
+  "cases": [
+    {
+      "case_id": "hospital_canonical_roles",
+      "summary": {
+        "stories_count": 20,
+        "unique_personas": [
+          "Billing Officer",
+          "Doctor",
+          "Hospital Admin",
+          "Lab Technician",
+          "Nurse",
+          "Patient",
+          "Pharmacist",
+          "Receptionist"
+        ],
+        "unique_journeys": [
+          "appointment_management",
+          "audit_and_compliance",
+          "clinical_recording",
+          "lab_management",
+          "patient_monitoring",
+          "patient_onboarding",
+          "prescription_management",
+          "record_management",
+          "reporting_analytics",
+          "transaction_processing"
+        ],
+        "counts_by_persona": {
+          "Billing Officer": 2,
+          "Doctor": 3,
+          "Hospital Admin": 4,
+          "Lab Technician": 1,
+          "Nurse": 4,
+          "Patient": 2,
+          "Pharmacist": 2,
+          "Receptionist": 2
+        },
+        "counts_by_journey": {
+          "appointment_management": 2,
+          "audit_and_compliance": 2,
+          "clinical_recording": 2,
+          "lab_management": 2,
+          "patient_monitoring": 2,
+          "patient_onboarding": 2,
+          "prescription_management": 2,
+          "record_management": 2,
+          "reporting_analytics": 2,
+          "transaction_processing": 2
+        },
+        "sample_titles": [
+          "Patient Schedule Appointment",
+          "Receptionist Review Appointment Queue",
+          "Doctor Approve Compliance Exception",
+          "Hospital Admin Review Audit Log",
+          "Doctor Review Clinical Encounter",
+          "Nurse Record Clinical Note",
+          "Lab Technician Process Lab Sample",
+          "Nurse Report Lab Result",
+          "Nurse Acknowledge Critical Vital Alert",
+          "Nurse Monitor Patient Vital Signs"
+        ],
+        "sample_objectives": [
+          "Enable Patient to schedule appointment with validated controls, auditability, and reliable Hospital Management operations. aligned with retrieved compliance controls.",
+          "Enable Receptionist to review appointment queue with validated controls, auditability, and reliable Hospital Management operations. aligned with retrieved compliance controls.",
+          "Enable Doctor to approve compliance exception with validated controls, auditability, and reliable Hospital Management operations. including insurance and settlement constraints from grounded evidence.",
+          "Enable Hospital Admin to review audit log with validated controls, auditability, and reliable Hospital Management operations. aligned with retrieved compliance controls.",
+          "Enable Doctor to review clinical encounter with validated controls, auditability, and reliable Hospital Management operations. aligned with retrieved compliance controls."
+        ],
+        "sample_ac": [
+          [
+            "All mandatory appointment management fields are validated before submission and inline errors block completion.",
+            "Only users with the Patient role can execute schedule actions for appointment (RBAC enforced with grounded role-policy checks).",
+            "Successful schedule updates appointment status with UTC timestamp and actor ID for traceability."
+          ],
+          [
+            "Receptionist can filter appointment queue by date range, status, and owner within 2 seconds at P95.",
+            "Read-only review views cannot mutate state and unauthorized write attempts return 403 with error message.",
+            "Decision outcomes for appointment queue include reason code, UTC timestamp, and actor ID in audit records."
+          ],
+          [
+            "Doctor can filter compliance exception by date range, status, and owner within 2 seconds at P95.",
+            "Read-only approve views cannot mutate state and unauthorized write attempts return 403 with error message.",
+            "Decision outcomes for compliance exception include reason code, UTC timestamp, and actor ID in audit records."
+          ],
+          [
+            "All mandatory audit and compliance fields are validated before submission and inline errors block completion.",
+            "Only users with the Hospital Admin role can execute review actions for audit log (RBAC enforced with grounded role-policy checks).",
+            "Successful review updates audit log status with UTC timestamp and actor ID for traceability."
+          ],
+          [
+            "Doctor can filter clinical encounter by date range, status, and owner within 2 seconds at P95.",
+            "Read-only review views cannot mutate state and unauthorized write attempts return 403 with error message.",
+            "Decision outcomes for clinical encounter include reason code, UTC timestamp, and actor ID in audit records."
+          ]
+        ],
+        "sample_rag_hit_ids": [
+          [
+            "US-C2-3376",
+            "US-C2-3127",
+            "US-C2-2650"
+          ],
+          [
+            "US-C2-3376",
+            "US-C2-3127",
+            "US-C2-2650"
+          ],
+          [
+            "US-C2-3194",
+            "US-C2-3376",
+            "US-C2-3127"
+          ],
+          [
+            "US-C2-3194",
+            "US-C2-3376",
+            "US-C2-3127"
+          ],
+          [
+            "US-C2-2650",
+            "US-C2-3376",
+            "US-C2-3127"
+          ]
+        ],
+        "unique_rag_sets_count": 6
+      }
+    },
+    {
+      "case_id": "hospital_alias_roles",
+      "summary": {
+        "stories_count": 20,
+        "unique_personas": [
+          "Administrator",
+          "Billing Operator",
+          "Front Desk Clerk",
+          "Lab Tech",
+          "Nurse",
+          "Patient",
+          "Pharmacist"
+        ],
+        "unique_journeys": [
+          "appointment_management",
+          "audit_and_compliance",
+          "clinical_recording",
+          "lab_management",
+          "patient_monitoring",
+          "patient_onboarding",
+          "prescription_management",
+          "record_management",
+          "reporting_analytics",
+          "transaction_processing"
+        ],
+        "counts_by_persona": {
+          "Administrator": 1,
+          "Billing Operator": 1,
+          "Front Desk Clerk": 1,
+          "Lab Tech": 1,
+          "Nurse": 6,
+          "Patient": 8,
+          "Pharmacist": 2
+        },
+        "counts_by_journey": {
+          "appointment_management": 2,
+          "audit_and_compliance": 2,
+          "clinical_recording": 2,
+          "lab_management": 2,
+          "patient_monitoring": 2,
+          "patient_onboarding": 2,
+          "prescription_management": 2,
+          "record_management": 2,
+          "reporting_analytics": 2,
+          "transaction_processing": 2
+        },
+        "sample_titles": [
+          "Patient Review Appointment Queue",
+          "Patient Schedule Appointment",
+          "Administrator Review Audit Log",
+          "Billing Operator Approve Compliance Exception",
+          "Nurse Record Clinical Note",
+          "Nurse Review Clinical Encounter",
+          "Nurse Process Lab Sample",
+          "Nurse Report Lab Result",
+          "Nurse Acknowledge Critical Vital Alert",
+          "Nurse Monitor Patient Vital Signs"
+        ],
+        "sample_objectives": [
+          "Enable Patient to review appointment queue with validated controls, auditability, and reliable Hospital Management operations. aligned with retrieved compliance controls.",
+          "Enable Patient to schedule appointment with validated controls, auditability, and reliable Hospital Management operations. aligned with retrieved compliance controls.",
+          "Enable Administrator to review audit log with validated controls, auditability, and reliable Hospital Management operations. aligned with retrieved compliance controls.",
+          "Enable Billing Operator to approve compliance exception with validated controls, auditability, and reliable Hospital Management operations. including insurance and settlement constraints from grounded evidence.",
+          "Enable Nurse to record clinical note with validated controls, auditability, and reliable Hospital Management operations. aligned with retrieved compliance controls."
+        ],
+        "sample_ac": [
+          [
+            "Patient can filter appointment queue by date range, status, and owner within 2 seconds at P95.",
+            "Read-only review views cannot mutate state and unauthorized write attempts return 403 with error message.",
+            "Decision outcomes for appointment queue include reason code, UTC timestamp, and actor ID in audit records."
+          ],
+          [
+            "All mandatory appointment management fields are validated before submission and inline errors block completion.",
+            "Only users with the Patient role can execute schedule actions for appointment (RBAC enforced with grounded role-policy checks).",
+            "Successful schedule updates appointment status with UTC timestamp and actor ID for traceability."
+          ],
+          [
+            "All mandatory audit and compliance fields are validated before submission and inline errors block completion.",
+            "Only users with the Administrator role can execute review actions for audit log (RBAC enforced with grounded role-policy checks).",
+            "Successful review updates audit log status with UTC timestamp and actor ID for traceability."
+          ],
+          [
+            "Billing Operator can filter compliance exception by date range, status, and owner within 2 seconds at P95.",
+            "Read-only approve views cannot mutate state and unauthorized write attempts return 403 with error message.",
+            "Decision outcomes for compliance exception include reason code, UTC timestamp, and actor ID in audit records."
+          ],
+          [
+            "All mandatory clinical recording fields are validated before submission and inline errors block completion.",
+            "Only users with the Nurse role can execute record actions for clinical note (RBAC enforced with grounded role-policy checks).",
+            "Successful record updates clinical note status with UTC timestamp and actor ID for traceability."
+          ]
+        ],
+        "sample_rag_hit_ids": [
+          [
+            "US-C2-3376",
+            "US-C2-3127",
+            "US-C2-2650"
+          ],
+          [
+            "US-C2-3376",
+            "US-C2-3127",
+            "US-C2-2650"
+          ],
+          [
+            "US-C2-3194",
+            "US-C2-3376",
+            "US-C2-3127"
+          ],
+          [
+            "US-C2-3194",
+            "US-C2-3376",
+            "US-C2-3127"
+          ],
+          [
+            "US-C2-2650",
+            "US-C2-3376",
+            "US-C2-3127"
+          ]
+        ],
+        "unique_rag_sets_count": 6
+      }
+    },
+    {
+      "case_id": "hospital_no_rag",
+      "summary": {
+        "stories_count": 20,
+        "unique_personas": [
+          "Billing Officer",
+          "Doctor",
+          "Hospital Admin",
+          "Lab Technician",
+          "Nurse",
+          "Patient",
+          "Pharmacist",
+          "Receptionist"
+        ],
+        "unique_journeys": [
+          "appointment_management",
+          "audit_and_compliance",
+          "clinical_recording",
+          "lab_management",
+          "patient_monitoring",
+          "patient_onboarding",
+          "prescription_management",
+          "record_management",
+          "reporting_analytics",
+          "transaction_processing"
+        ],
+        "counts_by_persona": {
+          "Billing Officer": 2,
+          "Doctor": 3,
+          "Hospital Admin": 4,
+          "Lab Technician": 1,
+          "Nurse": 4,
+          "Patient": 2,
+          "Pharmacist": 2,
+          "Receptionist": 2
+        },
+        "counts_by_journey": {
+          "appointment_management": 2,
+          "audit_and_compliance": 2,
+          "clinical_recording": 2,
+          "lab_management": 2,
+          "patient_monitoring": 2,
+          "patient_onboarding": 2,
+          "prescription_management": 2,
+          "record_management": 2,
+          "reporting_analytics": 2,
+          "transaction_processing": 2
+        },
+        "sample_titles": [
+          "Patient Schedule Appointment",
+          "Receptionist Review Appointment Queue",
+          "Doctor Approve Compliance Exception",
+          "Hospital Admin Review Audit Log",
+          "Doctor Review Clinical Encounter",
+          "Nurse Record Clinical Note",
+          "Lab Technician Process Lab Sample",
+          "Nurse Report Lab Result",
+          "Nurse Acknowledge Critical Vital Alert",
+          "Nurse Monitor Patient Vital Signs"
+        ],
+        "sample_objectives": [
+          "Enable Patient to schedule appointment with validated controls, auditability, and reliable Hospital Management operations.",
+          "Enable Receptionist to review appointment queue with validated controls, auditability, and reliable Hospital Management operations.",
+          "Enable Doctor to approve compliance exception with validated controls, auditability, and reliable Hospital Management operations.",
+          "Enable Hospital Admin to review audit log with validated controls, auditability, and reliable Hospital Management operations.",
+          "Enable Doctor to review clinical encounter with validated controls, auditability, and reliable Hospital Management operations."
+        ],
+        "sample_ac": [
+          [
+            "All mandatory appointment management fields are validated before submission and inline errors block completion.",
+            "Only users with the Patient role can execute schedule actions for appointment (RBAC enforced).",
+            "Successful schedule updates appointment status with UTC timestamp and actor ID for traceability."
+          ],
+          [
+            "Receptionist can filter appointment queue by date range, status, and owner within 2 seconds at P95.",
+            "Read-only review views cannot mutate state and unauthorized write attempts return 403 with error message.",
+            "Decision outcomes for appointment queue include reason code, UTC timestamp, and actor ID in audit records."
+          ],
+          [
+            "Doctor can filter compliance exception by date range, status, and owner within 2 seconds at P95.",
+            "Read-only approve views cannot mutate state and unauthorized write attempts return 403 with error message.",
+            "Decision outcomes for compliance exception include reason code, UTC timestamp, and actor ID in audit records."
+          ],
+          [
+            "All mandatory audit and compliance fields are validated before submission and inline errors block completion.",
+            "Only users with the Hospital Admin role can execute review actions for audit log (RBAC enforced).",
+            "Successful review updates audit log status with UTC timestamp and actor ID for traceability."
+          ],
+          [
+            "Doctor can filter clinical encounter by date range, status, and owner within 2 seconds at P95.",
+            "Read-only review views cannot mutate state and unauthorized write attempts return 403 with error message.",
+            "Decision outcomes for clinical encounter include reason code, UTC timestamp, and actor ID in audit records."
+          ]
+        ],
+        "sample_rag_hit_ids": [
+          [
+            "US-C2-3376",
+            "US-C2-3127",
+            "US-C2-2650"
+          ],
+          [
+            "US-C2-3376",
+            "US-C2-3127",
+            "US-C2-2650"
+          ],
+          [
+            "US-C2-3376",
+            "US-C2-3127",
+            "US-C2-2650"
+          ],
+          [
+            "US-C2-3376",
+            "US-C2-3127",
+            "US-C2-2650"
+          ],
+          [
+            "US-C2-3376",
+            "US-C2-3127",
+            "US-C2-2650"
+          ]
+        ],
+        "unique_rag_sets_count": 1
+      }
+    }
+  ]
+}

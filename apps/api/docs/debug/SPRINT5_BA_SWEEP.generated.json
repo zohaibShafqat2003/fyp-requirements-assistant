@@ -1,0 +1,14 @@
+[
+  {
+    "title": "User Authentication",
+    "sample_ac": "Given a registered user, when they enter valid credentials, then they should be logged in."
+  },
+  {
+    "title": "Search Functionality",
+    "sample_ac": "Given a search query, when the user clicks search, then relevant results should be displayed."
+  },
+  {
+    "title": "Profile Update",
+    "sample_ac": "Given a logged-in user, when they update their profile info, then the changes should be saved."
+  }
+]
