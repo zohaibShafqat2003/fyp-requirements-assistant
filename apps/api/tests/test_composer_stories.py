@@ -172,3 +172,33 @@ def test_export_empty_story_set():
     # Markdown should have header
     md_text = md_bytes.decode("utf-8")
     assert "# User Stories" in md_text
+
+
+def test_export_stories_md_includes_separate_nfr_section():
+    story = Story(
+        id="story-1",
+        title="Register walk-in",
+        persona="Receptionist",
+        journey="patient_onboarding",
+        story="As a Receptionist, I want to register walk-in patients, so that intake starts quickly.",
+        objective="Intake",
+        flow=["Open intake", "Capture details", "Confirm"],
+        ac=["Registration fields are validated before save."],
+        tags=["functional"],
+    )
+    story_set = StorySet(stories=[story])
+    md_text = export_stories_md(
+        story_set,
+        derived_nfrs=[
+            {
+                "id": "NFR-1",
+                "category": "performance",
+                "title": "Portal latency budget",
+                "statement": "P95 response must stay below 3 seconds.",
+                "acceptance_criteria": ["P95 API latency remains below 3 seconds at peak traffic."],
+            }
+        ],
+    ).decode("utf-8")
+    assert "# User Stories" in md_text
+    assert "# Non-Functional Requirements" in md_text
+    assert "Portal latency budget" in md_text

@@ -153,6 +153,10 @@ from maf.state.hashing import (
 )
 from maf.state.debug_models import make_node_debug_envelope
 from maf.state.state_diff import compute_state_diff_summary
+from maf.agents.journey_resolver import (
+    build_ba_journey_catalog,
+    normalize_af_journeys as _resolve_af_journeys,
+)
 
 from maf.workflow import (
     NODE_A,
@@ -170,6 +174,11 @@ from maf.workflow import (
     new_state,
     node_a,
     node_b,
+)
+from maf.utils.nfr_quarantine import (
+    quarantine_nfr_like_stories,
+    quarantine_nfr_like_stories_with_reasons,
+    merge_dedupe_derived_nfrs,
 )
 
 
@@ -326,6 +335,533 @@ async def _af_shadow_compare(
         )
     except Exception:
         pass
+
+
+def _ba_mode_from_af_mode(raw_mode: str | None) -> str:
+    mode = str(raw_mode or "").strip().lower()
+    if mode == "active":
+        return "active"
+    if mode == "shadow":
+        return "shadow"
+    return "off"
+
+
+def _ba_candidate_summary(
+    stories: list[dict[str, Any]] | None,
+    derived_nfrs: list[dict[str, Any]] | None,
+) -> dict[str, Any]:
+    s_list = list(stories or [])
+    d_list = list(derived_nfrs or [])
+    journeys = sorted({str(s.get("journey") or "").strip() for s in s_list if str(s.get("journey") or "").strip()})
+    personas = sorted({str(s.get("persona") or "").strip() for s in s_list if str(s.get("persona") or "").strip()})
+    titles = [str(s.get("title") or "").strip() for s in s_list if str(s.get("title") or "").strip()]
+    return {
+        "story_count": len(s_list),
+        "derived_nfrs_count": len(d_list),
+        "unique_journeys": len(journeys),
+        "unique_personas": len(personas),
+        "journeys": journeys,
+        "personas": personas,
+        "titles_sample": titles[:5],
+    }
+
+
+def _ba_candidate_compare(native_summary: dict[str, Any], af_summary: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "native_story_count": int(native_summary.get("story_count") or 0),
+        "af_story_count": int(af_summary.get("story_count") or 0),
+        "native_unique_journeys": int(native_summary.get("unique_journeys") or 0),
+        "af_unique_journeys": int(af_summary.get("unique_journeys") or 0),
+        "native_unique_personas": int(native_summary.get("unique_personas") or 0),
+        "af_unique_personas": int(af_summary.get("unique_personas") or 0),
+    }
+
+
+def normalize_af_journeys(
+    stories: list[dict[str, Any]] | None,
+    allowed_journeys: set[str] | None,
+) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    context_pack = {"core_journeys": sorted(set(allowed_journeys or set()))}
+    catalog = build_ba_journey_catalog(context_pack, [])
+    fixed, errors, repairs, _debug = _resolve_af_journeys(stories, catalog, allowed_journeys)
+    return fixed, errors, repairs
+
+
+def _ba_normalization_errors(norm_result: Any) -> list[str]:
+    # Persona remaps are still treated as strict normalization errors.
+    # Journey remaps are handled separately via normalize_af_journeys() so
+    # repairable aliases do not force AF fallback.
+    errors: list[str] = []
+    for raw, mapped in sorted(dict(getattr(norm_result, "persona_mappings", {}) or {}).items()):
+        errors.append(f"invalid_persona:{raw}->{mapped}")
+    return errors
+
+
+def _ba_quality_signals(stories: list[dict[str, Any]] | None) -> dict[str, int]:
+    weak_story = 0
+    weak_flow = 0
+    weak_ac = 0
+    for story in list(stories or []):
+        text = str(story.get("story") or "").strip().lower()
+        if (not text.startswith("as a ")) or (" i want to " not in text) or (" so that " not in text):
+            weak_story += 1
+        flow = list(story.get("flow") or [])
+        if len(flow) < 3:
+            weak_flow += 1
+        ac = list(story.get("ac") or [])
+        if len(ac) < 3:
+            weak_ac += 1
+    return {
+        "weak_story": weak_story,
+        "weak_flow": weak_flow,
+        "weak_ac": weak_ac,
+    }
+
+
+def _ba_safe_ratio(numerator: int, denominator: int) -> float:
+    if denominator <= 0:
+        return 1.0
+    return max(0.0, min(1.0, float(numerator) / float(denominator)))
+
+
+def _ba_story_traceability_score(story: dict[str, Any]) -> float:
+    score = 0.0
+    entities = list(story.get("entities") or [])
+    trace_hints = dict(story.get("trace_hints") or {})
+    links = dict(story.get("links") or {})
+    if entities:
+        score += 0.25
+    if trace_hints:
+        score += 0.25
+    if list(trace_hints.get("screen_hints") or []):
+        score += 0.15
+    if list(trace_hints.get("api_hints") or []):
+        score += 0.15
+    if list(trace_hints.get("entity_hints") or []):
+        score += 0.10
+    if list(links.get("rag_hit_ids") or []):
+        score += 0.10
+    return max(0.0, min(1.0, score))
+
+
+def _ba_story_evidence_score(story: dict[str, Any]) -> float:
+    links = dict(story.get("links") or {})
+    rag_ids = [str(x).strip() for x in list(links.get("rag_hit_ids") or []) if str(x).strip()]
+    evidence = [str(x).strip() for x in list(story.get("evidence_ids") or []) if str(x).strip()]
+    total = len(set(rag_ids + evidence))
+    if total <= 0:
+        return 0.0
+    if total == 1:
+        return 0.5
+    if total == 2:
+        return 0.8
+    return 1.0
+
+
+def _ba_story_specificity_score(story: dict[str, Any]) -> float:
+    points = 0.0
+    story_text = str(story.get("story") or "").strip().lower()
+    if story_text.startswith("as a ") and " i want to " in story_text and " so that " in story_text:
+        points += 0.4
+    flow = list(story.get("flow") or [])
+    if len(flow) >= 3:
+        points += 0.3
+    ac = list(story.get("ac") or [])
+    if len(ac) >= 3:
+        points += 0.3
+    return max(0.0, min(1.0, points))
+
+
+def _ba_ac_diversity_score(stories: list[dict[str, Any]]) -> float:
+    ac_lines: list[str] = []
+    for story in stories:
+        for ac in list(story.get("ac") or []):
+            text = str(ac or "").strip().lower()
+            if text:
+                ac_lines.append(text)
+    if not ac_lines:
+        return 0.0
+    unique = len(set(ac_lines))
+    return _ba_safe_ratio(unique, len(ac_lines))
+
+
+def _ba_preview(stories: list[dict[str, Any]] | None) -> dict[str, Any]:
+    items = list(stories or [])
+    titles = [str(s.get("title") or "").strip() for s in items if str(s.get("title") or "").strip()]
+    first_story: dict[str, Any] | None = None
+    if items:
+        first = dict(items[0] or {})
+        first_story = {
+            "title": str(first.get("title") or ""),
+            "story": str(first.get("story") or ""),
+            "journey": str(first.get("journey") or ""),
+            "persona": str(first.get("persona") or ""),
+            "ac": list(first.get("ac") or [])[:3],
+        }
+    return {
+        "titles": titles[:5],
+        "first_story": first_story,
+    }
+
+
+def _ba_grounding_summary(stories: list[dict[str, Any]] | None) -> dict[str, Any]:
+    s_list = list(stories or [])
+    with_evidence = 0
+    total_evidence = 0
+    for story in s_list:
+        evidence_ids = [str(x).strip() for x in list(story.get("evidence_ids") or []) if str(x).strip()]
+        if not evidence_ids:
+            links = dict(story.get("links") or {})
+            evidence_ids = [str(x).strip() for x in list(links.get("rag_hit_ids") or []) if str(x).strip()]
+        if evidence_ids:
+            with_evidence += 1
+            total_evidence += len(evidence_ids)
+    count = len(s_list)
+    return {
+        "stories_with_evidence": with_evidence,
+        "stories_without_evidence": max(0, count - with_evidence),
+        "avg_evidence_per_story": round((float(total_evidence) / float(count)) if count else 0.0, 4),
+    }
+
+
+def _ba_trace_summary(stories: list[dict[str, Any]] | None) -> dict[str, Any]:
+    s_list = list(stories or [])
+    api = 0
+    entity = 0
+    screen = 0
+    for story in s_list:
+        hints = dict(story.get("trace_hints") or {})
+        if list(hints.get("api_hints") or []):
+            api += 1
+        if list(hints.get("entity_hints") or []):
+            entity += 1
+        if list(hints.get("screen_hints") or []):
+            screen += 1
+    return {
+        "stories_with_api_hints": api,
+        "stories_with_entity_hints": entity,
+        "stories_with_screen_hints": screen,
+        "story_count": len(s_list),
+    }
+
+
+def _ba_compute_quality_breakdown(
+    *,
+    stories: list[dict[str, Any]] | None,
+    derived_nfrs: list[dict[str, Any]] | None,
+    allowed_journeys: set[str] | None,
+    allowed_personas: set[str] | None,
+) -> dict[str, float]:
+    s_list = list(stories or [])
+    d_list = list(derived_nfrs or [])
+    total = len(s_list)
+
+    valid_journey_count = 0
+    valid_persona_count = 0
+    schema_ok_count = 0
+    nfr_clean_count = 0
+    specificity_scores: list[float] = []
+    traceability_scores: list[float] = []
+    evidence_scores: list[float] = []
+
+    from maf.agents.business_analyst import looks_like_nfr_story
+
+    for story in s_list:
+        journey = str(story.get("journey") or "").strip()
+        persona = str(story.get("persona") or "").strip()
+        if allowed_journeys:
+            if journey in allowed_journeys:
+                valid_journey_count += 1
+        else:
+            if journey:
+                valid_journey_count += 1
+        if allowed_personas:
+            if persona in allowed_personas:
+                valid_persona_count += 1
+        else:
+            if persona:
+                valid_persona_count += 1
+        if _ba_story_schema_valid([story]):
+            schema_ok_count += 1
+        if not looks_like_nfr_story(
+            str(story.get("title") or ""),
+            str(story.get("journey") or ""),
+            list(story.get("tags") or []),
+            str(story.get("story") or ""),
+        ):
+            nfr_clean_count += 1
+        specificity_scores.append(_ba_story_specificity_score(story))
+        traceability_scores.append(_ba_story_traceability_score(story))
+        evidence_scores.append(_ba_story_evidence_score(story))
+
+    coverage = 1.0
+    if allowed_journeys:
+        present = {str(s.get("journey") or "").strip() for s in s_list if str(s.get("journey") or "").strip()}
+        coverage = _ba_safe_ratio(len(present & set(allowed_journeys)), len(set(allowed_journeys)))
+    governance = min(
+        _ba_safe_ratio(valid_journey_count, total if total > 0 else 1),
+        _ba_safe_ratio(valid_persona_count, total if total > 0 else 1),
+    )
+    schema = _ba_safe_ratio(schema_ok_count, total if total > 0 else 1)
+    nfr_separation = _ba_safe_ratio(nfr_clean_count + len(d_list), (total + len(d_list)) if (total + len(d_list)) > 0 else 1)
+    ac_diversity = _ba_ac_diversity_score(s_list)
+    story_specificity = (
+        sum(specificity_scores) / len(specificity_scores) if specificity_scores else 0.0
+    )
+    traceability = (
+        sum(traceability_scores) / len(traceability_scores) if traceability_scores else 0.0
+    )
+    evidence_quality = (
+        sum(evidence_scores) / len(evidence_scores) if evidence_scores else 0.0
+    )
+    return {
+        "coverage": round(coverage, 4),
+        "governance": round(governance, 4),
+        "schema": round(schema, 4),
+        "nfr_separation": round(nfr_separation, 4),
+        "ac_diversity": round(ac_diversity, 4),
+        "story_specificity": round(story_specificity, 4),
+        "traceability": round(traceability, 4),
+        "evidence_quality": round(evidence_quality, 4),
+    }
+
+
+def _ba_quality_aggregate_score(breakdown: dict[str, float]) -> float:
+    weights = {
+        "coverage": 0.15,
+        "governance": 0.15,
+        "schema": 0.10,
+        "nfr_separation": 0.10,
+        "ac_diversity": 0.15,
+        "story_specificity": 0.15,
+        "traceability": 0.10,
+        "evidence_quality": 0.10,
+    }
+    total = 0.0
+    for key, w in weights.items():
+        total += float(breakdown.get(key, 0.0)) * w
+    return round(max(0.0, min(1.0, total)), 4)
+
+
+def _ba_quality_errors(
+    *,
+    native_breakdown: dict[str, float],
+    af_breakdown: dict[str, float],
+    native_score: float,
+    af_score: float,
+    threshold: float,
+) -> list[str]:
+    errors: list[str] = []
+    hard_thresholds = {
+        "coverage": 0.95,
+        "governance": 0.95,
+        "schema": 1.0,
+        "nfr_separation": 0.95,
+        "ac_diversity": 0.60,
+        "story_specificity": 0.70,
+        "traceability": 0.60,
+        "evidence_quality": 0.60,
+    }
+    error_name = {
+        "coverage": ("coverage_below_threshold", "coverage_below_native"),
+        "governance": ("governance_violation_detected", "governance_below_native"),
+        "schema": ("af_schema_invalid", "schema_below_native"),
+        "nfr_separation": ("nfr_separation_failed", "nfr_separation_below_native"),
+        "ac_diversity": ("ac_diversity_below_threshold", "ac_diversity_below_native"),
+        "story_specificity": ("story_specificity_below_threshold", "story_specificity_below_native"),
+        "traceability": ("traceability_below_native", "traceability_below_native"),
+        "evidence_quality": ("evidence_quality_below_native", "evidence_quality_below_native"),
+    }
+    for key, minimum in hard_thresholds.items():
+        af_val = float(af_breakdown.get(key, 0.0))
+        native_val = float(native_breakdown.get(key, 0.0))
+        low_token, native_token = error_name[key]
+        if af_val < minimum:
+            errors.append(low_token)
+        if af_val + 1e-9 < native_val:
+            errors.append(native_token)
+    if (af_score - native_score) < -abs(float(threshold)):
+        errors.append("quality_delta_below_threshold")
+    return sorted(set(errors))
+
+
+def _ba_malformed_story_rate(*, malformed_dropped_count: int, af_story_count: int) -> float:
+    dropped = max(0, int(malformed_dropped_count or 0))
+    kept = max(0, int(af_story_count or 0))
+    denom = dropped + kept
+    if denom <= 0:
+        return 0.0
+    return round(float(dropped) / float(denom), 4)
+
+
+def _ba_nfr_leak_count_from_status_or_stories(
+    *,
+    af_agent_status: dict[str, Any] | None,
+    stories: list[dict[str, Any]] | None,
+) -> int:
+    status = dict(af_agent_status or {})
+    quality_signals = dict(status.get("quality_signals") or {})
+    if "nfr_leak" in quality_signals:
+        try:
+            return max(0, int(quality_signals.get("nfr_leak") or 0))
+        except Exception:
+            return 0
+
+    from maf.agents.business_analyst import looks_like_nfr_story
+
+    leak_count = 0
+    for story in list(stories or []):
+        if looks_like_nfr_story(
+            str(story.get("title") or ""),
+            str(story.get("journey") or ""),
+            list(story.get("tags") or []),
+            str(story.get("story") or ""),
+        ):
+            leak_count += 1
+    return leak_count
+
+
+def _ba_runner_hard_gate_errors(
+    *,
+    diagnostic_errors: list[str] | None,
+    malformed_dropped_count: int,
+    af_story_count: int,
+    critical_missing_flows: list[str] | None,
+    nfr_leak_count: int,
+) -> tuple[list[str], dict[str, Any]]:
+    # Hard gates are absolute-threshold checks plus explicit BA runner safety gates.
+    hard_error_tokens = {
+        "coverage_below_threshold",
+        "governance_violation_detected",
+        "af_schema_invalid",
+        "nfr_separation_failed",
+        "quality_delta_below_threshold",
+    }
+    hard_errors = [e for e in list(diagnostic_errors or []) if str(e) in hard_error_tokens]
+
+    malformed_rate = _ba_malformed_story_rate(
+        malformed_dropped_count=malformed_dropped_count,
+        af_story_count=af_story_count,
+    )
+    # Hybrid malformed gate: tiny cleanup drops are tolerated.
+    # Escalate only when malformed rate is materially high AND
+    # critical coverage is already failing.
+    if malformed_rate > 0.05 and bool(list(critical_missing_flows or [])):
+        hard_errors.append("malformed_story_rate_exceeded")
+    if list(critical_missing_flows or []):
+        hard_errors.append("critical_flow_missing")
+    if int(nfr_leak_count or 0) > 0:
+        hard_errors.append("nfr_leakage_detected")
+
+    return sorted(set(hard_errors)), {
+        "malformed_story_dropped_count": int(malformed_dropped_count or 0),
+        "af_story_count": int(af_story_count or 0),
+        "malformed_story_rate": float(malformed_rate),
+        "critical_flow_missing_count": len(list(critical_missing_flows or [])),
+        "nfr_leak_count": int(nfr_leak_count or 0),
+    }
+
+
+def _ba_select_winner_with_tolerance(
+    *,
+    native_score: float,
+    af_score: float,
+    threshold: float,
+    hard_gate_errors: list[str] | None,
+) -> str:
+    if list(hard_gate_errors or []):
+        return "native"
+    score_gap_native_over_af = float(native_score or 0.0) - float(af_score or 0.0)
+    return "af" if score_gap_native_over_af <= float(threshold or 0.0) else "native"
+
+
+def _apply_nfr_quarantine_stage(
+    *,
+    stories: list[dict[str, Any]] | None,
+    derived_nfrs: list[dict[str, Any]] | None,
+    allowed_journeys: set[str] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str], list[dict[str, str]]]:
+    clean_stories, routed_nfrs, routed_ids, routed_items = quarantine_nfr_like_stories_with_reasons(
+        stories,
+        allowed_journeys=allowed_journeys,
+    )
+    merged_nfrs = merge_dedupe_derived_nfrs(list(derived_nfrs or []), routed_nfrs)
+    return clean_stories, merged_nfrs, routed_ids, routed_items
+
+
+def _ba_compute_story_quality_samples(
+    *,
+    native_stories: list[dict[str, Any]] | None,
+    af_stories: list[dict[str, Any]] | None,
+    limit: int = 3,
+) -> list[dict[str, Any]]:
+    n_list = list(native_stories or [])
+    a_list = list(af_stories or [])
+    out: list[dict[str, Any]] = []
+    max_len = min(max(len(n_list), len(a_list)), limit)
+    for idx in range(max_len):
+        n_story = dict(n_list[idx] if idx < len(n_list) else {})
+        a_story = dict(a_list[idx] if idx < len(a_list) else {})
+        n_scores = {
+            "ac_diversity": _ba_ac_diversity_score([n_story]) if n_story else 0.0,
+            "specificity": _ba_story_specificity_score(n_story) if n_story else 0.0,
+        }
+        a_scores = {
+            "ac_diversity": _ba_ac_diversity_score([a_story]) if a_story else 0.0,
+            "specificity": _ba_story_specificity_score(a_story) if a_story else 0.0,
+        }
+        reasons: list[str] = []
+        if a_scores["ac_diversity"] + 1e-9 < n_scores["ac_diversity"]:
+            reasons.append("ac_diversity_below_native")
+        if a_scores["specificity"] + 1e-9 < n_scores["specificity"]:
+            reasons.append("story_specificity_below_native")
+        out.append(
+            {
+                "slot": idx,
+                "native_title": str(n_story.get("title") or ""),
+                "af_title": str(a_story.get("title") or ""),
+                "native_scores": n_scores,
+                "af_scores": a_scores,
+                "winner": "af" if sum(a_scores.values()) >= sum(n_scores.values()) else "native",
+                "reasons": reasons,
+            }
+        )
+    return out
+
+
+def _ba_adapt_af_output(output: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
+    if isinstance(output, list):
+        return list(output), [], True
+    if not isinstance(output, dict):
+        return [], [], False
+    stories = output.get("stories")
+    if stories is None:
+        return [], [], False
+    if not isinstance(stories, list):
+        return [], [], False
+    derived_nfrs = output.get("derived_nfrs")
+    if derived_nfrs is None:
+        derived_nfrs_list: list[dict[str, Any]] = []
+    elif isinstance(derived_nfrs, list):
+        derived_nfrs_list = list(derived_nfrs)
+    else:
+        return [], [], False
+    return list(stories), derived_nfrs_list, True
+
+
+def _ba_story_schema_valid(stories: list[dict[str, Any]] | None) -> bool:
+    required_keys = ("id", "title", "story", "journey", "persona", "flow", "ac")
+    for story in list(stories or []):
+        if not isinstance(story, dict):
+            return False
+        for key in required_keys:
+            if key not in story:
+                return False
+        if not isinstance(story.get("flow"), list):
+            return False
+        if not isinstance(story.get("ac"), list):
+            return False
+    return True
 
 
 async def tool_dda_prepare(
@@ -564,6 +1100,121 @@ def _now_iso() -> str:
     """Get current UTC timestamp in ISO 8601 format"""
 
     return datetime.now(timezone.utc).isoformat()
+
+def _is_missing_context_value(value: Any) -> bool:
+
+    if value is None:
+
+        return True
+
+    if isinstance(value, str):
+
+        return not value.strip()
+
+    if isinstance(value, (list, tuple, set, dict)):
+
+        return len(value) == 0
+
+    return False
+
+
+def _seq_count(value: Any) -> int:
+
+    return len(value) if isinstance(value, (list, tuple)) else 0
+
+
+def _context_pack_debug_summary(context_pack: dict[str, Any] | None) -> dict[str, Any]:
+
+    cp = dict(context_pack or {})
+
+    return {
+
+        "context_pack_domain": cp.get("domain"),
+
+        "context_pack_keys": sorted(cp.keys()),
+
+        "main_goals_count": _seq_count(cp.get("main_goals")),
+
+        "key_personas_count": _seq_count(cp.get("key_personas")),
+
+        "core_journeys_count": _seq_count(cp.get("core_journeys")),
+
+        "risks_count": _seq_count(cp.get("risks")),
+
+        "assumptions_count": _seq_count(cp.get("assumptions")),
+
+        "rag_hit_ids_count": _seq_count(cp.get("rag_hit_ids")),
+
+        "rag_hit_titles_count": _seq_count(cp.get("rag_hit_titles")),
+
+        "rag_manifest_hash_present": bool(cp.get("rag_manifest_hash")),
+
+    }
+
+
+def _repair_context_pack_from_native(
+
+    *,
+
+    preferred: dict[str, Any] | None,
+
+    fallback: dict[str, Any] | None,
+
+    pinned_rag_manifest_hash: str | None,
+
+) -> tuple[dict[str, Any], list[str]]:
+
+    repaired = dict(preferred or {})
+
+    native = dict(fallback or {})
+
+    filled_fields: list[str] = []
+
+    required_fields = (
+
+        "domain",
+
+        "main_goals",
+
+        "key_personas",
+
+        "core_journeys",
+
+        "risks",
+
+        "assumptions",
+
+        "rag_hit_ids",
+
+        "rag_hit_titles",
+
+        "version",
+
+    )
+
+    for field in required_fields:
+
+        if _is_missing_context_value(repaired.get(field)) and not _is_missing_context_value(native.get(field)):
+
+            repaired[field] = copy.deepcopy(native.get(field))
+
+            filled_fields.append(field)
+
+    if _is_missing_context_value(repaired.get("rag_manifest_hash")):
+
+        if not _is_missing_context_value(native.get("rag_manifest_hash")):
+
+            repaired["rag_manifest_hash"] = native.get("rag_manifest_hash")
+
+            filled_fields.append("rag_manifest_hash")
+
+        elif not _is_missing_context_value(pinned_rag_manifest_hash):
+
+            repaired["rag_manifest_hash"] = pinned_rag_manifest_hash
+
+            filled_fields.append("rag_manifest_hash")
+
+    return repaired, filled_fields
 
 
 
@@ -1593,6 +2244,27 @@ async def run_with_maf(
 
             latest_node_id = latest.node_id
 
+            if latest_node_id in {GAP_APPLY, VALIDATE, COMPOSE}:
+                _resume_clean_stories, _resume_derived_nfrs, _resume_routed_ids, _resume_routed_items = _apply_nfr_quarantine_stage(
+                    stories=list(state.stories or []),
+                    derived_nfrs=list(state.derived_nfrs or []),
+                    allowed_journeys=set(((state.context_pack or {}).get("core_journeys")) or []),
+                )
+                if _resume_routed_ids:
+                    state = state.model_copy(
+                        update={
+                            "stories": _resume_clean_stories,
+                            "derived_nfrs": _resume_derived_nfrs,
+                            "resume_nfr_stories_quarantined": len(_resume_routed_ids),
+                            "resume_nfr_quarantined_ids": list(_resume_routed_ids),
+                        }
+                    )
+                    logger.warning(
+                        "[RESUME][NFR_QUARANTINE] routed=%s items=%s",
+                        len(_resume_routed_ids),
+                        list(_resume_routed_items),
+                    )
+
             # Phase 7: load threads for audit on resume.
             _resumed_threads: dict[str, int] = {}
             try:
@@ -2180,7 +2852,7 @@ async def run_with_maf(
 
                                     _clean_p.append(_cp)
 
-                            context_pack["key_personas"] = sorted(_clean_p)
+                            context_pack["key_personas"] = _clean_p
 
                         # ── Phase 2: Domain reconciliation guard ─────────────────
                         # AF SA cannot change the canonical domain the DDA determined.
@@ -2195,16 +2867,40 @@ async def run_with_maf(
                             context_pack["domain"] = _canonical_domain_id
 
                         # Ensure ALL canonical roles are present in key_personas
-                        _canonical_roles = set(state.rich_roles or [])
+                        _canonical_roles = [str(r).strip() for r in (state.rich_roles or []) if str(r).strip()]
                         if _canonical_roles:
-                            _existing_kp = set(context_pack.get("key_personas") or [])
-                            _missing = _canonical_roles - _existing_kp
+                            _existing_kp = [str(r).strip() for r in (context_pack.get("key_personas") or []) if str(r).strip()]
+                            _existing_kp_lower = {r.lower() for r in _existing_kp}
+                            _missing = [r for r in _canonical_roles if r.lower() not in _existing_kp_lower]
                             if _missing:
                                 logger.warning(
                                     "af_context_pack_missing_canonical_roles: adding %s",
-                                    sorted(_missing),
+                                    _missing,
                                 )
-                                context_pack["key_personas"] = sorted(_existing_kp | _canonical_roles)
+                                context_pack["key_personas"] = _existing_kp + _missing
+
+                        context_pack, _filled_fields = _repair_context_pack_from_native(
+                            preferred=context_pack,
+                            fallback=native_context_pack,
+                            pinned_rag_manifest_hash=state.pins.rag_manifest_hash,
+                        )
+                        if _filled_fields:
+                            logger.warning(
+                                "af_context_pack_missing_fields_repaired: %s",
+                                _filled_fields,
+                            )
+                            await emit_trace(
+                                db=db,
+                                session_id=session_id,
+                                run_id=run_id,
+                                agent="runner",
+                                type="af.context_pack_repaired",
+                                data={
+                                    "node_id": SYSTEM_ANALYZE,
+                                    "filled_fields": _filled_fields,
+                                },
+                                node_id=SYSTEM_ANALYZE,
+                            )
 
                     state = state.model_copy(update={"context_pack": context_pack})
 
@@ -2216,7 +2912,7 @@ async def run_with_maf(
 
                         content="agent_completed",
 
-                        content_json={"context_pack_keys": sorted(list((context_pack or {}).keys()))},
+                        content_json=_context_pack_debug_summary(context_pack),
 
                     )
 
@@ -2350,7 +3046,7 @@ async def run_with_maf(
 
 
 
-                    native_stories = await run_business_analyst_agent(
+                    native_ba = await run_business_analyst_agent(
 
                         db=db,
 
@@ -2388,17 +3084,171 @@ async def run_with_maf(
 
                     )
 
-                    if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), list):
+                    if isinstance(native_ba, dict):
+                        native_stories = list(native_ba.get("stories") or [])
+                        native_derived_nfrs = list(native_ba.get("derived_nfrs") or [])
+                    else:
+                        native_stories = list(native_ba or [])
+                        native_derived_nfrs = []
 
-                        await _af_shadow_compare(db, session_id, run_id, BUSINESS_ANALYZE, native_stories, af_res["output"])
+                    ba_mode = _ba_mode_from_af_mode((af_res or {}).get("mode"))
+                    ba_source = "native_only"
+                    ba_fallback_reason: str | None = "af_not_called"
+                    ba_af_normalization_errors: list[str] = []
+                    ba_af_journey_repairs: list[str] = []
+                    ba_af_journey_resolution_debug: list[dict[str, Any]] = []
+                    _af_called = bool(af_res) and ba_mode in {"active", "shadow"}
+                    _af_returned = bool(_af_called and af_res and af_res.get("ok") and af_res.get("output") is not None)
+                    _af_output = (af_res or {}).get("output")
+                    _af_stories, _af_derived_nfrs, _af_contract_valid = _ba_adapt_af_output(_af_output if _af_returned else None)
+                    _af_schema_valid = _af_contract_valid and _ba_story_schema_valid(_af_stories)
+                    _af_normalized = False
+                    _af_quality_passed = False
+                    _af_replaced_native = False
+                    _af_agent_status = (
+                        dict(_af_output.get("af_status") or {})
+                        if isinstance(_af_output, dict)
+                        else {}
+                    )
+                    _af_quality_passed = bool(_af_agent_status.get("quality_passed", True)) if _af_called else False
+                    _af_parse_errors = list((af_res or {}).get("parse_errors") or [])
 
+                    _native_summary = _ba_candidate_summary(native_stories, native_derived_nfrs)
+                    _af_summary_raw = _ba_candidate_summary(_af_stories, _af_derived_nfrs)
+                    _af_summary = dict(_af_summary_raw)
+                    _candidate_compare = _ba_candidate_compare(_native_summary, _af_summary)
+                    _ba_quality_threshold = float(getattr(settings, "MAF_MIN_QUALITY_DELTA", 0.05) or 0.05)
+                    _ba_quality_compare: dict[str, Any] = {
+                        "native_score": 0.0,
+                        "af_score": 0.0,
+                        "delta": 0.0,
+                        "winner": "native",
+                        "threshold": _ba_quality_threshold,
+                    }
+                    _ba_quality_breakdown: dict[str, dict[str, float]] = {"native": {}, "af": {}}
+                    _ba_af_quality_errors: list[str] = []
+                    _ba_story_quality_samples: list[dict[str, Any]] = []
+                    _ba_native_preview = _ba_preview(native_stories)
+                    _agent_grounding_summary = _af_agent_status.get("grounding_summary") if isinstance(_af_agent_status, dict) else None
+                    _agent_trace_summary = _af_agent_status.get("trace_summary") if isinstance(_af_agent_status, dict) else None
+                    if isinstance(_agent_grounding_summary, dict):
+                        _ba_af_grounding_summary = dict(_agent_grounding_summary)
+                    else:
+                        _ba_af_grounding_summary = _ba_grounding_summary(_af_stories) if _af_called else {
+                            "stories_with_evidence": 0,
+                            "stories_without_evidence": 0,
+                            "avg_evidence_per_story": 0.0,
+                        }
+                    if isinstance(_agent_trace_summary, dict):
+                        _ba_af_trace_summary = dict(_agent_trace_summary)
+                    else:
+                        _ba_af_trace_summary = _ba_trace_summary(_af_stories) if _af_called else {
+                            "stories_with_api_hints": 0,
+                            "stories_with_entity_hints": 0,
+                            "stories_with_screen_hints": 0,
+                            "story_count": 0,
+                        }
+                    _agent_genericity_summary = _af_agent_status.get("genericity_summary") if isinstance(_af_agent_status, dict) else None
+                    _ba_af_genericity_summary: dict[str, Any] = dict(_agent_genericity_summary) if isinstance(_agent_genericity_summary, dict) else {}
+                    _agent_flow_coverage_summary = _af_agent_status.get("flow_coverage_summary") if isinstance(_af_agent_status, dict) else None
+                    _ba_af_flow_coverage_summary: dict[str, Any] = dict(_agent_flow_coverage_summary) if isinstance(_agent_flow_coverage_summary, dict) else {}
+                    _agent_story_grammar_summary = _af_agent_status.get("story_grammar_summary") if isinstance(_af_agent_status, dict) else None
+                    _ba_af_story_grammar_summary: dict[str, Any] = dict(_agent_story_grammar_summary) if isinstance(_agent_story_grammar_summary, dict) else {}
+                    _agent_story_semantic_summary = _af_agent_status.get("story_semantic_repair_summary") if isinstance(_af_agent_status, dict) else None
+                    _ba_af_story_semantic_repair_summary: dict[str, Any] = dict(_agent_story_semantic_summary) if isinstance(_agent_story_semantic_summary, dict) else {}
+                    _agent_story_polish_summary = _af_agent_status.get("story_polish_summary") if isinstance(_af_agent_status, dict) else None
+                    _ba_af_story_polish_summary: dict[str, Any] = dict(_agent_story_polish_summary) if isinstance(_agent_story_polish_summary, dict) else {}
+                    _agent_flow_coherence_summary = _af_agent_status.get("flow_coherence_summary") if isinstance(_af_agent_status, dict) else None
+                    _ba_af_flow_coherence_summary: dict[str, Any] = dict(_agent_flow_coherence_summary) if isinstance(_agent_flow_coherence_summary, dict) else {
+                        "checked": 0,
+                        "repaired": 0,
+                        "dropped": 0,
+                        "split_created": 0,
+                    }
+                    _ba_missing_journeys_after_cleanup = list(_af_agent_status.get("missing_journeys_after_cleanup") or []) if isinstance(_af_agent_status, dict) else []
+                    _ba_missing_journeys_after_cleanup_count = int(
+                        (_af_agent_status.get("missing_journeys_after_cleanup_count") or len(_ba_missing_journeys_after_cleanup))
+                    ) if isinstance(_af_agent_status, dict) else 0
+                    _ba_missing_flows_after_cleanup = list(_af_agent_status.get("missing_flows_after_cleanup") or []) if isinstance(_af_agent_status, dict) else []
+                    _ba_missing_flows_after_cleanup_count = int(
+                        (_af_agent_status.get("missing_flows_after_cleanup_count") or len(_ba_missing_flows_after_cleanup))
+                    ) if isinstance(_af_agent_status, dict) else 0
+                    _ba_injected_journeys_count = int((_af_agent_status.get("injected_journeys_count") or 0)) if isinstance(_af_agent_status, dict) else 0
+                    _ba_injected_flows_count = int((_af_agent_status.get("injected_flows_count") or 0)) if isinstance(_af_agent_status, dict) else 0
+                    _ba_force_keep_counts = dict(_af_agent_status.get("force_keep_counts") or {}) if isinstance(_af_agent_status, dict) else {}
+                    _agent_duplicate_summary = _af_agent_status.get("ba_af_duplicate_summary") if isinstance(_af_agent_status, dict) else None
+                    _ba_af_duplicate_summary: dict[str, Any] = dict(_agent_duplicate_summary) if isinstance(_agent_duplicate_summary, dict) else {
+                        "duplicates_found": 0,
+                        "duplicates_collapsed": 0,
+                        "duplicate_groups": [],
+                    }
+                    _agent_flow_stability_summary = _af_agent_status.get("ba_af_flow_stability_summary") if isinstance(_af_agent_status, dict) else None
+                    _ba_af_flow_stability_summary: dict[str, Any] = dict(_agent_flow_stability_summary) if isinstance(_agent_flow_stability_summary, dict) else {
+                        "critical_required": [],
+                        "critical_missing": [],
+                        "critical_standalone": [],
+                        "normal_merged": [],
+                    }
+                    _agent_semantic_repair_summary = _af_agent_status.get("ba_af_semantic_repair_summary") if isinstance(_af_agent_status, dict) else None
+                    _ba_af_semantic_repair_summary: dict[str, Any] = dict(_agent_semantic_repair_summary) if isinstance(_agent_semantic_repair_summary, dict) else {
+                        "story_repairs": 0,
+                        "objective_repairs": 0,
+                        "ac_repairs": 0,
+                        "business_value_repairs": 0,
+                        "grammar_repairs": 0,
+                    }
+                    _agent_raw_preview = _af_agent_status.get("raw_preview") if isinstance(_af_agent_status, dict) else None
+                    if isinstance(_agent_raw_preview, dict):
+                        _ba_af_raw_preview = {
+                            "titles": list(_agent_raw_preview.get("titles") or [])[:5],
+                            "first_story": _agent_raw_preview.get("first_story"),
+                        }
+                    else:
+                        _ba_af_raw_preview = _ba_preview(_af_stories) if _af_called else {"titles": [], "first_story": None}
+                    _ba_quality_compare_emitted = False
 
+                    stories = list(native_stories)
+                    _candidate_from_af = False
+                    _af_candidate_built = bool(_af_schema_valid and (len(_af_stories) > 0 or len(_af_derived_nfrs) > 0))
+                    if ba_mode == "shadow":
+                        if _af_called and _af_contract_valid:
+                            await _af_shadow_compare(
+                                db,
+                                session_id,
+                                run_id,
+                                BUSINESS_ANALYZE,
+                                {"stories": native_stories, "derived_nfrs": native_derived_nfrs},
+                                {"stories": _af_stories, "derived_nfrs": _af_derived_nfrs},
+                            )
+                        ba_source = "af_shadow_only" if _af_called else "native_only"
+                        if not _af_called:
+                            ba_fallback_reason = "af_not_called"
+                        elif not (af_res or {}).get("ok"):
+                            ba_fallback_reason = "af_exception"
+                        elif not _af_contract_valid:
+                            ba_fallback_reason = "af_contract_invalid"
+                        else:
+                            ba_fallback_reason = None
 
-                    stories = native_stories
-
-                    if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), list):
-
-                        stories = list(af_res["output"])
+                    if ba_mode == "active":
+                        if not _af_called:
+                            ba_source = "native_only"
+                            ba_fallback_reason = "af_not_called"
+                        elif not (af_res or {}).get("ok"):
+                            ba_source = "af_fallback_to_native"
+                            ba_fallback_reason = "af_exception"
+                        elif not _af_contract_valid:
+                            ba_source = "af_fallback_to_native"
+                            ba_fallback_reason = "af_contract_invalid"
+                        elif not _af_schema_valid:
+                            ba_source = "af_fallback_to_native"
+                            ba_fallback_reason = "af_schema_invalid"
+                        elif len(_af_stories) == 0 and len(_af_derived_nfrs) == 0:
+                            ba_source = "af_fallback_to_native"
+                            ba_fallback_reason = "af_empty_output"
+                        else:
+                            stories = list(_af_stories)
+                            _candidate_from_af = True
 
 
 
@@ -2435,6 +3285,41 @@ async def run_with_maf(
                     )
 
                     stories = _norm_result.stories   # modified in-place, but be explicit
+                    _norm_errors = _ba_normalization_errors(_norm_result)
+                    _allowed_journeys_set = set(_ba_journeys or [])
+                    if _candidate_from_af and _norm_errors:
+                        ba_af_normalization_errors.extend(list(_norm_errors))
+
+                    if _candidate_from_af:
+                        _resolver_capabilities = list(state.rich_capabilities or [])
+                        if not _resolver_capabilities:
+                            _resolver_capabilities = list(((state.brief or {}).get("capabilities")) or [])
+                        _journey_catalog = build_ba_journey_catalog(_ba_cp, _resolver_capabilities)
+                        _clamped_af_stories, _journey_errors, _journey_repairs, _journey_debug = _resolve_af_journeys(
+                            stories,
+                            _journey_catalog,
+                            _allowed_journeys_set,
+                        )
+                        stories = list(_clamped_af_stories)
+                        ba_af_journey_resolution_debug.extend(_journey_debug)
+                        if _journey_repairs:
+                            ba_af_journey_repairs.extend(_journey_repairs)
+                        if _journey_errors:
+                            ba_af_normalization_errors.extend(_journey_errors)
+
+                        # Candidate compare is recomputed post-clamp.
+                        _af_summary = _ba_candidate_summary(stories, _af_derived_nfrs)
+                        _candidate_compare = _ba_candidate_compare(_native_summary, _af_summary)
+
+                        if ba_af_normalization_errors:
+                            _af_normalized = False
+                            ba_source = "af_fallback_to_native"
+                            ba_fallback_reason = "af_normalization_failed"
+                            stories = list(native_stories)
+                            derived_nfrs = list(native_derived_nfrs)
+                            _candidate_from_af = False
+                        else:
+                            _af_normalized = True
 
 
 
@@ -2475,6 +3360,7 @@ async def run_with_maf(
                                 "journey_mappings": _norm_result.journey_mappings,
 
                                 "warnings": _norm_result.run_warnings,
+                                "source": "af_candidate" if _candidate_from_af else "native",
 
                             },
 
@@ -2483,6 +3369,30 @@ async def run_with_maf(
                         )
 
 
+
+                    # ── Sprint 5C: explicit NFR separation + story lint parity ───────────
+                    from maf.agents.business_analyst import separate_nfr_candidates
+                    _allowed_journeys_set = set(_ba_journeys or [])
+                    _sep_constraints = list((_ba_cp.get("constraints")) or [])
+                    if not _sep_constraints:
+                        _sep_constraints = list(((state.brief or {}).get("constraints")) or [])
+                    stories, _derived_from_selected = separate_nfr_candidates(
+                        stories,
+                        allowed_journeys=_allowed_journeys_set,
+                        constraints=_sep_constraints,
+                    )
+                    _selected_base_derived = _af_derived_nfrs if _candidate_from_af else native_derived_nfrs
+                    _merged_nfrs = (
+                        list(_selected_base_derived)
+                        + list(_derived_from_selected)
+                        + list(native_derived_nfrs)
+                    )
+                    _nfr_dedupe: dict[tuple[str, str], dict[str, Any]] = {}
+                    for _n in _merged_nfrs:
+                        _k = (str(_n.get("category") or ""), str(_n.get("title") or ""))
+                        if _k not in _nfr_dedupe:
+                            _nfr_dedupe[_k] = _n
+                    derived_nfrs = [_nfr_dedupe[k] for k in sorted(_nfr_dedupe.keys())]
 
                     # ── Journey distribution for audit ────────────────────────────────────
 
@@ -2493,6 +3403,114 @@ async def run_with_maf(
                         _jk = str((_s.get("journey") or "unknown")).strip()
 
                         _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
+
+                    if _candidate_from_af:
+                        _native_cmp_norm = normalize_ba_output(
+                            list(native_stories),
+                            allowed_personas=_norm_allowed or None,
+                        )
+                        _native_cmp_stories = list(_native_cmp_norm.stories)
+                        auto_link_nfr_ids(_native_cmp_stories)
+                        _native_cmp_stories, _native_cmp_derived_from_selected = separate_nfr_candidates(
+                            _native_cmp_stories,
+                            allowed_journeys=_allowed_journeys_set,
+                            constraints=_sep_constraints,
+                        )
+                        _native_cmp_derived = list(native_derived_nfrs) + list(_native_cmp_derived_from_selected)
+
+                        _ba_quality_breakdown = {
+                            "native": _ba_compute_quality_breakdown(
+                                stories=_native_cmp_stories,
+                                derived_nfrs=_native_cmp_derived,
+                                allowed_journeys=_allowed_journeys_set,
+                                allowed_personas=set(_norm_allowed or []),
+                            ),
+                            "af": _ba_compute_quality_breakdown(
+                                stories=stories,
+                                derived_nfrs=derived_nfrs,
+                                allowed_journeys=_allowed_journeys_set,
+                                allowed_personas=set(_norm_allowed or []),
+                            ),
+                        }
+                        _native_quality_score = _ba_quality_aggregate_score(_ba_quality_breakdown["native"])
+                        _af_quality_score = _ba_quality_aggregate_score(_ba_quality_breakdown["af"])
+                        _quality_delta = round(_af_quality_score - _native_quality_score, 4)
+                        _ba_af_quality_errors = _ba_quality_errors(
+                            native_breakdown=_ba_quality_breakdown["native"],
+                            af_breakdown=_ba_quality_breakdown["af"],
+                            native_score=_native_quality_score,
+                            af_score=_af_quality_score,
+                            threshold=_ba_quality_threshold,
+                        )
+                        _malformed_story_dropped_count = int(
+                            (_ba_af_story_polish_summary.get("malformed_story_dropped_count") or 0)
+                        )
+                        _critical_missing_flows = [
+                            str(x).strip()
+                            for x in list(_ba_af_flow_stability_summary.get("critical_missing") or [])
+                            if str(x).strip()
+                        ]
+                        _nfr_leak_count = _ba_nfr_leak_count_from_status_or_stories(
+                            af_agent_status=_af_agent_status if isinstance(_af_agent_status, dict) else None,
+                            stories=stories,
+                        )
+                        _hard_gate_errors, _hard_gate_metrics = _ba_runner_hard_gate_errors(
+                            diagnostic_errors=_ba_af_quality_errors,
+                            malformed_dropped_count=_malformed_story_dropped_count,
+                            af_story_count=len(list(stories or [])),
+                            critical_missing_flows=_critical_missing_flows,
+                            nfr_leak_count=_nfr_leak_count,
+                        )
+                        _ba_selected_winner = _ba_select_winner_with_tolerance(
+                            native_score=_native_quality_score,
+                            af_score=_af_quality_score,
+                            threshold=_ba_quality_threshold,
+                            hard_gate_errors=_hard_gate_errors,
+                        )
+                        _ba_quality_compare = {
+                            "native_score": _native_quality_score,
+                            "af_score": _af_quality_score,
+                            "delta": _quality_delta,
+                            "winner": _ba_selected_winner,
+                            "threshold": _ba_quality_threshold,
+                        }
+                        _ba_af_quality_errors = sorted(set(list(_ba_af_quality_errors or []) + list(_hard_gate_errors or [])))
+                        _ba_story_quality_samples = _ba_compute_story_quality_samples(
+                            native_stories=_native_cmp_stories,
+                            af_stories=stories,
+                            limit=3,
+                        )
+                        await emit_trace(
+                            db=db,
+                            session_id=session_id,
+                            run_id=run_id,
+                            agent="runner",
+                            type="runner.ba_quality_compare",
+                            data={
+                                "node_id": BUSINESS_ANALYZE,
+                                "native_score": _native_quality_score,
+                                "af_score": _af_quality_score,
+                                "delta": _quality_delta,
+                                "winner": _ba_selected_winner,
+                                "threshold": _ba_quality_threshold,
+                                "errors": list(_ba_af_quality_errors),
+                                "hard_gate_errors": list(_hard_gate_errors),
+                                "hard_gate_metrics": dict(_hard_gate_metrics),
+                            },
+                            node_id=BUSINESS_ANALYZE,
+                        )
+                        _ba_quality_compare_emitted = True
+                        _af_quality_passed = len(list(_hard_gate_errors or [])) == 0 and _ba_selected_winner == "af"
+                        if not _af_quality_passed:
+                            ba_source = "af_fallback_to_native"
+                            ba_fallback_reason = "af_quality_failed"
+                            stories = list(native_stories)
+                            derived_nfrs = list(native_derived_nfrs)
+                            _candidate_from_af = False
+                            _journey_dist = {}
+                            for _s in stories:
+                                _jk = str((_s.get("journey") or "unknown")).strip()
+                                _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
 
 
 
@@ -2516,7 +3534,7 @@ async def run_with_maf(
 
                     )
 
-                    if _ba_collapsed and native_stories:
+                    if _ba_collapsed and native_stories and _candidate_from_af:
 
                         _warn = (
 
@@ -2563,6 +3581,10 @@ async def run_with_maf(
                         )
 
                         stories = native_stories
+                        derived_nfrs = list(native_derived_nfrs)
+                        ba_source = "af_fallback_to_native"
+                        ba_fallback_reason = "af_coverage_failed"
+                        _candidate_from_af = False
 
                         # Recompute distribution for the log
 
@@ -2583,6 +3605,7 @@ async def run_with_maf(
                     state = state.model_copy(update={
 
                         "stories": stories,
+                        "derived_nfrs": derived_nfrs,
 
                         "baseline_story_count": len(stories),
 
@@ -2601,6 +3624,18 @@ async def run_with_maf(
                     _cp_journeys = list((_ba_cp.get("core_journeys")) or [])
 
                     _min_required = min(6, len(_cp_journeys)) if _cp_journeys else 2
+
+                    if len(_final_unique_j) < _min_required and _candidate_from_af:
+                        ba_source = "af_fallback_to_native"
+                        ba_fallback_reason = "af_coverage_failed"
+                        stories = list(native_stories)
+                        derived_nfrs = list(native_derived_nfrs)
+                        _candidate_from_af = False
+                        _journey_dist = {}
+                        for _s in stories:
+                            _jk = str((_s.get("journey") or "unknown")).strip()
+                            _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
+                        _final_unique_j = sorted({str(s.get("journey") or "") for s in (stories or []) if s.get("journey")})
 
                     if len(_final_unique_j) < _min_required:
 
@@ -2644,6 +3679,261 @@ async def run_with_maf(
 
                         raise RuntimeError(_guard_msg)
 
+                    if ba_mode == "active" and _candidate_from_af:
+                        ba_source = "af_llm"
+                        ba_fallback_reason = None
+                        _af_called = True
+                        _af_returned = True
+                        _af_schema_valid = True
+                        _af_replaced_native = True
+                        _af_normalized = True
+                        _af_quality_passed = True
+
+                    _nfr_merge_final: dict[tuple[str, str], dict[str, Any]] = {}
+                    for _n in list(derived_nfrs or []) + list(native_derived_nfrs or []):
+                        _k = (str(_n.get("category") or ""), str(_n.get("title") or ""))
+                        if _k not in _nfr_merge_final:
+                            _nfr_merge_final[_k] = _n
+                    derived_nfrs = [_nfr_merge_final[k] for k in sorted(_nfr_merge_final.keys())]
+
+                    from maf.agents._schema_guard import sha256_of_obj
+                    _af_raw_output_summary = {
+                        "story_count": int(_af_summary_raw.get("story_count") or 0),
+                        "derived_nfrs_count": int(_af_summary_raw.get("derived_nfrs_count") or 0),
+                        "unique_journeys": int(_af_summary_raw.get("unique_journeys") or 0),
+                        "unique_personas": int(_af_summary_raw.get("unique_personas") or 0),
+                        "titles_sample": list(_af_summary_raw.get("titles_sample") or []),
+                        "output_sha256": sha256_of_obj(_af_output) if _af_called else None,
+                    }
+                    _native_output_summary = {
+                        "story_count": int(_native_summary.get("story_count") or 0),
+                        "derived_nfrs_count": int(_native_summary.get("derived_nfrs_count") or 0),
+                        "unique_journeys": int(_native_summary.get("unique_journeys") or 0),
+                        "unique_personas": int(_native_summary.get("unique_personas") or 0),
+                        "titles_sample": list(_native_summary.get("titles_sample") or []),
+                    }
+
+                    ba_af_status = {
+                        "mode": ba_mode,
+                        "af_called": bool(_af_called),
+                        "af_returned": bool(_af_returned),
+                        "af_schema_valid": bool(_af_schema_valid),
+                        "af_normalized": bool(_af_normalized),
+                        "af_candidate_built": bool(_af_candidate_built),
+                        "af_selected": bool(ba_mode == "active" and _candidate_from_af),
+                        "af_quality_passed": bool(_af_quality_passed),
+                        "af_replaced_native": bool(_af_replaced_native),
+                        "grounding_summary": _ba_af_grounding_summary,
+                        "trace_summary": _ba_af_trace_summary,
+                        "genericity_summary": _ba_af_genericity_summary,
+                        "flow_coverage_summary": _ba_af_flow_coverage_summary,
+                        "story_grammar_summary": _ba_af_story_grammar_summary,
+                        "story_semantic_repair_summary": _ba_af_story_semantic_repair_summary,
+                        "story_polish_summary": _ba_af_story_polish_summary,
+                        "flow_coherence_summary": _ba_af_flow_coherence_summary,
+                        "missing_journeys_after_cleanup": list(_ba_missing_journeys_after_cleanup or []),
+                        "missing_journeys_after_cleanup_count": int(_ba_missing_journeys_after_cleanup_count or 0),
+                        "missing_flows_after_cleanup": list(_ba_missing_flows_after_cleanup or []),
+                        "missing_flows_after_cleanup_count": int(_ba_missing_flows_after_cleanup_count or 0),
+                        "injected_journeys_count": int(_ba_injected_journeys_count or 0),
+                        "injected_flows_count": int(_ba_injected_flows_count or 0),
+                        "force_keep_counts": dict(_ba_force_keep_counts or {}),
+                        "ba_af_duplicate_summary": _ba_af_duplicate_summary,
+                        "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
+                        "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                        "fallback_reason": ba_fallback_reason,
+                    }
+
+                    if _af_called and not _ba_quality_compare_emitted:
+                        await emit_trace(
+                            db=db,
+                            session_id=session_id,
+                            run_id=run_id,
+                            agent="runner",
+                            type="runner.ba_quality_compare",
+                            data={
+                                "node_id": BUSINESS_ANALYZE,
+                                "native_score": float(_ba_quality_compare.get("native_score") or 0.0),
+                                "af_score": float(_ba_quality_compare.get("af_score") or 0.0),
+                                "delta": float(_ba_quality_compare.get("delta") or 0.0),
+                                "winner": str(_ba_quality_compare.get("winner") or "native"),
+                                "threshold": float(_ba_quality_compare.get("threshold") or _ba_quality_threshold),
+                                "errors": list(_ba_af_quality_errors or []),
+                            },
+                            node_id=BUSINESS_ANALYZE,
+                        )
+
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="runner",
+                        type="runner.ba_source_selected",
+                        data={
+                            "node_id": BUSINESS_ANALYZE,
+                            "ba_mode": ba_mode,
+                            "ba_source": ba_source,
+                            "ba_fallback_reason": ba_fallback_reason,
+                            "selected_story_count": len(stories or []),
+                            "selected_derived_nfrs_count": len(derived_nfrs or []),
+                            "ba_candidate_compare": _candidate_compare,
+                            "ba_quality_compare": _ba_quality_compare,
+                            "ba_af_quality_errors": list(_ba_af_quality_errors or []),
+                            "ba_af_journey_repairs": list(ba_af_journey_repairs or []),
+                            "ba_af_normalization_errors": list(ba_af_normalization_errors or []),
+                            "ba_af_journey_resolution_debug": list(ba_af_journey_resolution_debug or []),
+                            "ba_af_grounding_summary": _ba_af_grounding_summary,
+                            "ba_af_trace_summary": _ba_af_trace_summary,
+                            "ba_af_genericity_summary": _ba_af_genericity_summary,
+                            "ba_af_flow_coverage_summary": _ba_af_flow_coverage_summary,
+                            "ba_af_story_grammar_summary": _ba_af_story_grammar_summary,
+                            "ba_af_story_semantic_repair_summary": _ba_af_story_semantic_repair_summary,
+                            "ba_af_story_polish_summary": _ba_af_story_polish_summary,
+                            "ba_af_flow_coherence_summary": _ba_af_flow_coherence_summary,
+                            "ba_missing_journeys_after_cleanup": list(_ba_missing_journeys_after_cleanup or []),
+                            "ba_missing_journeys_after_cleanup_count": int(_ba_missing_journeys_after_cleanup_count or 0),
+                            "ba_missing_flows_after_cleanup": list(_ba_missing_flows_after_cleanup or []),
+                            "ba_missing_flows_after_cleanup_count": int(_ba_missing_flows_after_cleanup_count or 0),
+                            "ba_injected_journeys_count": int(_ba_injected_journeys_count or 0),
+                            "ba_injected_flows_count": int(_ba_injected_flows_count or 0),
+                            "ba_force_keep_counts": dict(_ba_force_keep_counts or {}),
+                            "ba_af_duplicate_summary": _ba_af_duplicate_summary,
+                            "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
+                            "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                            "af_parse_errors": _af_parse_errors,
+                        },
+                        node_id=BUSINESS_ANALYZE,
+                    )
+
+                    _mode_up = ba_mode.upper()
+                    _source_up = ba_source.upper()
+                    if ba_source == "af_llm":
+                        if ba_af_journey_repairs:
+                            logger.info(
+                                "[BA][MODE=%s][SOURCE=%s][REPAIRS=%d] stories=%d journeys=%d personas=%d derived_nfrs=%d",
+                                _mode_up,
+                                _source_up,
+                                len(list(ba_af_journey_repairs or [])),
+                                len(stories or []),
+                                len({str(s.get('journey') or '') for s in (stories or []) if s.get('journey')}),
+                                len({str(s.get('persona') or '') for s in (stories or []) if s.get('persona')}),
+                                len(derived_nfrs or []),
+                            )
+                        else:
+                            logger.info(
+                                "[BA][MODE=%s][SOURCE=%s] stories=%d journeys=%d personas=%d derived_nfrs=%d",
+                                _mode_up,
+                                _source_up,
+                                len(stories or []),
+                                len({str(s.get('journey') or '') for s in (stories or []) if s.get('journey')}),
+                                len({str(s.get('persona') or '') for s in (stories or []) if s.get('persona')}),
+                                len(derived_nfrs or []),
+                            )
+                    elif ba_source == "af_fallback_to_native":
+                        if str(ba_fallback_reason or "") == "af_quality_failed":
+                            _hard_failed_checks = ",".join(list(_hard_gate_errors or [])) or "none"
+                            _diag_failed_checks = ",".join(list(_ba_af_quality_errors or [])) or "none"
+                            _critical_missing_dbg = ",".join(list(_critical_missing_flows or [])) or "none"
+                            _flow_coh_repaired = int(_ba_af_flow_coherence_summary.get("repaired") or 0)
+                            _flow_coh_dropped = int(_ba_af_flow_coherence_summary.get("dropped") or 0)
+                            _missing_after_cleanup_dbg = ",".join(list(_ba_missing_flows_after_cleanup or [])) or "none"
+                            _missing_journeys_after_cleanup_dbg = ",".join(list(_ba_missing_journeys_after_cleanup or [])) or "none"
+                            logger.warning(
+                                "[BA][MODE=%s][SOURCE=%s][REASON=%s] af_score=%.4f native_score=%.4f delta=%.4f failed_checks=%s hard_gate_errors=%s critical_missing_flows=%s malformed_story_dropped_count=%d malformed_story_rate=%.4f nfr_leak_count=%d flow_coherence_repaired=%d flow_coherence_dropped=%d missing_journeys_after_cleanup=%s missing_flows_after_cleanup=%s injected_journeys_count=%d injected_flows_count=%d force_keep_counts=%s diagnostic_checks=%s native_stories=%d af_stories=%d",
+                                _mode_up,
+                                _source_up,
+                                str(ba_fallback_reason or "").upper(),
+                                float(_ba_quality_compare.get("af_score") or 0.0),
+                                float(_ba_quality_compare.get("native_score") or 0.0),
+                                float(_ba_quality_compare.get("delta") or 0.0),
+                                _hard_failed_checks,
+                                _hard_failed_checks,
+                                _critical_missing_dbg,
+                                int(_hard_gate_metrics.get("malformed_story_dropped_count") or 0),
+                                float(_hard_gate_metrics.get("malformed_story_rate") or 0.0),
+                                int(_hard_gate_metrics.get("nfr_leak_count") or 0),
+                                _flow_coh_repaired,
+                                _flow_coh_dropped,
+                                _missing_journeys_after_cleanup_dbg,
+                                _missing_after_cleanup_dbg,
+                                int(_ba_injected_journeys_count or 0),
+                                int(_ba_injected_flows_count or 0),
+                                json.dumps(_ba_force_keep_counts or {}, ensure_ascii=True, sort_keys=True),
+                                _diag_failed_checks,
+                                len(native_stories or []),
+                                int(_af_summary.get("story_count") or 0),
+                            )
+                        elif str(ba_fallback_reason or "") == "af_normalization_failed":
+                            logger.warning(
+                                "[BA][MODE=%s][SOURCE=%s][REASON=%s] errors=%s repairs=%s native_stories=%d af_stories=%d",
+                                _mode_up,
+                                _source_up,
+                                str(ba_fallback_reason or "").upper(),
+                                ",".join(list(ba_af_normalization_errors or [])) or "none",
+                                ",".join(list(ba_af_journey_repairs or [])) or "none",
+                                len(native_stories or []),
+                                int(_af_summary.get("story_count") or 0),
+                            )
+                        else:
+                            logger.warning(
+                                "[BA][MODE=%s][SOURCE=%s][REASON=%s] native_stories=%d af_stories=%d",
+                                _mode_up,
+                                _source_up,
+                                str(ba_fallback_reason or "").upper(),
+                                len(native_stories or []),
+                                int(_af_summary.get("story_count") or 0),
+                            )
+                    elif ba_source == "af_shadow_only":
+                        logger.info(
+                            "[BA][MODE=%s][SOURCE=%s] native_stories=%d af_stories=%d",
+                            _mode_up,
+                            _source_up,
+                            len(native_stories or []),
+                            int(_af_summary.get("story_count") or 0),
+                        )
+                    else:
+                        logger.info(
+                            "[BA][MODE=%s][SOURCE=%s][REASON=%s]",
+                            _mode_up,
+                            _source_up,
+                            str(ba_fallback_reason or "af_not_called").upper(),
+                        )
+
+                    state = state.model_copy(update={
+                        "stories": stories,
+                        "derived_nfrs": derived_nfrs,
+                        "baseline_story_count": len(stories),
+                        "ba_mode": ba_mode,
+                        "ba_source": ba_source,
+                        "ba_fallback_reason": ba_fallback_reason,
+                        "ba_af_status": ba_af_status,
+                        "ba_af_raw_output_summary": _af_raw_output_summary,
+                        "ba_native_output_summary": _native_output_summary,
+                        "ba_af_raw_preview": _ba_af_raw_preview,
+                        "ba_native_preview": _ba_native_preview,
+                        "ba_af_journey_repairs": list(ba_af_journey_repairs or []),
+                        "ba_af_normalization_errors": list(ba_af_normalization_errors or []),
+                        "ba_af_journey_resolution_debug": list(ba_af_journey_resolution_debug or []),
+                        "ba_candidate_compare": _candidate_compare,
+                        "ba_quality_compare": _ba_quality_compare,
+                        "ba_quality_breakdown": _ba_quality_breakdown,
+                        "ba_af_quality_errors": list(_ba_af_quality_errors or []),
+                        "ba_story_quality_samples": list(_ba_story_quality_samples or []),
+                        "ba_af_grounding_summary": _ba_af_grounding_summary,
+                        "ba_af_trace_summary": _ba_af_trace_summary,
+                        "ba_af_genericity_summary": _ba_af_genericity_summary,
+                        "ba_af_flow_coverage_summary": _ba_af_flow_coverage_summary,
+                        "ba_af_story_grammar_summary": _ba_af_story_grammar_summary,
+                        "ba_af_story_semantic_repair_summary": _ba_af_story_semantic_repair_summary,
+                        "ba_af_story_polish_summary": _ba_af_story_polish_summary,
+                        "ba_af_flow_coherence_summary": _ba_af_flow_coherence_summary,
+                        "ba_af_duplicate_summary": _ba_af_duplicate_summary,
+                        "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
+                        "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                        "selected_story_count": len(stories or []),
+                        "selected_derived_nfrs_count": len(derived_nfrs or []),
+                    })
+
                     _thread_log(
 
                         agent_name="Business_Analyze",
@@ -2661,8 +3951,36 @@ async def run_with_maf(
                             "journey_distribution": _journey_dist,
 
                             "unique_personas": len({str(s.get("persona") or "") for s in (stories or [])}),
+                            "derived_nfrs_count": len(derived_nfrs or []),
 
                             "af_mode": (af_res or {}).get("mode"),
+                            "ba_mode": ba_mode,
+                            "ba_source": ba_source,
+                            "ba_fallback_reason": ba_fallback_reason,
+                            "selected_story_count": len(stories or []),
+                            "selected_derived_nfrs_count": len(derived_nfrs or []),
+                            "ba_af_raw_output_summary": _af_raw_output_summary,
+                            "ba_native_output_summary": _native_output_summary,
+                            "ba_af_raw_preview": _ba_af_raw_preview,
+                            "ba_native_preview": _ba_native_preview,
+                            "ba_af_journey_repairs": list(ba_af_journey_repairs or []),
+                            "ba_candidate_compare": _candidate_compare,
+                            "ba_af_normalization_errors": list(ba_af_normalization_errors or []),
+                            "ba_af_journey_resolution_debug": list(ba_af_journey_resolution_debug or []),
+                            "ba_quality_compare": _ba_quality_compare,
+                            "ba_quality_breakdown": _ba_quality_breakdown,
+                            "ba_af_quality_errors": list(_ba_af_quality_errors or []),
+                            "ba_story_quality_samples": list(_ba_story_quality_samples or []),
+                            "ba_af_grounding_summary": _ba_af_grounding_summary,
+                            "ba_af_trace_summary": _ba_af_trace_summary,
+                            "ba_af_genericity_summary": _ba_af_genericity_summary,
+                            "ba_af_flow_coverage_summary": _ba_af_flow_coverage_summary,
+                            "ba_af_story_grammar_summary": _ba_af_story_grammar_summary,
+                            "ba_af_story_semantic_repair_summary": _ba_af_story_semantic_repair_summary,
+                            "ba_af_story_polish_summary": _ba_af_story_polish_summary,
+                            "ba_af_duplicate_summary": _ba_af_duplicate_summary,
+                            "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
+                            "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
 
                             "coverage_collapse_fallback": _ba_collapsed,
 
@@ -2685,6 +4003,20 @@ async def run_with_maf(
                             "node_id": BUSINESS_ANALYZE,
 
                             "status": "completed",
+                            "ba_mode": ba_mode,
+                            "ba_source": ba_source,
+                            "ba_fallback_reason": ba_fallback_reason,
+                            "selected_story_count": len(stories or []),
+                            "selected_derived_nfrs_count": len(derived_nfrs or []),
+                            "ba_candidate_compare": _candidate_compare,
+                            "ba_af_status": ba_af_status,
+                            "ba_af_journey_repairs": list(ba_af_journey_repairs or []),
+                            "ba_af_normalization_errors": list(ba_af_normalization_errors or []),
+                            "ba_af_journey_resolution_debug": list(ba_af_journey_resolution_debug or []),
+                            "ba_quality_compare": _ba_quality_compare,
+                            "ba_quality_breakdown": _ba_quality_breakdown,
+                            "ba_af_quality_errors": list(_ba_af_quality_errors or []),
+                            "ba_story_quality_samples": list(_ba_story_quality_samples or []),
 
                             "progress": (_dbg_ba_idx + 1) / _TOTAL_STEPS,
 
@@ -2710,7 +4042,7 @@ async def run_with_maf(
 
                                 "endpoints": 0,
 
-                                "nfrs": 0,
+                                "nfrs": len(state.derived_nfrs or []),
 
                             },
 
@@ -3136,6 +4468,7 @@ async def run_with_maf(
                         node_id=LEADDEV_PLAN,
 
                         stories=list(state.stories or []),
+                        derived_nfrs=list(state.derived_nfrs or []),
 
                         uiux_pack=(state.uiux_pack.model_dump() if state.uiux_pack is not None else None),
 
@@ -3888,6 +5221,7 @@ async def run_with_maf(
                 elif step == GAP_APPLY:
 
                     _thread_log(agent_name="Gap_Apply", role="system", content="agent_started")
+                    _used_af_gap_output = False
 
                     rag_hits_dicts: list[dict[str, Any]] = []
 
@@ -4032,18 +5366,29 @@ async def run_with_maf(
                         if _drop_count:
                             state = _append_warning(state, f"gap_apply_drop_unresolved_persona_count:{_drop_count}")
 
-
+                    new_stories, _gap_derived_nfrs, _gap_routed_ids, _gap_routed_items = _apply_nfr_quarantine_stage(
+                        stories=new_stories,
+                        derived_nfrs=list(state.derived_nfrs or []),
+                        allowed_journeys=set(((state.context_pack or {}).get("core_journeys")) or []),
+                    )
+                    if _gap_routed_ids:
+                        logger.warning(
+                            "[GAP][NFR_QUARANTINE] routed=%d items=%s",
+                            len(_gap_routed_ids),
+                            list(_gap_routed_items),
+                        )
 
                     state = state.model_copy(
-
                         update={
-
                             "stories": new_stories,
-
+                            "derived_nfrs": _gap_derived_nfrs,
                             "iter_no": int(state.iter_no or 0) + 1,
-
+                            "gap_nfr_stories_quarantined": len(_gap_routed_ids),
+                            "gap_nfr_quarantined_ids": list(_gap_routed_ids),
+                            "gap_nfrs_added_from_quarantine": len(_gap_routed_ids),
+                            # Backward-compatible alias kept for existing state readers.
+                            "derived_nfrs_added_from_gap": len(_gap_routed_ids),
                         }
-
                     )
 
                     _thread_log(
@@ -4061,6 +5406,26 @@ async def run_with_maf(
                 elif step == COMPOSE:
 
                     _thread_log(agent_name="Compose", role="tool", content="tool_started", tool_name="compose_bundle")
+
+                    _compose_clean_stories, _compose_derived_nfrs, _compose_routed_ids, _compose_routed_items = _apply_nfr_quarantine_stage(
+                        stories=list(state.stories or []),
+                        derived_nfrs=list(state.derived_nfrs or []),
+                        allowed_journeys=set(((state.context_pack or {}).get("core_journeys")) or []),
+                    )
+                    if _compose_routed_ids:
+                        state = state.model_copy(
+                            update={
+                                "stories": _compose_clean_stories,
+                                "derived_nfrs": _compose_derived_nfrs,
+                                "compose_nfr_stories_quarantined": len(_compose_routed_ids),
+                                "compose_nfr_quarantined_ids": list(_compose_routed_ids),
+                            }
+                        )
+                        logger.warning(
+                            "[COMPOSE][NFR_QUARANTINE] routed=%s items=%s",
+                            len(_compose_routed_ids),
+                            list(_compose_routed_items),
+                        )
 
                     out = await _tool_compose_bundle(
 
@@ -4298,6 +5663,13 @@ async def run_with_maf(
 
 
 
+            # Clear any invalid transaction state before checkpoint persistence.
+            if hasattr(db, "rollback"):
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+
             ckpt = save_checkpoint(
 
                 db,
@@ -4321,6 +5693,15 @@ async def run_with_maf(
                 )
                 _latency_ms = max(0, int((time.monotonic() - _node_started_mono) * 1000))
                 _guardrail_warning = len(state.run_warnings or []) > _warnings_before
+                _output_summary = {
+                    "state_sha256": state_sha,
+                    "warnings": len(state.run_warnings or []),
+                    "latency_ms": _latency_ms,
+                    "prompt_tokens_estimate": None,
+                    "output_tokens_estimate": None,
+                }
+                if step == SYSTEM_ANALYZE:
+                    _output_summary.update(_context_pack_debug_summary(state.context_pack or {}))
                 _node_completed_event = make_node_debug_envelope(
                     run_id=run_id,
                     node_id=str(step),
@@ -4330,13 +5711,7 @@ async def run_with_maf(
                     ended_at=_now_iso(),
                     input_summary=_step_input_summary,
                     rag_refs=_step_rag_refs,
-                    output_summary={
-                        "state_sha256": state_sha,
-                        "warnings": len(state.run_warnings or []),
-                        "latency_ms": _latency_ms,
-                        "prompt_tokens_estimate": None,
-                        "output_tokens_estimate": None,
-                    },
+                    output_summary=_output_summary,
                     state_fields_changed=list(_diff_completed.get("changed_fields") or []),
                     validation_status={
                         "schema_parse_ok": True,

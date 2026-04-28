@@ -299,11 +299,13 @@ def _response_schema(method: str, resource: str) -> dict[str, str]:
 def build_dev_plan(
     *,
     stories: list[dict[str, Any]] | None,
+    derived_nfrs: list[dict[str, Any]] | None,
     uiux_pack: dict[str, Any] | None,
     context_pack: dict[str, Any] | None,
     domain_pack: dict[str, Any] | None,
 ) -> dict[str, Any]:
     stories = list(stories or [])
+    derived_nfrs = list(derived_nfrs or [])
     domain_str = (context_pack or {}).get("domain", "unknown")
     canon_domain = resolve_domain(domain_str)
     _canonical_roles: set[str] = set((context_pack or {}).get("key_personas") or [])
@@ -711,6 +713,14 @@ def build_dev_plan(
         "API gateway: CORS, request validation, versioned routing (v1/v2).",
         "Compliance: data retention scheduler, secure archival storage, digitally-signed log exports.",
     ]
+    for nfr in derived_nfrs[:12]:
+        _cat = str(nfr.get("category") or "quality").strip()
+        _title = str(nfr.get("title") or "Derived NFR").strip()
+        _stmt = str(nfr.get("statement") or "").strip()
+        if _stmt:
+            nfr_plan.append(f"Derived NFR [{_cat}]: {_title} — {_stmt}")
+        else:
+            nfr_plan.append(f"Derived NFR [{_cat}]: {_title}")
 
     nfr_controls: list[NfrControl] = [
         NfrControl(
@@ -860,6 +870,7 @@ async def run_leaddev_agent(
     run_id: str,
     node_id: str,
     stories: list[dict[str, Any]] | None,
+    derived_nfrs: list[dict[str, Any]] | None,
     uiux_pack: dict[str, Any] | None,
     context_pack: dict[str, Any] | None,
     domain_pack: dict[str, Any] | None,
@@ -884,6 +895,7 @@ async def run_leaddev_agent(
 
     plan = build_dev_plan(
         stories=stories,
+        derived_nfrs=derived_nfrs,
         uiux_pack=uiux_pack,
         context_pack=context_pack,
         domain_pack=domain_pack,

@@ -1,6 +1,11 @@
 # Sprint Backlog
 
-Last updated: 2026-04-14
+Last updated: 2026-04-26
+
+## Current Active Sprint
+
+- Active sprint guide: sprint 5 F.7 guide.md
+- Active focus: Business_Analyze refactor, story quality, coverage, and downstream stability.
 
 ## Context
 

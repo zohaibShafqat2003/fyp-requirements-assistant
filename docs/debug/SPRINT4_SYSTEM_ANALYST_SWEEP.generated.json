@@ -1,0 +1,325 @@
+{
+  "sweep_id": "sprint4-step16-hospital-system-analyze",
+  "benchmark": "apps/api/tests/benchmarks/hospital_management_benchmark_edition.json",
+  "cases": [
+    {
+      "case": "hospital_canonical_roles",
+      "context_pack": {
+        "domain": "Hospital Management",
+        "main_goals": [
+          "Translate the Hospital Management scope into testable, role-aware requirements and acceptance criteria.",
+          "Enforce privacy, auditable access, and governance controls for sensitive operations.",
+          "Ground priorities in retrieved evidence themes: appointment management, patient monitoring, clinical recording.",
+          "Support patient onboarding, registration continuity, and profile integrity.",
+          "Enable appointment scheduling and outpatient consultation workflows.",
+          "Support emergency intake, inpatient coordination, and discharge readiness.",
+          "Capture consultations, diagnoses, and treatment notes with clinical traceability.",
+          "Support diagnostics ordering, sample tracking, and lab result visibility.",
+          "Support prescription lifecycle controls and safe pharmacy dispensing.",
+          "Support billing, insurance-assisted processing, and payment reconciliation."
+        ],
+        "key_personas": [
+          "Patient",
+          "Doctor",
+          "Nurse",
+          "Receptionist",
+          "Lab Technician",
+          "Pharmacist",
+          "Billing Officer",
+          "Hospital Admin"
+        ],
+        "core_journeys": [
+          "appointment_management",
+          "audit_and_compliance",
+          "clinical_recording",
+          "lab_management",
+          "patient_monitoring",
+          "patient_onboarding",
+          "prescription_management",
+          "record_management",
+          "reporting_analytics",
+          "transaction_processing"
+        ],
+        "risks": [
+          "Unauthorized access to patient and clinical records can violate privacy obligations.",
+          "Emergency and inpatient workflow disruptions can delay critical care delivery.",
+          "Prescription and medication workflow mistakes can compromise patient safety.",
+          "Billing and insurance reconciliation errors can create financial disputes and delays.",
+          "Missing audit trails for critical actions can break regulatory compliance.",
+          "Evidence-heavy workflows (appointment management, patient monitoring, clinical recording) require consistent controls to prevent operational drift.",
+          "Role-permission drift can expose sensitive data beyond authorized personas.",
+          "Downtime or latency during emergency and inpatient workflows can delay time-critical decisions."
+        ],
+        "assumptions": [
+          "Authorized staff access the system through role-based permissions aligned to their duties.",
+          "Patient, clinical, lab, pharmacy, and billing records are available in structured digital form.",
+          "Outpatient, emergency, and inpatient workflows operate within a shared hospital environment.",
+          "The operating model must support both scheduled and walk-in workflows during peak hours.",
+          "Insurance policy checks and payment settlement services are reachable for billing workflows.",
+          "Audit timestamps and actor identity are captured for sensitive workflow actions.",
+          "Retrieved evidence themes (appointment management, patient monitoring, clinical recording) are representative grounding inputs for this run.",
+          "RAG pinned manifest hash: 3333333333333333333333333333333333333333333333333333333333333333."
+        ],
+        "rag_hit_ids": [
+          "US-C2-3376",
+          "US-C2-3127",
+          "US-C2-2650",
+          "US-C2-3337",
+          "US-C2-3099",
+          "US-C2-3194"
+        ],
+        "rag_hit_titles": [
+          "Schedule appointment",
+          "Update Clinical System for Patient Care",
+          "Record patient record",
+          "Manage diagnostics and lab updates",
+          "Invoice and insurance claim processing",
+          "Update System to Ensure Compliance"
+        ],
+        "rag_manifest_hash": "3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "downstream_ba_story_sample_quality": {
+        "stories_count": 20,
+        "unique_personas": [
+          "Billing Officer",
+          "Doctor",
+          "Hospital Admin",
+          "Lab Technician",
+          "Nurse",
+          "Patient",
+          "Pharmacist",
+          "Receptionist"
+        ],
+        "unique_journeys": [
+          "appointment_management",
+          "audit_and_compliance",
+          "clinical_recording",
+          "lab_management",
+          "patient_monitoring",
+          "patient_onboarding",
+          "prescription_management",
+          "record_management",
+          "reporting_analytics",
+          "transaction_processing"
+        ],
+        "sample_titles": [
+          "Appointment Management: Doctor \u2013 review",
+          "Appointment Management: Patient \u2013 manage",
+          "Audit And Compliance: Hospital Admin \u2013 manage",
+          "Audit And Compliance: Hospital Admin \u2013 review",
+          "Clinical Recording: Doctor \u2013 review",
+          "Clinical Recording: Lab Technician \u2013 manage",
+          "Lab Management: Doctor \u2013 review",
+          "Lab Management: Lab Technician \u2013 manage"
+        ]
+      }
+    },
+    {
+      "case": "hospital_alias_roles",
+      "context_pack": {
+        "domain": "Hospital Management",
+        "main_goals": [
+          "Translate the Hospital Management scope into testable, role-aware requirements and acceptance criteria.",
+          "Enforce privacy, auditable access, and governance controls for sensitive operations.",
+          "Ground priorities in retrieved evidence themes: appointment management, patient monitoring, clinical recording.",
+          "Support patient onboarding, registration continuity, and profile integrity.",
+          "Enable appointment scheduling and outpatient consultation workflows.",
+          "Support emergency intake, inpatient coordination, and discharge readiness.",
+          "Capture consultations, diagnoses, and treatment notes with clinical traceability.",
+          "Support diagnostics ordering, sample tracking, and lab result visibility.",
+          "Support prescription lifecycle controls and safe pharmacy dispensing.",
+          "Support billing, insurance-assisted processing, and payment reconciliation."
+        ],
+        "key_personas": [
+          "Patient",
+          "Doctor",
+          "Nurse",
+          "Receptionist",
+          "Lab Technician",
+          "Pharmacist",
+          "Billing Officer",
+          "Hospital Admin"
+        ],
+        "core_journeys": [
+          "appointment_management",
+          "audit_and_compliance",
+          "clinical_recording",
+          "lab_management",
+          "patient_monitoring",
+          "patient_onboarding",
+          "prescription_management",
+          "record_management",
+          "reporting_analytics",
+          "transaction_processing"
+        ],
+        "risks": [
+          "Unauthorized access to patient and clinical records can violate privacy obligations.",
+          "Emergency and inpatient workflow disruptions can delay critical care delivery.",
+          "Prescription and medication workflow mistakes can compromise patient safety.",
+          "Billing and insurance reconciliation errors can create financial disputes and delays.",
+          "Missing audit trails for critical actions can break regulatory compliance.",
+          "Evidence-heavy workflows (appointment management, patient monitoring, clinical recording) require consistent controls to prevent operational drift.",
+          "Role-permission drift can expose sensitive data beyond authorized personas.",
+          "Downtime or latency during emergency and inpatient workflows can delay time-critical decisions."
+        ],
+        "assumptions": [
+          "Authorized staff access the system through role-based permissions aligned to their duties.",
+          "Patient, clinical, lab, pharmacy, and billing records are available in structured digital form.",
+          "Outpatient, emergency, and inpatient workflows operate within a shared hospital environment.",
+          "The operating model must support both scheduled and walk-in workflows during peak hours.",
+          "Insurance policy checks and payment settlement services are reachable for billing workflows.",
+          "Audit timestamps and actor identity are captured for sensitive workflow actions.",
+          "Retrieved evidence themes (appointment management, patient monitoring, clinical recording) are representative grounding inputs for this run.",
+          "RAG pinned manifest hash: 3333333333333333333333333333333333333333333333333333333333333333."
+        ],
+        "rag_hit_ids": [
+          "US-C2-3376",
+          "US-C2-3127",
+          "US-C2-2650",
+          "US-C2-3337",
+          "US-C2-3099",
+          "US-C2-3194"
+        ],
+        "rag_hit_titles": [
+          "Schedule appointment",
+          "Update Clinical System for Patient Care",
+          "Record patient record",
+          "Manage diagnostics and lab updates",
+          "Invoice and insurance claim processing",
+          "Update System to Ensure Compliance"
+        ],
+        "rag_manifest_hash": "3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "downstream_ba_story_sample_quality": {
+        "stories_count": 20,
+        "unique_personas": [
+          "Administrator",
+          "Billing Operator",
+          "Front Desk Clerk",
+          "Nurse",
+          "Patient",
+          "Pharmacist",
+          "User"
+        ],
+        "unique_journeys": [
+          "appointment_management",
+          "audit_and_compliance",
+          "clinical_recording",
+          "lab_management",
+          "patient_monitoring",
+          "patient_onboarding",
+          "prescription_management",
+          "record_management",
+          "reporting_analytics",
+          "transaction_processing"
+        ],
+        "sample_titles": [
+          "Appointment Management: Nurse \u2013 review",
+          "Appointment Management: Patient \u2013 manage",
+          "Audit And Compliance: Billing Operator \u2013 manage",
+          "Audit And Compliance: Front Desk Clerk \u2013 review",
+          "Clinical Recording: Nurse \u2013 manage",
+          "Clinical Recording: Nurse \u2013 review",
+          "Lab Management: Nurse \u2013 manage",
+          "Lab Management: Nurse \u2013 review"
+        ]
+      }
+    },
+    {
+      "case": "hospital_no_rag",
+      "context_pack": {
+        "domain": "Hospital Management",
+        "main_goals": [
+          "Translate the Hospital Management scope into testable, role-aware requirements and acceptance criteria.",
+          "Enforce privacy, auditable access, and governance controls for sensitive operations.",
+          "Support patient onboarding, registration continuity, and profile integrity.",
+          "Enable appointment scheduling and outpatient consultation workflows.",
+          "Support emergency intake, inpatient coordination, and discharge readiness.",
+          "Capture consultations, diagnoses, and treatment notes with clinical traceability.",
+          "Support diagnostics ordering, sample tracking, and lab result visibility.",
+          "Support prescription lifecycle controls and safe pharmacy dispensing.",
+          "Support billing, insurance-assisted processing, and payment reconciliation.",
+          "Provide secure record retrieval and lifecycle management for authorized roles."
+        ],
+        "key_personas": [
+          "Patient",
+          "Doctor",
+          "Nurse",
+          "Receptionist",
+          "Lab Technician",
+          "Pharmacist",
+          "Billing Officer",
+          "Hospital Admin"
+        ],
+        "core_journeys": [
+          "appointment_management",
+          "audit_and_compliance",
+          "clinical_recording",
+          "lab_management",
+          "patient_monitoring",
+          "patient_onboarding",
+          "prescription_management",
+          "record_management",
+          "reporting_analytics",
+          "transaction_processing"
+        ],
+        "risks": [
+          "Unauthorized access to patient and clinical records can violate privacy obligations.",
+          "Emergency and inpatient workflow disruptions can delay critical care delivery.",
+          "Prescription and medication workflow mistakes can compromise patient safety.",
+          "Billing and insurance reconciliation errors can create financial disputes and delays.",
+          "Missing audit trails for critical actions can break regulatory compliance.",
+          "Role-permission drift can expose sensitive data beyond authorized personas.",
+          "Downtime or latency during emergency and inpatient workflows can delay time-critical decisions.",
+          "Delayed or incorrect lab result escalation can impact treatment timing and safety."
+        ],
+        "assumptions": [
+          "Authorized staff access the system through role-based permissions aligned to their duties.",
+          "Patient, clinical, lab, pharmacy, and billing records are available in structured digital form.",
+          "Outpatient, emergency, and inpatient workflows operate within a shared hospital environment.",
+          "The operating model must support both scheduled and walk-in workflows during peak hours.",
+          "Insurance policy checks and payment settlement services are reachable for billing workflows.",
+          "Audit timestamps and actor identity are captured for sensitive workflow actions.",
+          "Artifacts are generated from canonical JSON for reproducibility."
+        ],
+        "rag_hit_ids": [],
+        "rag_hit_titles": [],
+        "rag_manifest_hash": null
+      },
+      "downstream_ba_story_sample_quality": {
+        "stories_count": 20,
+        "unique_personas": [
+          "Administrator",
+          "Billing Operator",
+          "Front Desk Clerk",
+          "Nurse",
+          "Patient",
+          "Pharmacist",
+          "User"
+        ],
+        "unique_journeys": [
+          "appointment_management",
+          "audit_and_compliance",
+          "clinical_recording",
+          "lab_management",
+          "patient_monitoring",
+          "patient_onboarding",
+          "prescription_management",
+          "record_management",
+          "reporting_analytics",
+          "transaction_processing"
+        ],
+        "sample_titles": [
+          "Appointment Management: Nurse \u2013 review",
+          "Appointment Management: Patient \u2013 manage",
+          "Audit And Compliance: Billing Operator \u2013 manage",
+          "Audit And Compliance: Front Desk Clerk \u2013 review",
+          "Clinical Recording: Nurse \u2013 manage",
+          "Clinical Recording: Nurse \u2013 review",
+          "Lab Management: Nurse \u2013 manage",
+          "Lab Management: Nurse \u2013 review"
+        ]
+      }
+    }
+  ]
+}

@@ -187,14 +187,70 @@ def _make_agent_id(domain_id: str, role_slug: str) -> str:
     return f"dda:{domain_id}:{role_slug}:v1"
 
 
+def _hospital_role_function_goals(role_name: str) -> list[str]:
+    role_key = role_name.lower().strip()
+    if any(token in role_key for token in ["reception", "front desk", "clerk", "registration"]):
+        return [
+            "Register new and walk-in patients with validated demographic and guardian details.",
+            "Handle returning patient lookup and appointment queue coordination.",
+            "Capture intake updates while preserving auditability and privacy controls.",
+        ]
+    if any(token in role_key for token in ["nurse", "triage"]):
+        return [
+            "Record and update patient care observations and triage status.",
+            "Coordinate inpatient monitoring and discharge-readiness workflows with doctors.",
+            "Escalate critical clinical alerts using auditable handoff workflows.",
+        ]
+    if any(token in role_key for token in ["billing", "finance", "cashier"]):
+        return [
+            "Generate invoices and reconcile service charges with payment records.",
+            "Track insurance claim tagging and payment settlement status.",
+            "Resolve billing exceptions with complete audit traceability.",
+        ]
+    if any(token in role_key for token in ["admin", "administrator", "compliance"]):
+        return [
+            "Manage user access, role assignments, and governance policies.",
+            "Review audit logs, compliance exceptions, and consent controls.",
+            "Maintain operational oversight with least-privilege enforcement.",
+        ]
+    if any(token in role_key for token in ["doctor", "physician", "consultant"]):
+        return [
+            "Document consultations, diagnoses, and treatment plans accurately.",
+            "Review diagnostics and issue clinically safe medication orders.",
+            "Approve admissions and discharge decisions with full traceability.",
+        ]
+    if any(token in role_key for token in ["pharmacist", "pharmacy"]):
+        return [
+            "Validate prescriptions against medication safety checks before dispensing.",
+            "Dispense medicines and maintain auditable dispense history.",
+            "Escalate substitution and drug-interaction risks to authorized clinicians.",
+        ]
+    if any(token in role_key for token in ["lab", "laboratory", "technician"]):
+        return [
+            "Track sample collection and process diagnostics accurately.",
+            "Enter and release lab results with critical-value escalation.",
+            "Maintain chain-of-custody and auditability for lab workflows.",
+        ]
+    if "patient" in role_key:
+        return [
+            "Book and manage appointments through approved self-service workflows.",
+            "View prescriptions, lab reports, and billing artifacts shared by care teams.",
+            "Maintain profile and consent information with privacy safeguards.",
+        ]
+    return []
+
+
 def _make_generic_agent(domain_id: str, role_name: str) -> AgentConfig:
     """Create a generic agent for roles not present in ontology builders."""
     role_slug = re.sub(r"[^a-z0-9]+", "_", role_name.lower().strip()).strip("_")
+    role_goals = _hospital_role_function_goals(role_name) if domain_id == "hospital" else []
+    if not role_goals:
+        role_goals = [f"Fulfil {role_name} responsibilities within the {domain_id} domain."]
     return AgentConfig(
         id=_make_agent_id(domain_id, role_slug or "role"),
         role=role_name,
         persona=f"Represents the {role_name} role in the {domain_id} system.",
-        goals=[f"Fulfil {role_name} responsibilities within the {domain_id} domain."],
+        goals=role_goals,
         guardrails=["Follow role-based access control and domain privacy policies."],
         kp_ids=[],
         tools=["rag.search"],
@@ -1471,6 +1527,21 @@ _ONTOLOGY_ROLE_BUILDERS_BY_DOMAIN: dict[str, dict[str, Callable[[str], AgentConf
 }
 
 
+def _normalize_brief_roles(roles: List[str] | None) -> List[str]:
+    out: List[str] = []
+    seen: set[str] = set()
+    for role in list(roles or []):
+        text = str(role).strip()
+        if not text:
+            continue
+        key = text.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(text)
+    return out
+
+
 def _build_agents_from_brief_roles(
     domain_pack: DomainPack,
     domain_id: str,
@@ -1620,10 +1691,28 @@ def prepare_agentkit(
 
 
 
-    _roles = brief_roles or list(brief.roles or []) or None
+    _roles = _normalize_brief_roles(brief_roles if brief_roles is not None else list(brief.roles or []))
+    _dda_role_source = "brief" if _roles else "ontology_fallback"
     agents = build_agents(domain_pack, brief_roles=_roles)
 
     policies = _default_policies_for_domain(domain_id)
+
+    _role_drift: list[str] = []
+    if _roles:
+        expected = {str(r).strip().lower() for r in _roles if str(r).strip()}
+        produced = {str(a.role or "").strip().lower() for a in list(agents or []) if str(a.role or "").strip()}
+        _role_drift = sorted(produced - expected)
+        if _role_drift:
+            emit_trace(
+                {
+                    "type": "dda.roles.drift_detected",
+                    "domain": domain_id,
+                    "dda_role_source": _dda_role_source,
+                    "expected_roles": list(_roles),
+                    "produced_roles": [a.role for a in list(agents or [])],
+                    "unexpected_roles": list(_role_drift),
+                }
+            )
 
 
 
@@ -1635,7 +1724,11 @@ def prepare_agentkit(
 
         policies=policies,
 
-        routing_hints={"role_source": "brief" if _roles else "ontology"},
+        routing_hints={
+            "role_source": "brief" if _roles else "ontology",
+            "dda_role_source": _dda_role_source,
+            "role_drift_detected": bool(_role_drift),
+        },
 
         version=1,
 
@@ -1656,6 +1749,9 @@ def prepare_agentkit(
             "roles": [a.role for a in agents],
 
             "role_source": "brief" if _roles else "ontology",
+            "dda_role_source": _dda_role_source,
+            "role_drift_detected": bool(_role_drift),
+            "unexpected_roles": list(_role_drift),
 
             "agent_ids": [a.id for a in agents],
 

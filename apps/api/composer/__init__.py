@@ -27,6 +27,7 @@ def compose_all(
     domain_pack: DomainPack,
     uiux_pack: Any = None,
     dev_plan: Any = None,
+    derived_nfrs: Any = None,
     brief: Any = None,
     notes: Any = None,
 ) -> BundleArtifacts:
@@ -51,7 +52,7 @@ def compose_all(
     )
 
     # 2) Stories Markdown
-    stories_md_bytes = export_stories_md(story_set)
+    stories_md_bytes = export_stories_md(story_set, derived_nfrs=list(derived_nfrs or []))
     artifacts["stories.md"] = Artifact(
         name="stories.md",
         content_type="text/markdown; charset=utf-8",

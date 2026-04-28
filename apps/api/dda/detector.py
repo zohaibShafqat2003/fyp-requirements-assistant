@@ -100,7 +100,7 @@ def detect_domain_from_brief(brief_text: str) -> DomainDetectionResult:
     Deterministically detect domain from free-text brief using keyword scoring.
 
     Confidence heuristic: best_score / (best_score + max(second_score, 0)).
-    Falls back to "hospital" with low confidence if no matches.
+    Falls back to "generic" with low confidence if no matches.
     """
     text = _normalize(brief_text)
     catalog = _scoring_catalog()
@@ -118,7 +118,7 @@ def detect_domain_from_brief(brief_text: str) -> DomainDetectionResult:
     # No positive evidence anywhere → fallback
     if best_score <= 0:
         return DomainDetectionResult(
-            domain="hospital",
+            domain="generic",
             scores=scores,
             confidence=0.1,
             reason="rules",
@@ -206,7 +206,7 @@ def detect_journey(domain_id: str, text: str) -> Optional[str]:
 
 
 # ── Domain governance constants ──────────────────────────────────────────────
-KNOWN_DOMAIN_IDS: frozenset[str] = frozenset({"hospital", "school", "ecommerce", "finance"})
+KNOWN_DOMAIN_IDS: frozenset[str] = frozenset({"hospital", "school", "ecommerce", "finance", "generic"})
 
 # Map UI/alias hints → canonical domain slugs
 UI_DOMAIN_ALIAS: dict[str, str] = {
@@ -219,6 +219,8 @@ UI_DOMAIN_ALIAS: dict[str, str] = {
     "e_commerce":   "ecommerce",
     "shop":         "ecommerce",
     "education":    "school",
+    "generic":      "generic",
+    "unknown":      "generic",
 }
 
 

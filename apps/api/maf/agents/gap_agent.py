@@ -126,20 +126,32 @@ def _make_story_for_gap(*, gap: dict[str, Any], domain: str) -> dict[str, Any]:
             "System responds within 2 seconds at P95 under normal load conditions.",
         ]
 
-    base = {
-        "journey": journey,
-        "persona": persona,
-        "title": title,
-        "story": story,
+    base = {
+        "journey": journey,
+        "persona": persona,
+        "title": title,
+        "story": story,
         "objective": objective,
         "flow": flow,
         "ac": ac,
         "tags": sorted({"coverage", gap_type, gap_id.split("_")[0]}),
         "links": {"gap": {"type": gap_type, "id": gap_id}},
-        "linked_nfr_ids": [],
-    }
-
-    payload_no_id = dict(base)
+        "linked_nfr_ids": [],
+    }
+    if gap_type == "nfr_category":
+        nfr_tag = str(gap_id or nfr_label or "nfr").strip().lower().replace(" ", "_")
+        base["tags"] = sorted(set(list(base.get("tags") or []) + ["nfr", nfr_tag]))
+        links = dict(base.get("links") or {})
+        links["nfr"] = {"category": nfr_tag, "source": "gap_apply"}
+        base["links"] = links
+        base["_route_to_derived_nfr"] = True
+        # Keep compatibility with story schema while making the item clearly non-functional.
+        base["journey"] = None
+        base["persona"] = None
+        base["flow"] = []
+        base["selected_flow_refs"] = []
+
+    payload_no_id = dict(base)
     sid = stable_story_id(payload_no_id)
     base["id"] = sid
     return base

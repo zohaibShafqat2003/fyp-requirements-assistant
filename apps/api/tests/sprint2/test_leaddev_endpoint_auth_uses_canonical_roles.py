@@ -25,7 +25,7 @@ def test_leaddev_endpoint_authz_uses_canonical_allowed_roles():
         "key_personas": ["Hospital Admin", "Receptionist", "Patient"],
     }
 
-    plan = build_dev_plan(stories=stories, uiux_pack=None, context_pack=context_pack, domain_pack=None)
+    plan = build_dev_plan(stories=stories, derived_nfrs=[], uiux_pack=None, context_pack=context_pack, domain_pack=None)
     endpoints = plan.get("api_endpoints") or []
     assert endpoints
 
@@ -51,7 +51,7 @@ def test_leaddev_does_not_inject_or_fallback_unallowed_authz_roles():
         "key_personas": ["Patient", "Receptionist", "Billing Officer"],
     }
 
-    plan = build_dev_plan(stories=stories, uiux_pack=None, context_pack=context_pack, domain_pack=None)
+    plan = build_dev_plan(stories=stories, derived_nfrs=[], uiux_pack=None, context_pack=context_pack, domain_pack=None)
     endpoints = plan.get("api_endpoints") or []
     assert endpoints
 

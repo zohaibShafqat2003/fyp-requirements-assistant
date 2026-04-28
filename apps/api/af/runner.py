@@ -182,6 +182,7 @@ async def _run_leaddev_plan(*, db: Any, state: Any, brief: dict, run_id: str, se
         node_id=LEADDEV_PLAN,
         brief=brief,
         stories=list(state.stories or []),
+        derived_nfrs=list(state.derived_nfrs or []),
         uiux_pack=(state.uiux_pack.model_dump() if state.uiux_pack is not None else None),
         context_pack=(state.context_pack or None),
         domain_pack=(state.domain_pack or None),

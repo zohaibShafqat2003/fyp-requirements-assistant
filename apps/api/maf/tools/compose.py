@@ -72,6 +72,7 @@ from maf.state.contracts import ArtifactRef, RagHits
 from maf.state.hashing import compute_prompts_version, compute_rules_version, compute_workflow_version
 
 from maf.workflow import get_workflow_descriptor
+from maf.utils.nfr_quarantine import quarantine_nfr_like_stories, merge_dedupe_derived_nfrs
 
 from orchestrator.state import ContextPack as OrchestratorContextPack, StorySet as OrchestratorStorySet
 
@@ -1256,6 +1257,16 @@ async def _compose_bundle_impl(
     context_pack_dict = state.get("context_pack") or {}
 
     stories = list(state.get("stories") or [])
+    derived_nfrs = list(state.get("derived_nfrs") or [])
+    _clean_stories, _routed_nfrs, _routed_ids = quarantine_nfr_like_stories(stories)
+    if _routed_nfrs:
+        stories = _clean_stories
+        derived_nfrs = merge_dedupe_derived_nfrs(derived_nfrs, _routed_nfrs)
+        logger.warning(
+            "[COMPOSER][NFR_QUARANTINE] routed=%s story_ids=%s",
+            len(_routed_nfrs),
+            _routed_ids,
+        )
 
     quality_report_dict = state.get("quality_report") or {}
 
@@ -1501,7 +1512,7 @@ async def _compose_bundle_impl(
 
     stories_json = export_stories_json(story_set)
 
-    stories_md = export_stories_md(story_set)
+    stories_md = export_stories_md(story_set, derived_nfrs=derived_nfrs)
 
     srs_md = compose_srs(
 

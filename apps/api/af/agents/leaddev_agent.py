@@ -23,6 +23,7 @@ class LeadDevAFAgent(BaseAFAgent):
         *,
         brief: dict[str, Any],
         stories: list[dict[str, Any]],
+        derived_nfrs: list[dict[str, Any]] | None,
         uiux_pack: dict[str, Any] | None,
         context_pack: dict[str, Any] | None,
         rich_quality_flags: dict[str, Any] | None = None,
@@ -56,6 +57,21 @@ class LeadDevAFAgent(BaseAFAgent):
             if entity_lines:
                 _entity_block = "\nCapability Entity Hints (for DB/API design):\n" + "\n".join(entity_lines)
 
+        _derived_nfr_block = ""
+        if derived_nfrs:
+            _lines = []
+            for nfr in list(derived_nfrs or [])[:12]:
+                _title = str(nfr.get("title") or "Derived NFR").strip()
+                _cat = str(nfr.get("category") or "quality").strip().lower()
+                _lines.append(f"  - [{_cat}] {_title}")
+            if _lines:
+                _derived_nfr_block = (
+                    "\nDerived Non-Functional Requirements:\n"
+                    + "\n".join(_lines)
+                    + "\nUse these in architecture, API constraints, security controls, storage, deployment, monitoring, and test planning. "
+                    "Do not convert them into UI user stories."
+                )
+
         return [
             {
                 "role": "system",
@@ -74,6 +90,7 @@ class LeadDevAFAgent(BaseAFAgent):
                     f"Story count: {len(list(stories or []))}\n"
                     f"UIUX present: {bool(uiux_pack)}\n"
                     f"{_nfr_block}"
+                    f"{_derived_nfr_block}"
                     f"{_entity_block}\n"
                     "Return: a JSON object matching DevPlan schema."
                 ),
@@ -91,11 +108,13 @@ class LeadDevAFAgent(BaseAFAgent):
         _ = messages, model_config
         payload = context_items[0] if context_items else {}
         stories = list(payload.get("stories") or [])
+        derived_nfrs = list(payload.get("derived_nfrs") or [])
         uiux_pack = payload.get("uiux_pack")
         context_pack = payload.get("context_pack")
         domain_pack = payload.get("domain_pack")
         out = build_dev_plan(
             stories=stories,
+            derived_nfrs=derived_nfrs,
             uiux_pack=uiux_pack,
             context_pack=context_pack,
             domain_pack=domain_pack,
@@ -111,6 +130,7 @@ async def run_leaddev_agent_af(
     node_id: str,
     brief: dict[str, Any] | None,
     stories: list[dict[str, Any]] | None,
+    derived_nfrs: list[dict[str, Any]] | None,
     uiux_pack: dict[str, Any] | None,
     context_pack: dict[str, Any] | None,
     domain_pack: dict[str, Any] | None,
@@ -164,6 +184,7 @@ async def run_leaddev_agent_af(
         messages = agent.build_messages(
             brief=brief_d,
             stories=stories_d,
+            derived_nfrs=list(derived_nfrs or []),
             uiux_pack=uiux_pack,
             context_pack=context_pack,
             rich_quality_flags=rich_quality_flags,
@@ -173,6 +194,7 @@ async def run_leaddev_agent_af(
             {
                 "brief": brief_d,
                 "stories": stories_d,
+                "derived_nfrs": list(derived_nfrs or []),
                 "uiux_pack": uiux_pack,
                 "context_pack": context_pack,
                 "domain_pack": domain_pack,
@@ -290,6 +312,7 @@ async def run_leaddev_agent_af(
         {"role": "system", "content": instructions},
         {"role": "user", "content": f"brief={stable_json(brief_d)}"},
         {"role": "user", "content": f"stories={stable_json(stories_d)}"},
+        {"role": "user", "content": f"derived_nfrs={stable_json(list(derived_nfrs or []))}"},
         {"role": "user", "content": f"uiux_pack={stable_json(uiux_pack or {})}"},
         {"role": "user", "content": f"context_pack={stable_json(context_pack or {})}"},
     ]
