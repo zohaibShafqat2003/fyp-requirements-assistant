@@ -5,6 +5,7 @@ import json
 import hashlib
 import os
 import re
+import logging
 from collections import Counter
 from typing import Any
 
@@ -15,22 +16,42 @@ from orchestrator.trace import emit_trace
 import af.runtime as af_runtime
 
 from maf.agents.business_analyst import (
-    JOURNEY_PERSONA_MAP,
     GENERIC_TITLE_PATTERNS,
     GENERIC_VALUE_PATTERNS,
     MIN_SPECIFICITY_SCORE,
+    convert_story_to_nfr,
     generate_stories,
+    looks_like_nfr_story,
     score_story_specificity,
     separate_nfr_candidates,
 )
+from maf.utils.nfr_quarantine import looks_like_nfr_story as quarantine_looks_like_nfr_story
 from maf.agents.system_analyst import canonicalize_journeys
 from maf.agents.normalize_guard import resolve_persona_to_canonical
 from maf.agents.journey_resolver import (
     build_ba_journey_catalog,
     resolve_story_journey,
 )
+from af.agents.ba_domain_config import (
+    canonical_ba_domain,
+    get_action_api_hints,
+    get_critical_flows,
+    get_flow_allowed_personas,
+    get_flow_forbidden_personas,
+    get_flow_journey_override,
+    get_flow_persona_rule,
+    get_flow_preferred_personas,
+    get_flow_rewrite,
+    get_journey_persona_map,
+    get_must_be_standalone_flows,
+    get_normal_priority_flows,
+    get_trace_defaults,
+)
 
 from .base import AgentResult, BaseAFAgent, af_mock_mode, run_with_schema, stable_json
+
+ABSOLUTE_SAFETY_CAP = 80
+logger = logging.getLogger(__name__)
 
 
 class StorySchema(BaseModel):
@@ -99,13 +120,18 @@ class BusinessAnalystAFAgent(BaseAFAgent):
             )
             for row in _journey_catalog
         )
+        _required_flows = _build_required_flow_catalog(
+            rich_capabilities,
+            _journey_catalog,
+            domain=canonical_ba_domain((context_pack or {}).get("domain") or brief.get("domain_hint")),
+        )
+        _soft_cap = _coerce_positive_int(max_stories if max_stories is not None else brief.get("max_stories"))
+        _target_meta = _coverage_target(_required_flows, _core_journeys, soft_cap=_soft_cap)
 
         # V2: augment personas from rich_roles when available
         _personas: list[str] = list(_cp.get("key_personas") or [])
         if rich_roles:
             _personas = sorted(set(_personas + rich_roles))
-
-        _target = max_stories or max(len(_core_journeys) * 2, 12)
 
         # V2: build capability context block â€” structured as explicit coverage requirements
         _cap_block = ""
@@ -134,7 +160,9 @@ class BusinessAnalystAFAgent(BaseAFAgent):
                 "content": (
                     "You are a Business Analyst. Produce user stories as strict JSON list.\n"
                     "COVERAGE CONTRACT:\n"
-                    f"  - Generate exactly {_target} stories.\n"
+                    "  - Generate coverage-driven stories (not a fixed exact count).\n"
+                    "  - Ensure every required flow is covered; critical flows must be standalone.\n"
+                    f"  - Keep story count under safety limit: {_target_meta['target_final_generation_limit']}.\n"
                     f"  - Spread across ALL {max(len(_core_journeys), 6)} journeys (max 3 per journey).\n"
                     "  - Use ONLY the canonical journey IDs listed below for the journey field.\n"
                     "  - DO NOT create new journey names or '<capability>_management' labels.\n"
@@ -168,7 +196,10 @@ class BusinessAnalystAFAgent(BaseAFAgent):
                     "Canonical journey catalog (journey must be one of these ids):\n"
                     f"{_journey_catalog_block}\n"
                     f"Allowed personas ({len(_personas)}): {_personas}\n"
-                    f"Target story count: {_target}\n"
+                    f"Coverage target (recommended): {_target_meta['target_recommended']}\n"
+                    f"Coverage target (minimum): {_target_meta['target_min']}\n"
+                    f"Soft cap (brief max_stories): {_target_meta['target_soft_cap']}\n"
+                    f"Generation safety limit: {_target_meta['target_final_generation_limit']}\n"
                     f"{_cap_block}\n"
                     "Return: a JSON array of stories, each with id/title/story/journey/persona/objective/flow/ac/tags."
                     " Also include 'entities' (list of domain entity names) and 'trace_hints' "
@@ -219,13 +250,19 @@ def _roles_from_agent_kit(agent_kit: dict[str, Any] | None) -> list[str]:
     return out
 
 
-def _journey_allowed_personas_for_af(journey: str, allowed_personas: list[str]) -> list[str]:
+def _journey_allowed_personas_for_af(
+    journey: str,
+    allowed_personas: list[str],
+    *,
+    domain: str | None = None,
+) -> list[str]:
     if not allowed_personas:
         return []
 
     by_lower = {p.lower(): p for p in allowed_personas}
+    journey_persona_map = get_journey_persona_map(canonical_ba_domain(domain))
     projected: list[str] = []
-    for persona in JOURNEY_PERSONA_MAP.get(journey, []):
+    for persona in journey_persona_map.get(journey, []):
         canonical = by_lower.get(str(persona).strip().lower())
         if canonical and canonical not in projected:
             projected.append(canonical)
@@ -549,206 +586,54 @@ def _extract_actions(text: str) -> list[str]:
     return actions
 
 
-def _action_api_hints_for_journey(journey: str, actions: list[str]) -> list[str]:
+def _action_api_hints_for_journey(
+    journey: str,
+    actions: list[str],
+    *,
+    domain: str | None = None,
+) -> list[str]:
     j = str(journey or "").strip()
-    api_by_journey_action: dict[str, dict[str, list[str]]] = {
-        "appointment_management": {
-            "create": ["/appointments/create"],
-            "reschedule": ["/appointments/{id}/reschedule"],
-            "cancel": ["/appointments/{id}/cancel"],
-            "review": ["/appointments/{id}", "/appointments/queue"],
-        },
-        "audit_and_compliance": {
-            "review": ["/audit/logs/query"],
-            "approve": ["/audit/logs/verify", "/compliance/exceptions/{id}/approve"],
-            "access": ["/audit/logs/{id}"],
-        },
-        "clinical_recording": {
-            "review": ["/encounters/{id}", "/clinical-records/{id}"],
-            "update": ["/encounters/{id}/notes", "/clinical-records/{id}/update"],
-            "approve": ["/clinical-records/{id}/sign"],
-        },
-        "lab_management": {
-            "process": ["/labs/samples/{id}/process"],
-            "report": ["/labs/results/{id}/release"],
-            "review": ["/labs/results/{id}"],
-            "acknowledge": ["/labs/critical-alerts/{id}/acknowledge"],
-        },
-        "patient_monitoring": {
-            "monitor": ["/monitoring/vitals/{patientId}"],
-            "acknowledge": ["/monitoring/alerts/{id}/acknowledge"],
-            "review": ["/monitoring/alerts/{id}"],
-        },
-        "patient_onboarding": {
-            "register": ["/patients/admissions/register", "/patients/{id}/onboarding"],
-            "discharge": ["/patients/{id}/discharge"],
-            "update": ["/patients/{id}/demographics/update"],
-        },
-        "prescription_management": {
-            "approve": ["/prescriptions/{id}/validate"],
-            "renew": ["/prescriptions/{id}/renew"],
-            "dispense": ["/prescriptions/{id}/dispense"],
-            "review": ["/prescriptions/{id}"],
-        },
-        "record_management": {
-            "access": ["/medical-records/{id}"],
-            "review": ["/medical-records/{id}/history"],
-            "update": ["/medical-records/{id}/update"],
-        },
-        "reporting_analytics": {
-            "review": ["/reports/dashboard"],
-            "generate": ["/reports/operational/generate", "/reports/performance/trends"],
-        },
-        "transaction_processing": {
-            "generate": ["/billing/invoices/generate"],
-            "process": ["/billing/payments/process", "/billing/claims/{id}/reconcile"],
-            "review": ["/billing/accounts/{id}"],
-        },
-    }
-    mapping = api_by_journey_action.get(j, {})
+    canon_domain = canonical_ba_domain(domain)
     out: list[str] = []
     for action in list(actions or []):
-        out = _merge_unique_items(out, mapping.get(action))
+        out = _merge_unique_items(out, get_action_api_hints(canon_domain, j, action))
+    if out:
+        return out
+
+    # Generic action-based fallback for domains without explicit mappings.
+    slug = j.replace("_", "-")
+    for action in list(actions or []):
+        a = str(action or "").strip().lower()
+        if a == "create":
+            out = _merge_unique_items(out, [f"/{slug}/create"])
+        elif a in {"update", "process", "approve"}:
+            out = _merge_unique_items(out, [f"/{slug}/{{id}}/{a}"])
+        elif a in {"review", "access"}:
+            out = _merge_unique_items(out, [f"/{slug}/{{id}}"])
+        elif a in {"cancel", "reschedule", "renew", "discharge"}:
+            out = _merge_unique_items(out, [f"/{slug}/{{id}}/{a}"])
     return out
 
 
-def _trace_defaults_for_journey(journey: str) -> dict[str, list[str]]:
+def _trace_defaults_for_journey(
+    journey: str,
+    *,
+    domain: str | None = None,
+) -> dict[str, list[str]]:
     j = str(journey or "").strip()
     label = _journey_label(j)
     entity = label.replace(" ", "")
-    defaults: dict[str, dict[str, list[str]]] = {
-        "appointment_management": {
-            "api_hints": [
-                "/appointments/create",
-                "/appointments/{id}/reschedule",
-                "/appointments/{id}/cancel",
-            ],
-            "screen_hints": [
-                "Appointment Booking Screen",
-                "Appointment Management Dashboard",
-            ],
-            "entity_hints": ["Appointment", "Schedule", "Patient", "Doctor"],
-        },
-        "audit_and_compliance": {
-            "api_hints": [
-                "/audit/logs",
-                "/audit/logs/verify",
-                "/compliance/exceptions/{id}/approve",
-            ],
-            "screen_hints": [
-                "Audit Log Dashboard",
-                "Compliance Exception Review Screen",
-            ],
-            "entity_hints": ["AuditLog", "ComplianceException", "PolicyControl", "User"],
-        },
-        "clinical_recording": {
-            "api_hints": [
-                "/encounters/{id}/notes",
-                "/clinical-records/{id}/update",
-                "/clinical-records/{id}/sign",
-            ],
-            "screen_hints": [
-                "Clinical Encounter Screen",
-                "Clinical Notes Composer",
-            ],
-            "entity_hints": ["Encounter", "ClinicalRecord", "Patient", "Doctor"],
-        },
-        "lab_management": {
-            "api_hints": [
-                "/labs/samples/{id}/process",
-                "/labs/results/{id}/release",
-                "/labs/critical-alerts/{id}/acknowledge",
-            ],
-            "screen_hints": [
-                "Lab Processing Workbench",
-                "Lab Result Release Screen",
-            ],
-            "entity_hints": ["LabOrder", "LabSample", "LabResult", "CriticalAlert"],
-        },
-        "patient_monitoring": {
-            "api_hints": [
-                "/monitoring/vitals/{patientId}",
-                "/monitoring/alerts/{id}/acknowledge",
-                "/monitoring/alerts/{id}/escalate",
-            ],
-            "screen_hints": [
-                "Patient Monitoring Dashboard",
-                "Critical Alerts Queue Screen",
-            ],
-            "entity_hints": ["VitalReading", "Alert", "Patient", "CareTeam"],
-        },
-        "patient_onboarding": {
-            "api_hints": [
-                "/patients/admissions/register",
-                "/patients/{id}/onboarding",
-                "/patients/{id}/discharge",
-            ],
-            "screen_hints": [
-                "Admission Registration Screen",
-                "Discharge Readiness Checklist",
-            ],
-            "entity_hints": ["Patient", "Admission", "BedAssignment", "DischargePlan"],
-        },
-        "prescription_management": {
-            "api_hints": [
-                "/prescriptions/{id}/validate",
-                "/prescriptions/{id}/renew",
-                "/prescriptions/{id}/dispense",
-            ],
-            "screen_hints": [
-                "Prescription Verification Screen",
-                "Pharmacy Dispense Workbench",
-            ],
-            "entity_hints": ["Prescription", "Medication", "AllergyProfile", "DispenseRecord"],
-        },
-        "record_management": {
-            "api_hints": [
-                "/medical-records/{id}",
-                "/medical-records/{id}/update",
-                "/medical-records/{id}/history",
-            ],
-            "screen_hints": [
-                "Medical Record Overview Screen",
-                "Record Version History Screen",
-            ],
-            "entity_hints": ["MedicalRecord", "RecordVersion", "Patient", "AuditLog"],
-        },
-        "reporting_analytics": {
-            "api_hints": [
-                "/reports/operational/generate",
-                "/reports/performance/trends",
-                "/reports/dashboard",
-            ],
-            "screen_hints": [
-                "Operational Reports Screen",
-                "Performance Dashboard Screen",
-            ],
-            "entity_hints": ["OperationalReport", "KPI", "DashboardSnapshot", "AuditLog"],
-        },
-        "transaction_processing": {
-            "api_hints": [
-                "/billing/invoices/generate",
-                "/billing/payments/process",
-                "/billing/claims/{id}/reconcile",
-            ],
-            "screen_hints": [
-                "Billing Settlement Screen",
-                "Claim Exception Workbench",
-            ],
-            "entity_hints": ["Invoice", "Payment", "InsuranceClaim", "AuditLog"],
-        },
+    configured = get_trace_defaults(canonical_ba_domain(domain), j)
+    if configured:
+        return configured
+    return {
+        "api_hints": [
+            f"/{j.replace('_', '-')}/list" if j else "/workflow/list",
+            f"/{j.replace('_', '-')}/{{id}}" if j else "/workflow/{id}",
+        ],
+        "screen_hints": [f"{label} Screen", f"{label} Dashboard"],
+        "entity_hints": [entity, "AuditLog", "User"],
     }
-    return defaults.get(
-        j,
-        {
-            "api_hints": [
-                f"/{j.replace('_', '-')}/create" if j else "/workflow/create",
-                f"/{j.replace('_', '-')}/{{id}}" if j else "/workflow/{id}",
-            ],
-            "screen_hints": [f"{label} Screen", f"{label} Dashboard"],
-            "entity_hints": [entity, "AuditLog", "User"],
-        },
-    )
 
 
 def _merge_unique_items(base: list[str] | None, extra: list[str] | None) -> list[str]:
@@ -864,8 +749,9 @@ def _enforce_trace_depth(
     api_hints: list[str],
     entity_hints: list[str],
     screen_hints: list[str],
+    domain: str | None = None,
 ) -> tuple[list[str], list[str], list[str]]:
-    defaults = _trace_defaults_for_journey(journey)
+    defaults = _trace_defaults_for_journey(journey, domain=domain)
     boosts = _trace_boost_hints_for_journey(journey)
 
     apis = _merge_unique_items(api_hints, defaults.get("api_hints"))
@@ -889,10 +775,14 @@ def _enforce_trace_depth(
     return apis, entities, screens
 
 
-def _ensure_story_trace_hints(story: dict[str, Any]) -> dict[str, Any]:
+def _ensure_story_trace_hints(
+    story: dict[str, Any],
+    *,
+    domain: str | None = None,
+) -> dict[str, Any]:
     out = dict(story or {})
     journey = str(out.get("journey") or "").strip()
-    defaults = _trace_defaults_for_journey(journey)
+    defaults = _trace_defaults_for_journey(journey, domain=domain)
     hints = dict(out.get("trace_hints") or {})
     linked_nfr_ids = [str(x).strip() for x in list(out.get("linked_nfr_ids") or []) if str(x).strip()]
     story_text = " ".join(
@@ -904,7 +794,7 @@ def _ensure_story_trace_hints(story: dict[str, Any]) -> dict[str, Any]:
         ]
     )
     actions = _extract_actions(story_text)
-    action_api_hints = _action_api_hints_for_journey(journey, actions)
+    action_api_hints = _action_api_hints_for_journey(journey, actions, domain=domain)
     compliance_journey = journey in {"audit_and_compliance", "transaction_processing"}
     merged = _merge_trace_hints(
         hints,
@@ -921,6 +811,7 @@ def _ensure_story_trace_hints(story: dict[str, Any]) -> dict[str, Any]:
         api_hints=api_hints,
         entity_hints=entity_hints,
         screen_hints=screen_hints,
+        domain=domain,
     )
     nfr_hint_ids = _merge_unique_items(list(hints.get("nfr_hint_ids") or []), linked_nfr_ids)
     entities = _merge_unique_items(list(out.get("entities") or []), entity_hints)
@@ -1041,12 +932,14 @@ def _repair_story_shape_for_journey(
     out["flow"] = flow[:3]
 
     ac_list = [str(x).strip() for x in list(out.get("ac") or []) if str(x).strip()]
-    if len(ac_list) < 3:
-        ac_list = [
-            f"{actor} action for {primary_action} is validated before completion with clear error feedback.",
-            "Role-based access is enforced and unauthorized attempts return a 403 response.",
-            "Action writes actor ID, UTC timestamp, and correlation ID to audit log.",
-        ]
+    _fallback_ac_1 = f"{actor} action for {primary_action} is validated before completion with clear error feedback."
+    _fallback_ac_2 = "Role-based access is enforced and unauthorized attempts return a 403 response."
+    _fallback_ac_3 = "Action writes actor ID, UTC timestamp, and correlation ID to audit log."
+    if len(ac_list) < 1:
+        ac_list = [_fallback_ac_1, _fallback_ac_2, _fallback_ac_3]
+    elif len(ac_list) < 3:
+        _supplements = [_fallback_ac_2, _fallback_ac_3]
+        ac_list = ac_list + _supplements[: max(0, 3 - len(ac_list))]
     out["ac"] = ac_list[:3]
 
     objective = str(out.get("objective") or "").strip()
@@ -1074,6 +967,7 @@ def _complete_missing_journeys_with_templates(
     rag_hits: list[dict[str, Any]],
     rag_hit_ids: list[str],
     allowed_personas: list[str],
+    domain: str | None = None,
 ) -> list[dict[str, Any]]:
     if not missing_journeys:
         return list(af_stories or [])
@@ -1092,7 +986,11 @@ def _complete_missing_journeys_with_templates(
             by_journey[journey] = dict(template)
 
     for idx, journey in enumerate(list(missing_journeys or [])):
-        allowed_for_journey = _journey_allowed_personas_for_af(journey, allowed_personas) if allowed_personas else []
+        allowed_for_journey = _journey_allowed_personas_for_af(
+            journey,
+            allowed_personas,
+            domain=domain,
+        ) if allowed_personas else []
         chosen_persona = (
             allowed_for_journey[idx % len(allowed_for_journey)]
             if allowed_for_journey
@@ -1103,6 +1001,7 @@ def _complete_missing_journeys_with_templates(
             template,
             journey=journey,
             persona=chosen_persona,
+            domain=domain,
         )
         repaired.append(repaired_story)
     return repaired
@@ -1140,6 +1039,7 @@ def _finalize_af_journey_contract(
     core_journeys: list[str],
     journey_catalog: list[dict[str, Any]],
     allowed_personas: list[str],
+    domain: str | None = None,
 ) -> tuple[list[dict[str, Any]], list[str], list[str], list[str], list[dict[str, Any]]]:
     """Ensure AF never returns non-canonical BA journeys.
 
@@ -1186,7 +1086,11 @@ def _finalize_af_journey_contract(
         if not target_journey:
             continue
 
-        allowed_for_journey = _journey_allowed_personas_for_af(target_journey, allowed_personas)
+        allowed_for_journey = _journey_allowed_personas_for_af(
+            target_journey,
+            allowed_personas,
+            domain=domain,
+        )
         raw_persona = str(story.get("persona") or "").strip()
         persona = raw_persona if raw_persona in allowed_for_journey else ""
         if not persona:
@@ -1200,6 +1104,7 @@ def _finalize_af_journey_contract(
             dict(story),
             journey=target_journey,
             persona=persona,
+            domain=domain,
         )
         replacement["id"] = str(replacement.get("id") or f"story_af_journey_fix_{idx + 1:02d}")
         fixed.append(replacement)
@@ -1315,15 +1220,6 @@ def _trace_summary(stories: list[dict[str, Any]]) -> dict[str, Any]:
 
 # â”€â”€ Sprint 5F helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-_PORTAL_FLOW_JOURNEY_OVERRIDES: dict[str, str] = {
-    "view appointments": "appointment_management",
-    "view prescriptions": "prescription_management",
-    "view lab reports": "lab_management",
-    "download invoices": "transaction_processing",
-    "receive reminders and notifications": "appointment_management",
-    "appointment reminders": "appointment_management",
-}
-
 _PRIMARY_FLOW_ALIASES: dict[str, set[str]] = {
     "invoice generation": {"invoice generation", "generate invoice", "generate an invoice", "generate invoices"},
     "prescription generation": {
@@ -1331,6 +1227,19 @@ _PRIMARY_FLOW_ALIASES: dict[str, set[str]] = {
         "generate prescription",
         "generate a prescription",
         "generate prescriptions",
+    },
+    "reschedule appointment": {
+        "reschedule appointment",
+        "reschedule an appointment",
+        "reschedule appointments",
+        "appointment rescheduling",
+    },
+    "walk-in patient handling": {
+        "walk-in patient handling",
+        "walk in patient handling",
+        "walkin patient handling",
+        "walk-in patients handling",
+        "register walk-in patients",
     },
 }
 
@@ -1349,24 +1258,13 @@ def _resolve_flow_journey(
     capability_name: str,
     journey_catalog: list[dict[str, Any]] | None,
     capability_journey: str = "",
+    domain: str | None = None,
 ) -> str:
     flow_norm = _normalize_primary_flow(flow)
-    if flow_norm in _PORTAL_FLOW_JOURNEY_OVERRIDES:
-        return str(_PORTAL_FLOW_JOURNEY_OVERRIDES[flow_norm])
+    override = get_flow_journey_override(canonical_ba_domain(domain), flow_norm)
+    if override:
+        return str(override)
     if not journey_catalog:
-        fallback_rules: list[tuple[list[str], str]] = [
-            (["appointment", "schedule", "reschedule", "cancel", "token", "queue", "follow-up"], "appointment_management"),
-            (["emergency", "admission", "bed", "discharge", "ward"], "patient_onboarding"),
-            (["consent", "role-based access", "audit", "dashboard", "reporting"], "audit_and_compliance"),
-            (["lab", "sample", "critical result", "result entry"], "lab_management"),
-            (["prescription", "dispens", "substitution"], "prescription_management"),
-            (["invoice", "billing", "insurance claim", "payment receipt", "outstanding dues"], "transaction_processing"),
-            (["demographic", "walk-in", "returning patient"], "patient_onboarding"),
-            (["monitoring", "vital"], "patient_monitoring"),
-        ]
-        for keys, journey_guess in fallback_rules:
-            if any(k in flow_norm for k in keys):
-                return journey_guess
         return str(capability_journey or "").strip()
     resolved = resolve_story_journey(
         {
@@ -1386,6 +1284,8 @@ def _resolve_flow_journey(
 def _build_capability_journey_map(
     rich_capabilities: list[dict] | None,
     journey_catalog: list[dict[str, Any]] | None = None,
+    *,
+    domain: str | None = None,
 ) -> dict[str, dict]:
     """Build capability map keyed by normalized capability name."""
     cap_map: dict[str, dict] = {}
@@ -1429,6 +1329,7 @@ def _build_capability_journey_map(
                 capability_name=name,
                 journey_catalog=journey_catalog,
                 capability_journey=journey_id,
+                domain=domain,
             )
 
         cap_map[_normalize_key(name)] = {
@@ -1559,7 +1460,24 @@ def _preferred_persona_for_flow(
     flow_refs: list[str],
     allowed_personas: list[str],
     journey: str,
+    domain: str | None = None,
 ) -> str:
+    for flow in list(flow_refs or []):
+        canon_domain = canonical_ba_domain(domain)
+        rule = get_flow_persona_rule(canon_domain, str(flow or ""))
+        allowed_rule_persona = _pick_allowed_persona(
+            get_flow_allowed_personas(canon_domain, str(flow or "")),
+            allowed_personas,
+        )
+        policy_persona = _pick_allowed_persona(
+            [str(rule.get("preferred") or "")] + get_flow_preferred_personas(canon_domain, str(flow or "")),
+            allowed_personas,
+        )
+        if policy_persona:
+            return policy_persona
+        if allowed_rule_persona:
+            return allowed_rule_persona
+
     text = " ".join(str(x or "") for x in list(flow_refs or [])).lower()
     rules: list[tuple[list[str], list[str]]] = [
         (["doctor schedule setup"], ["Doctor", "Hospital Admin", "Receptionist"]),
@@ -1569,7 +1487,8 @@ def _preferred_persona_for_flow(
         (["emergency intake"], ["Receptionist", "Nurse"]),
         (["triage"], ["Nurse"]),
         (["prescription generation"], ["Doctor"]),
-        (["dispensing", "substitution", "renew", "verify prescription"], ["Pharmacist"]),
+        (["renew"], ["Doctor"]),
+        (["dispensing", "substitution", "verify prescription"], ["Pharmacist"]),
         (["role-based access", "department and user administration", "department/user administration", "audit logging", "dashboard", "reporting"], ["Hospital Admin"]),
         (["portal", "view", "download", "reminder", "notification"], ["Patient"]),
     ]
@@ -1579,12 +1498,272 @@ def _preferred_persona_for_flow(
             if hit:
                 return hit
 
-    journey_candidates = _journey_allowed_personas_for_af(journey, allowed_personas)
+    journey_candidates = _journey_allowed_personas_for_af(journey, allowed_personas, domain=domain)
     if journey_candidates:
         return journey_candidates[0]
     if allowed_personas:
         return str(allowed_personas[0]).strip() or "User"
     return "User"
+
+
+_PRESCRIPTION_WRITE_GUARDRAIL_PATTERNS = [
+    re.compile(r"\bcannot\s+create\s+or\s+modify\s+prescriptions?\b", re.IGNORECASE),
+    re.compile(r"\bread-?only\s+access\s+to\s+prescription\s+data\b", re.IGNORECASE),
+    re.compile(r"\bcannot\s+modify\s+.*\bprescriptions?\b", re.IGNORECASE),
+]
+
+
+def _extract_prescription_write_restricted_roles(
+    agent_kit: dict[str, Any] | None,
+    *,
+    domain: str | None = None,
+) -> set[str]:
+    canon_domain = canonical_ba_domain(domain)
+    restricted: set[str] = set()
+    for agent in list((agent_kit or {}).get("agents") or []):
+        role = _normalize_key(str((agent or {}).get("role") or ""))
+        if not role:
+            continue
+        guardrails = " ".join(str(x or "") for x in list((agent or {}).get("guardrails") or [])).strip()
+        if any(p.search(guardrails) for p in _PRESCRIPTION_WRITE_GUARDRAIL_PATTERNS):
+            restricted.add(role)
+    if canon_domain == "hospital":
+        restricted.add("pharmacist")
+    return restricted
+
+
+def _story_implies_prescription_write(story: dict[str, Any]) -> bool:
+    refs = [_normalize_primary_flow(str(x or "")) for x in list(story.get("selected_flow_refs") or []) if str(x or "").strip()]
+    if "prescription generation" in refs:
+        return True
+
+    blob = " ".join(
+        [
+            str(story.get("title") or ""),
+            str(story.get("story") or ""),
+            str(story.get("objective") or ""),
+            str(story.get("business_value") or ""),
+            " ".join(str(x or "") for x in list(story.get("ac") or [])),
+            " ".join(str(x or "") for x in list(story.get("flow") or [])),
+            " ".join(str(x or "") for x in list(story.get("selected_flow_refs") or [])),
+        ]
+    ).lower()
+
+    write_patterns = [
+        re.compile(r"\b(generate|create|issue|modify|authori[sz]e|renew)\s+(a\s+)?prescriptions?\b", re.IGNORECASE),
+        re.compile(r"\bprescription\s+(generation|creation|issuance|modification)\b", re.IGNORECASE),
+    ]
+    if any(p.search(blob) for p in write_patterns):
+        return True
+
+    primary_action = str(story.get("primary_action") or "").strip().lower()
+    if primary_action in {"generate", "create", "issue", "modify", "renew"} and "prescription" in blob:
+        return True
+    return False
+
+
+def _rewrite_story_for_prescription_governance(
+    story: dict[str, Any],
+    *,
+    domain: str | None = None,
+) -> dict[str, Any]:
+    out = dict(story or {})
+    refs = [str(x or "").strip() for x in list(out.get("selected_flow_refs") or []) if str(x or "").strip()]
+    low_refs = [r.lower() for r in refs]
+
+    safe_flow = ""
+    for idx, ref in enumerate(low_refs):
+        if "verify prescription" in ref:
+            safe_flow = refs[idx]
+            break
+    if not safe_flow:
+        for idx, ref in enumerate(low_refs):
+            if any(token in ref for token in ("dispens", "substitution", "dispense history")):
+                safe_flow = refs[idx]
+                break
+    if not safe_flow:
+        safe_flow = "dispensing workflow"
+
+    safe_refs: list[str] = [safe_flow]
+    for ref in refs:
+        low_ref = ref.lower()
+        if any(token in low_ref for token in ("dispens", "verify prescription", "substitution")) and ref not in safe_refs:
+            safe_refs.append(ref)
+    out["selected_flow_refs"] = safe_refs[:3]
+    out["title"] = ""
+    out["story"] = ""
+    out["objective"] = ""
+
+    journey = str(out.get("journey") or "").strip() or "prescription_management"
+    actor = str(out.get("persona") or "User").strip() or "User"
+    out = _repair_story_shape_for_journey(
+        out,
+        journey=journey,
+        persona=actor,
+        domain=domain,
+    )
+    flags = [str(x or "").strip() for x in list(out.get("genericity_flags") or []) if str(x or "").strip()]
+    if "governance_rewrite" not in {f.lower() for f in flags}:
+        flags.append("governance_rewrite")
+    out["genericity_flags"] = sorted(set(flags))
+    return out
+
+
+def _enforce_prescription_write_governance(
+    story: dict[str, Any],
+    *,
+    restricted_roles: set[str],
+    domain: str | None = None,
+) -> tuple[dict[str, Any], int]:
+    actor = _normalize_key(str((story or {}).get("persona") or ""))
+    if not actor or actor not in set(restricted_roles or set()):
+        return dict(story or {}), 0
+    if not _story_implies_prescription_write(story):
+        return dict(story or {}), 0
+    return _rewrite_story_for_prescription_governance(story, domain=domain), 1
+
+
+def _extract_ac_actor_role(story: dict[str, Any], allowed_personas: list[str]) -> str | None:
+    role_by_key = {
+        _normalize_key(str(role or "")): str(role or "").strip()
+        for role in list(allowed_personas or [])
+        if str(role or "").strip()
+    }
+    ac_blob = " ".join(str(x or "") for x in list((story or {}).get("ac") or []))
+    for role_key, role in role_by_key.items():
+        if not role_key:
+            continue
+        role_re = re.escape(role)
+        patterns = [
+            rf"\bOnly\s+users\s+with\s+the\s+{role_re}\s+role\b",
+            rf"\bOnly\s+users\s+with\s+{role_re}\s+role\b",
+            rf"\bOnly\s+{role_re}\s+role\b",
+            rf"\bOnly\s+{role_re}\s+can\b",
+        ]
+        if any(re.search(p, ac_blob, flags=re.IGNORECASE) for p in patterns):
+            return role
+    return None
+
+
+def _enforce_flow_persona_policy(
+    story: dict[str, Any],
+    *,
+    allowed_personas: list[str],
+    domain: str | None = None,
+) -> tuple[dict[str, Any], dict[str, int]]:
+    out = dict(story or {})
+    summary = {"persona_policy_rewrites": 0, "ac_actor_rewrites": 0}
+    canon_domain = canonical_ba_domain(domain)
+    actor = str(out.get("persona") or "").strip()
+    refs = [str(x or "").strip() for x in list(out.get("selected_flow_refs") or []) if str(x or "").strip()]
+    if not refs or not allowed_personas:
+        return out, summary
+
+    target = ""
+    current_key = _normalize_key(actor)
+    ac_actor = _extract_ac_actor_role(out, allowed_personas)
+
+    for flow in refs:
+        rule = get_flow_persona_rule(canon_domain, flow)
+        preferred = [str(rule.get("preferred") or "")] + get_flow_preferred_personas(canon_domain, flow)
+        allowed_rule = {_normalize_key(x) for x in get_flow_allowed_personas(canon_domain, flow)}
+        forbidden = {_normalize_key(x) for x in get_flow_forbidden_personas(canon_domain, flow)}
+        preferred_hit = _pick_allowed_persona(preferred, allowed_personas)
+        ac_hit = _pick_allowed_persona([ac_actor] if ac_actor else [], allowed_personas)
+        preferred_keys = {_normalize_key(x) for x in preferred}
+
+        if current_key and current_key in forbidden and preferred_hit:
+            target = preferred_hit
+            break
+        if allowed_rule and current_key and current_key not in allowed_rule and preferred_hit:
+            target = preferred_hit
+            break
+        if (
+            ac_hit
+            and (not current_key or current_key not in preferred_keys)
+            and (not preferred_keys or _normalize_key(ac_hit) in preferred_keys)
+        ):
+            target = ac_hit
+            break
+        if (
+            ac_hit
+            and allowed_rule
+            and _normalize_key(ac_hit) in allowed_rule
+            and (not current_key or current_key not in allowed_rule)
+        ):
+            target = ac_hit
+            break
+        if preferred_hit and current_key not in preferred_keys:
+            target = preferred_hit
+            break
+
+    if target and _normalize_key(target) != current_key:
+        before_ac = " ".join(str(x or "") for x in list(out.get("ac") or []))
+        out = _repair_story_shape_for_journey(
+            out,
+            journey=str(out.get("journey") or ""),
+            persona=target,
+            domain=canon_domain,
+        )
+        summary["persona_policy_rewrites"] = 1
+        aligned, role_repairs = _align_story_role_language(out, allowed_personas)
+        out = aligned
+        after_ac = " ".join(str(x or "") for x in list(out.get("ac") or []))
+        if role_repairs or before_ac != after_ac:
+            summary["ac_actor_rewrites"] = 1
+
+    return out, summary
+
+
+def _rebind_story_journeys_from_flow_overrides(
+    stories: list[dict[str, Any]],
+    *,
+    allowed_personas: list[str],
+    domain: str | None = None,
+) -> tuple[list[dict[str, Any]], int]:
+    canon_domain = canonical_ba_domain(domain)
+    rewrites = 0
+    out: list[dict[str, Any]] = []
+
+    for story in list(stories or []):
+        candidate = dict(story or {})
+        refs = [str(x or "").strip() for x in list(candidate.get("selected_flow_refs") or []) if str(x or "").strip()]
+        current_journey = str(candidate.get("journey") or "").strip()
+        target_journey = ""
+
+        for ref in refs:
+            norm_ref = _normalize_primary_flow(ref)
+            target_journey = (
+                get_flow_journey_override(canon_domain, norm_ref)
+                or get_flow_journey_override(canon_domain, ref)
+                or ""
+            )
+            if target_journey:
+                break
+
+        if not target_journey or target_journey == current_journey:
+            out.append(candidate)
+            continue
+
+        actor = str(candidate.get("persona") or "User").strip() or "User"
+        allowed_for_target = _journey_allowed_personas_for_af(target_journey, allowed_personas, domain=canon_domain)
+        if allowed_for_target and actor not in allowed_for_target:
+            actor = _preferred_persona_for_flow(
+                flow_refs=refs,
+                allowed_personas=allowed_for_target,
+                journey=target_journey,
+                domain=canon_domain,
+            )
+
+        repaired = _repair_story_shape_for_journey(
+            candidate,
+            journey=target_journey,
+            persona=actor,
+            domain=canon_domain,
+        )
+        out.append(repaired)
+        rewrites += 1
+    return out, rewrites
 
 
 def _realize_flow_phrase(
@@ -1595,7 +1774,7 @@ def _realize_flow_phrase(
 ) -> dict[str, str]:
     raw = str(flow or "").strip()
     low = raw.lower()
-    _ = str(domain or "").strip().lower()
+    canon_domain = canonical_ba_domain(domain)
     actor = str(persona or "User").strip() or "User"
 
     def _make(action: str, obj: str, value: str) -> dict[str, str]:
@@ -1605,199 +1784,11 @@ def _realize_flow_phrase(
             "business_value": value.strip(),
         }
 
-    flow_rewrite_map: dict[str, tuple[str, str, str]] = {
-        "emergency intake": (
-            "record emergency intake",
-            "Emergency Intake",
-            "urgent arrivals are registered safely and quickly",
-        ),
-        "follow-up recommendation": (
-            "document follow-up recommendations",
-            "Follow-up Recommendation",
-            "care continuity is clearly communicated",
-        ),
-        "critical result flagging": (
-            "flag critical lab results",
-            "Critical Lab Result",
-            "urgent abnormalities are escalated quickly",
-        ),
-        "prescription generation": (
-            "generate a prescription",
-            "Prescription",
-            "medication orders are issued accurately",
-        ),
-        "invoice generation": (
-            "generate an invoice",
-            "Invoice",
-            "charges are billed accurately",
-        ),
-        "role-based access control": (
-            "configure role-based access controls",
-            "Access Control Policy",
-            "patient data remains protected",
-        ),
-        "token and queue management": (
-            "manage appointment tokens and queue order",
-            "Queue Token",
-            "patient flow remains orderly and visible",
-        ),
-        "consent tracking": (
-            "record patient consent decisions",
-            "Consent Record",
-            "privacy choices remain auditable",
-        ),
-        "returning patient lookup": (
-            "find returning patient records",
-            "Patient Record",
-            "repeat visits are handled quickly",
-        ),
-        "walk-in patient handling": (
-            "register walk-in patients",
-            "Walk-in Registration",
-            "unscheduled arrivals are processed efficiently",
-        ),
-        "insurance claim tagging": (
-            "tag encounters for insurance claims",
-            "Insurance Claim",
-            "payer workflows remain accurate",
-        ),
-        "dispense history": (
-            "review medication dispense history",
-            "Dispense History",
-            "prior dispensing remains traceable",
-        ),
-        "reschedule appointment": (
-            "reschedule an appointment",
-            "Appointment",
-            "visit timing stays accurate",
-        ),
-    }
     normalized_flow = _normalize_primary_flow(low)
-    if normalized_flow in flow_rewrite_map:
-        action, obj, value = flow_rewrite_map[normalized_flow]
+    rewrite = get_flow_rewrite(canon_domain, normalized_flow) or get_flow_rewrite(canon_domain, low)
+    if rewrite:
+        action, obj, value = rewrite
         return _make(action, obj, value)
-
-    # Hospital-aware mappings first.
-    if "lab test ordering" in low:
-        return _make(
-            "order lab tests",
-            "Order Lab Tests",
-            "diagnostic requests are queued accurately and clinicians receive traceable test orders",
-        )
-    if "doctor schedule setup" in low:
-        return _make(
-            "set up doctor schedules",
-            "Set Up Doctor Schedules",
-            "provider availability is published accurately for downstream appointment booking",
-        )
-    if "sample collection tracking" in low:
-        return _make(
-            "track sample collection status",
-            "Track Sample Collection",
-            "sample custody is visible end-to-end and collection delays are detected early",
-        )
-    if "bed allocation" in low:
-        return _make(
-            "allocate inpatient beds",
-            "Allocate Inpatient Beds",
-            "admitted patients are placed in suitable beds without handoff delays",
-        )
-    if "ward transfer" in low:
-        return _make(
-            "transfer patients across wards",
-            "Transfer Patients Across Wards",
-            "care teams maintain continuity during intra-hospital transfers",
-        )
-    if "admission approval" in low:
-        return _make(
-            "approve patient admissions",
-            "Approve Patient Admissions",
-            "inpatient admissions are authorized with complete clinical and administrative checks",
-        )
-    if "discharge processing" in low:
-        return _make(
-            "process patient discharges",
-            "Process Patient Discharges",
-            "patients leave with complete instructions, medications, and follow-up readiness",
-        )
-    if "insurance claim tagging" in low:
-        return _make(
-            "tag encounters for insurance claims",
-            "Tag Insurance Claims",
-            "claim-ready encounters move to billing with correct payer routing",
-        )
-    if "dispense history" in low:
-        return _make(
-            "review medicine dispense history",
-            "Review Dispense History",
-            "dispensing events remain traceable for medication safety and refill decisions",
-        )
-    if "substitution warning" in low:
-        return _make(
-            "validate substitution warnings",
-            "Validate Medicine Substitution Warnings",
-            "substitutions are clinically safe and pharmacist-approved before dispensing",
-        )
-    if "consent tracking" in low:
-        return _make(
-            "track patient consent status",
-            "Track Patient Consent",
-            "privacy-sensitive operations proceed only with valid and auditable consent records",
-        )
-    if "download invoices" in low:
-        return _make(
-            "download billing invoices",
-            "Download Billing Invoices",
-            "patients and staff retrieve accurate invoices without billing reconciliation delays",
-        )
-    if "view appointments" in low:
-        return _make(
-            "view appointments",
-            "View Appointments",
-            "upcoming visits are visible for planning and scheduling changes",
-        )
-    if "view lab reports" in low:
-        return _make(
-            "view lab reports",
-            "View Lab Reports",
-            "diagnostic results are visible for timely treatment decisions",
-        )
-    if "view prescriptions" in low:
-        return _make(
-            "view prescriptions",
-            "View Prescriptions",
-            "active medications are reviewed accurately before care actions",
-        )
-    if "cancel appointment" in low:
-        return _make(
-            "cancel appointments",
-            "Cancel Appointments",
-            "canceled slots are released immediately and no-show risk is reduced",
-        )
-    if "reschedule appointment" in low:
-        return _make(
-            "reschedule appointments",
-            "Reschedule Appointments",
-            "visit times are adjusted without creating slot conflicts",
-        )
-    if "returning patient lookup" in low:
-        return _make(
-            "look up returning patient records",
-            "Look Up Returning Patient Records",
-            "existing patient records are retrieved quickly for safe continuity of care",
-        )
-    if "walk-in patient handling" in low:
-        return _make(
-            "handle walk-in patient intake",
-            "Handle Walk-In Patient Intake",
-            "unscheduled arrivals are triaged and routed without front-desk bottlenecks",
-        )
-    if "reminder" in low or "notification" in low:
-        return _make(
-            "send appointment and care reminders",
-            "Send Care Reminders",
-            "patients receive timely reminders that reduce no-shows and missed follow-ups",
-        )
 
     # Generic fallback rules.
     patterns: list[tuple[str, str, str]] = [
@@ -1850,9 +1841,9 @@ def _realize_flow_phrase(
     journey_label = str(journey or "workflow").replace("_", " ").strip().lower()
     cleaned = low.replace("_", " ").strip() or journey_label
     return _make(
-        f"manage {cleaned}",
+        f"execute {cleaned} workflow steps",
         cleaned.title(),
-        f"{journey_label} work is completed accurately with full audit traceability by {actor}",
+        f"{cleaned} outcomes are validated and auditable for {actor}",
     )
 
 
@@ -1870,8 +1861,248 @@ _BAD_TEXT_PATTERNS = [
     "i want to perform ",
     "i want to generate invoice",
     "i want to generate prescription",
+    "i want to api ",
+    "i want to data ",
+    "i want to manage schedule",
+    "i want to manage receive",
+    "i want to manage operations",
+    "operations stay reliable",
+    "work is completed accurately with full audit traceability by",
     "execute:",
 ]
+
+_NFR_ROUTING_TERMS: tuple[str, ...] = (
+    "response time",
+    "latency",
+    "uptime",
+    "availability",
+    "scalability",
+    "load handling",
+    "concurrent user",
+    "concurrent users",
+    "throughput",
+    "backup",
+    "recovery",
+    "redundancy",
+    "disaster recovery",
+    "performance",
+)
+
+_NFR_OPERATIONAL_EXCEPTIONS: tuple[str, ...] = (
+    "book appointment",
+    "schedule appointment",
+    "register walk-in",
+    "enter lab result",
+    "record consultant round notes",
+    "review drug interaction warnings",
+    "clear discharge bills",
+    "track inpatient medication administration",
+)
+
+
+def _should_route_to_nfr(story: dict[str, Any]) -> bool:
+    merged = " ".join(
+        [
+            str(story.get("title") or ""),
+            str(story.get("story") or ""),
+            str(story.get("objective") or ""),
+            " ".join(str(x or "") for x in list(story.get("ac") or [])),
+        ]
+    ).lower()
+    if not any(term in merged for term in _NFR_ROUTING_TERMS):
+        return False
+    if any(term in merged for term in _NFR_OPERATIONAL_EXCEPTIONS):
+        return False
+    # Keep stories that are predominantly operational actions.
+    operational_tokens = (
+        "book ",
+        "schedule ",
+        "register ",
+        "record ",
+        "dispense ",
+        "verify ",
+        "review ",
+        "process ",
+        "update ",
+        "reschedule ",
+        "cancel ",
+    )
+    operational_hits = sum(1 for tok in operational_tokens if tok in merged)
+    nfr_hits = sum(1 for tok in _NFR_ROUTING_TERMS if tok in merged)
+    return nfr_hits >= max(1, operational_hits)
+
+
+def _route_nfr_stories(stories: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    keep: list[dict[str, Any]] = []
+    routed: list[dict[str, Any]] = []
+    for story in list(stories or []):
+        candidate = dict(story or {})
+        if _should_route_to_nfr(candidate):
+            routed.append(convert_story_to_nfr(candidate))
+            continue
+        keep.append(candidate)
+    return keep, routed, len(routed)
+
+
+def _merge_dedup_derived_nfrs(
+    existing: list[dict[str, Any]] | None,
+    incoming: list[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    keyed: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in list(existing or []) + list(incoming or []):
+        key = (str(row.get("category") or "").strip(), str(row.get("title") or "").strip())
+        if key not in keyed:
+            keyed[key] = dict(row)
+    return [keyed[k] for k in sorted(keyed.keys())]
+
+
+def _is_structurally_sound(story: dict[str, Any]) -> bool:
+    text = str((story or {}).get("story") or "").strip().lower()
+    ac_count = len(list((story or {}).get("ac") or []))
+    return (
+        text.startswith("as a ")
+        and " i want to " in text
+        and " so that " in text
+        and bool(str((story or {}).get("persona") or "").strip())
+        and bool(str((story or {}).get("journey") or "").strip())
+        and ac_count >= 1
+    )
+
+
+def _unstable_story_flags(story: dict[str, Any]) -> tuple[bool, bool, list[str]]:
+    blob = " ".join(
+        [
+            str(story.get("title") or ""),
+            str(story.get("story") or ""),
+            str(story.get("objective") or ""),
+            str(story.get("business_value") or ""),
+            " ".join(str(x or "") for x in list(story.get("ac") or [])),
+        ]
+    ).lower()
+    unresolved_bad = any(p in blob for p in _BAD_TEXT_PATTERNS)
+    unresolved_generic = ("manage operations" in blob) or ("operations stay reliable" in blob)
+    checks: list[str] = []
+    if unresolved_bad:
+        checks.append("bad_text_pattern")
+    if unresolved_generic:
+        checks.append("generic_operations_phrase")
+    if not _is_structurally_sound(story):
+        if not str(story.get("persona") or "").strip():
+            checks.append("missing_persona")
+        if not str(story.get("journey") or "").strip():
+            checks.append("missing_journey")
+        if len(list(story.get("ac") or [])) < 1:
+            checks.append("missing_ac")
+        txt = str(story.get("story") or "").strip().lower()
+        if not (txt.startswith("as a ") and " i want to " in txt and " so that " in txt):
+            checks.append("story_format_invalid")
+    return unresolved_bad, unresolved_generic, checks
+
+
+def _drop_or_route_unstable_stories(
+    stories: list[dict[str, Any]],
+    *,
+    allowed_personas: list[str] | None = None,
+    domain: str | None = None,
+    dropped_records: list[dict[str, str]] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    kept: list[dict[str, Any]] = []
+    routed: list[dict[str, Any]] = []
+    dropped = 0
+    allowed = [str(x).strip() for x in list(allowed_personas or []) if str(x).strip()]
+    allowed_set = set(allowed)
+
+    for story in list(stories or []):
+        s = dict(story or {})
+        if _should_route_to_nfr(s):
+            routed.append(convert_story_to_nfr(s))
+            continue
+        unresolved_bad, unresolved_generic, failed_checks = _unstable_story_flags(s)
+        if not (unresolved_bad or unresolved_generic):
+            kept.append(s)
+            continue
+        logger.debug(
+            "[BA][MALFORMED_CANDIDATE] id=%s title=%r story_len=%d ac_count=%d flow_count=%d specificity=%s failed_checks=%s",
+            s.get("id"),
+            s.get("title"),
+            len(str(s.get("story") or "").split()),
+            len(list(s.get("ac") or [])),
+            len(list(s.get("flow") or [])),
+            s.get("specificity_score"),
+            list(failed_checks or []),
+        )
+
+        # One deterministic repair attempt before drop.
+        repaired = dict(s)
+        journey = str(repaired.get("journey") or "").strip() or "workflow"
+        persona = str(repaired.get("persona") or "").strip()
+        if allowed and persona not in allowed_set:
+            persona = _preferred_persona_for_flow(
+                flow_refs=list(repaired.get("selected_flow_refs") or []),
+                allowed_personas=allowed,
+                journey=journey,
+                domain=domain,
+            )
+            repaired["persona"] = persona
+        if not persona:
+            persona = allowed[0] if allowed else "User"
+            repaired["persona"] = persona
+        repaired = _repair_story_shape_for_journey(
+            repaired,
+            journey=journey,
+            persona=persona,
+            domain=domain,
+        )
+        if allowed:
+            repaired, _ = _polish_af_story(
+                repaired,
+                allowed_personas=allowed,
+                governance_restricted_prescription_roles=set(),
+                domain=domain,
+            )
+        repaired, _repair_count, _ = _repair_bad_text_patterns(repaired)
+        unresolved_bad, unresolved_generic, _failed_checks_post = _unstable_story_flags(repaired)
+        if not (unresolved_bad or unresolved_generic):
+            kept.append(repaired)
+            continue
+        if _is_structurally_sound(s):
+            rescued = dict(repaired)
+            if allowed:
+                rescued, _ = _polish_af_story(
+                    rescued,
+                    allowed_personas=allowed,
+                    governance_restricted_prescription_roles=set(),
+                    domain=domain,
+                )
+            kept.append(_with_repair_metadata(rescued, force_keep_reason=_story_force_keep_reason(s)))
+            continue
+        if _is_force_keep_story(repaired) or _is_force_keep_story(s):
+            kept.append(_with_repair_metadata(repaired))
+            continue
+
+        if _should_route_to_nfr(repaired):
+            routed.append(convert_story_to_nfr(repaired))
+            continue
+        if _should_route_to_nfr(s):
+            routed.append(convert_story_to_nfr(s))
+            continue
+
+        dropped += 1
+        drop_rec = {
+            "id": str(s.get("id") or ""),
+            "title": str(s.get("title") or ""),
+            "story": str(s.get("story") or ""),
+        }
+        if isinstance(dropped_records, list):
+            dropped_records.append(drop_rec)
+        logger.warning(
+            "[BA][MALFORMED_DROP] id=%s title=%s story=%s",
+            drop_rec["id"] or "-",
+            drop_rec["title"] or "-",
+            drop_rec["story"] or "-",
+        )
+
+    return kept, routed, dropped
 
 
 def _repair_actor_object_placeholders(
@@ -1888,6 +2119,7 @@ def _repair_actor_object_placeholders(
         (re.compile(r"\bA unique (Doctor|Nurse|Receptionist|Lab Technician|Pharmacist|Billing Officer|Hospital Admin) ID is generated\b", re.IGNORECASE), "A unique Patient ID is generated"),
         (re.compile(r"\bvalidated against (Doctor|Nurse|Receptionist|Lab Technician|Pharmacist|Billing Officer|Hospital Admin) data\b", re.IGNORECASE), "validated against patient data"),
         (re.compile(r"\bprevent (Doctor|Nurse|Receptionist|Lab Technician|Pharmacist|Billing Officer|Hospital Admin) harm\b", re.IGNORECASE), "prevent patient harm"),
+        (re.compile(r"\bnew\s+(Doctor|Nurse|Receptionist|Lab Technician|Pharmacist|Billing Officer|Hospital Admin)\s+registration action\b", re.IGNORECASE), "new patient registration action"),
     ]
 
     def _apply(text: str) -> tuple[str, bool]:
@@ -1940,6 +2172,8 @@ def _align_story_role_language(
             [
                 (rf"\bAs\s+an?\s+{re.escape(role)}\b", f"As a {actor}"),
                 (rf"\bEnable\s+{re.escape(role)}\s+to\b", f"Enable {actor} to"),
+                (rf"\bOnly\s+users\s+with\s+the\s+{re.escape(role)}\s+role\b", f"Only users with the {actor} role"),
+                (rf"\bOnly\s+users\s+with\s+{re.escape(role)}\s+role\b", f"Only users with the {actor} role"),
                 (rf"\bOnly\s+{re.escape(role)}\s+role\b", f"Only {actor} role"),
                 (rf"\b{re.escape(role)}\s+can\b", f"{actor} can"),
                 (rf"\b{re.escape(role)}\s+is authenticated\b", f"{actor} is authenticated"),
@@ -2092,6 +2326,53 @@ def _repair_story_semantics_all_fields(
     return out, summary
 
 
+def _repair_persona_contradictions_all_fields(
+    story: dict[str, Any],
+    *,
+    allowed_personas: list[str],
+    domain: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    out = dict(story or {})
+    summary: dict[str, Any] = {
+        "persona_fullfield_repairs": 0,
+        "story_repairs": 0,
+        "objective_repairs": 0,
+        "ac_repairs": 0,
+        "business_value_repairs": 0,
+        "actor_language_repairs": 0,
+    }
+    actor = str(out.get("persona") or "User").strip() or "User"
+    others = [str(p).strip() for p in list(allowed_personas or []) if str(p).strip() and str(p).strip().lower() != actor.lower()]
+    if not others:
+        return summary, out
+
+    # Title-level role contradiction cleanup.
+    title = str(out.get("title") or "").strip()
+    title_changed = False
+    for role in others:
+        if re.search(rf"\b{re.escape(role)}\b", title, flags=re.IGNORECASE):
+            title = re.sub(rf"\b{re.escape(role)}\b", actor, title, flags=re.IGNORECASE)
+            title_changed = True
+    if title_changed:
+        out["title"] = re.sub(r"\s+", " ", title).strip()
+        summary["persona_fullfield_repairs"] += 1
+
+    # Reuse existing broad actor-language repairs across story/objective/AC/business_value.
+    out, semantic_summary = _repair_story_semantics_all_fields(
+        out,
+        allowed_personas=allowed_personas,
+        domain=domain,
+    )
+    summary["story_repairs"] = int(semantic_summary.get("story_repairs") or 0)
+    summary["objective_repairs"] = int(semantic_summary.get("objective_repairs") or 0)
+    summary["ac_repairs"] = int(semantic_summary.get("ac_repairs") or 0)
+    summary["business_value_repairs"] = int(semantic_summary.get("business_value_repairs") or 0)
+    summary["actor_language_repairs"] = int(semantic_summary.get("actor_language_repairs") or 0)
+    if int(semantic_summary.get("actor_language_repairs") or 0) > 0:
+        summary["persona_fullfield_repairs"] += 1
+    return summary, out
+
+
 def _repair_bad_text_patterns(story: dict[str, Any]) -> tuple[dict[str, Any], int, bool]:
     out = dict(story or {})
     repairs = 0
@@ -2107,6 +2388,7 @@ def _repair_bad_text_patterns(story: dict[str, Any]) -> tuple[dict[str, Any], in
         current = re.sub(r"\bto prescription generation\b", "to generate a prescription", current, flags=re.IGNORECASE)
         current = re.sub(r"\bgenerate invoice\b", "generate an invoice", current, flags=re.IGNORECASE)
         current = re.sub(r"\bgenerate prescription\b", "generate a prescription", current, flags=re.IGNORECASE)
+        current = re.sub(r"\brole is required to the\b", "role is required to perform the", current, flags=re.IGNORECASE)
         current = re.sub(r"\bExecute:\s*", "Perform ", current, flags=re.IGNORECASE)
         current = re.sub(r"\s+", " ", current).strip()
         return current, current != before
@@ -2155,6 +2437,46 @@ def _merge_trace_hints_for_dedupe(a: dict[str, Any] | None, b: dict[str, Any] | 
     return out
 
 
+def _story_primary_flow_norm(story: dict[str, Any]) -> str:
+    refs = [str(x or "").strip() for x in list((story or {}).get("selected_flow_refs") or []) if str(x or "").strip()]
+    primary = refs[0] if refs else str((story or {}).get("title") or "")
+    return _normalize_primary_flow(primary)
+
+
+def _story_repair_key(story: dict[str, Any]) -> tuple[str, str, str]:
+    journey = _normalize_journey_key(str((story or {}).get("journey") or ""))
+    persona = _normalize_key(str((story or {}).get("persona") or ""))
+    primary_norm = _story_primary_flow_norm(story)
+    return (journey, primary_norm, persona)
+
+
+def _story_force_keep_reason(story: dict[str, Any]) -> str:
+    reason = str((story or {}).get("_force_keep_reason") or "").strip().lower()
+    if reason in {"must_standalone", "journey_repair", "flow_repair"}:
+        return reason
+    origin = str((story or {}).get("origin") or "").strip().lower()
+    if origin in {"must_standalone", "journey_repair", "flow_repair"}:
+        return origin
+    return ""
+
+
+def _is_force_keep_story(story: dict[str, Any]) -> bool:
+    return bool(_story_force_keep_reason(story))
+
+
+def _with_repair_metadata(
+    story: dict[str, Any],
+    *,
+    force_keep_reason: str | None = None,
+) -> dict[str, Any]:
+    out = dict(story or {})
+    reason = str(force_keep_reason or out.get("_force_keep_reason") or "").strip().lower()
+    if reason in {"must_standalone", "journey_repair", "flow_repair"}:
+        out["_force_keep_reason"] = reason
+    out["_repair_key"] = "|".join(_story_repair_key(out))
+    return out
+
+
 def _collapse_duplicate_stories(stories: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     groups: dict[tuple[str, str, str], list[tuple[int, dict[str, Any]]]] = {}
     for idx, story in enumerate(list(stories or [])):
@@ -2169,28 +2491,33 @@ def _collapse_duplicate_stories(stories: list[dict[str, Any]]) -> tuple[list[dic
     duplicate_groups: list[dict[str, Any]] = []
     duplicates_found = 0
 
-    for key in sorted(groups.keys()):
-        items = groups[key]
-        if len(items) == 1:
-            output.append(items[0])
-            continue
-        duplicates_found += max(0, len(items) - 1)
+    def _score(story: dict[str, Any]) -> tuple[float, float, float, int, int, int, int, int]:
+        hints = dict(story.get("trace_hints") or {})
+        flags = {str(x or "").strip().lower() for x in list(story.get("genericity_flags") or [])}
+        non_shell = 1 if "repair_shell" not in flags else 0
+        force_reason = _story_force_keep_reason(story)
+        force_rank = 1.0 if force_reason else 0.0
+        force_reason_rank = (
+            3.0 if force_reason == "must_standalone"
+            else 2.0 if force_reason == "journey_repair"
+            else 1.0 if force_reason == "flow_repair"
+            else 0.0
+        )
+        return (
+            force_rank,
+            force_reason_rank,
+            float(non_shell),
+            float(story.get("specificity_score") or 0.0),
+            len(list(story.get("ac") or [])),
+            len(list(hints.get("api_hints") or [])),
+            len(list(story.get("selected_flow_refs") or [])),
+            len(str(story.get("story") or "")),
+        )
 
-        def _score(story: dict[str, Any]) -> tuple[float, float, int, int, int, int]:
-            hints = dict(story.get("trace_hints") or {})
-            flags = {str(x or "").strip().lower() for x in list(story.get("genericity_flags") or [])}
-            non_shell = 1 if "repair_shell" not in flags else 0
-            return (
-                float(non_shell),
-                float(story.get("specificity_score") or 0.0),
-                len(list(story.get("ac") or [])),
-                len(list(hints.get("api_hints") or [])),
-                len(list(story.get("selected_flow_refs") or [])),
-                len(str(story.get("story") or "")),
-            )
-
+    def _merge_items(items: list[tuple[int, dict[str, Any]]]) -> tuple[int, dict[str, Any]]:
         best_idx, best_story = max(items, key=lambda x: _score(x[1]))
         merged = dict(best_story)
+        merged = _with_repair_metadata(merged)
         for idx, candidate in items:
             if idx == best_idx:
                 continue
@@ -2210,6 +2537,23 @@ def _collapse_duplicate_stories(stories: list[dict[str, Any]]) -> tuple[list[dic
                 dict(merged.get("trace_hints") or {}),
                 dict(candidate.get("trace_hints") or {}),
             )
+            # Preserve strongest force-keep reason if a candidate is protected.
+            merged_reason = _story_force_keep_reason(merged)
+            candidate_reason = _story_force_keep_reason(candidate)
+            if candidate_reason and not merged_reason:
+                merged["_force_keep_reason"] = candidate_reason
+            elif candidate_reason == "must_standalone":
+                merged["_force_keep_reason"] = candidate_reason
+        merged = _with_repair_metadata(merged)
+        return best_idx, merged
+
+    for key in sorted(groups.keys()):
+        items = groups[key]
+        if len(items) == 1:
+            output.append(items[0])
+            continue
+        duplicates_found += max(0, len(items) - 1)
+        best_idx, merged = _merge_items(items)
         output.append((best_idx, merged))
         duplicate_groups.append(
             {
@@ -2221,10 +2565,43 @@ def _collapse_duplicate_stories(stories: list[dict[str, Any]]) -> tuple[list[dic
             }
         )
 
+    # Secondary pass: collapse duplicate persona+flow pairs across journey drift.
+    secondary_groups: dict[tuple[str, str], list[tuple[int, dict[str, Any]]]] = {}
+    for idx, story in list(output):
+        persona = _normalize_key(str(story.get("persona") or ""))
+        refs = [str(x or "").strip() for x in list(story.get("selected_flow_refs") or []) if str(x or "").strip()]
+        primary = _normalize_primary_flow(refs[0] if refs else str(story.get("title") or ""))
+        key = (persona, primary)
+        secondary_groups.setdefault(key, []).append((idx, dict(story)))
+
+    output2: list[tuple[int, dict[str, Any]]] = []
+    secondary_collapsed = 0
+    for key in sorted(secondary_groups.keys()):
+        items = secondary_groups[key]
+        if len(items) == 1:
+            output2.append(items[0])
+            continue
+        secondary_collapsed += max(0, len(items) - 1)
+        duplicates_found += max(0, len(items) - 1)
+        best_idx, merged = _merge_items(items)
+        output2.append((best_idx, merged))
+        duplicate_groups.append(
+            {
+                "persona": key[0],
+                "journey": "*",
+                "primary_flow": key[1],
+                "story_ids": [str(s.get("id") or "") for _, s in items],
+                "kept_id": str(merged.get("id") or ""),
+                "collapse_reason": "persona_primary_flow_secondary_dedup",
+            }
+        )
+
+    output = output2
     output.sort(key=lambda x: x[0])
     return [s for _, s in output], {
         "duplicates_found": int(duplicates_found),
         "duplicates_collapsed": int(duplicates_found),
+        "secondary_duplicates_collapsed": int(secondary_collapsed),
         "duplicate_groups": duplicate_groups,
     }
 
@@ -2264,6 +2641,105 @@ def _build_flow_stability_summary(
         "critical_standalone": critical_standalone,
         "normal_merged": normal_merged,
     }
+
+
+def _evaluate_af_final_hard_pass(
+    *,
+    core_journeys: list[str] | None = None,
+    final_journeys: list[str] | None = None,
+    critical_missing_flows: list[str] | None = None,
+    final_story_count: int | None = None,
+    flow_stability_summary: dict[str, Any] | None,
+    story_polish_summary: dict[str, Any] | None,
+    dropped_malformed_stories: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    required_journeys = [str(x).strip() for x in list(core_journeys or []) if str(x).strip()]
+    final_journey_set = {str(x).strip() for x in list(final_journeys or []) if str(x).strip()}
+    missing_journeys = [j for j in required_journeys if j not in final_journey_set]
+    flow_stability = dict(flow_stability_summary or {})
+    polish = dict(story_polish_summary or {})
+    critical_missing_from_stability = [
+        str(x).strip()
+        for x in list(flow_stability.get("critical_missing") or [])
+        if str(x).strip()
+    ]
+    critical_missing_from_explicit = [
+        str(x).strip()
+        for x in list(critical_missing_flows or [])
+        if str(x).strip()
+    ]
+    critical_missing = sorted(set(critical_missing_from_stability + critical_missing_from_explicit))
+    malformed_dropped_count = int(polish.get("malformed_story_dropped_count") or 0)
+    final_story_count_n = max(0, int(final_story_count or 0))
+    malformed_denom = int(malformed_dropped_count + final_story_count_n)
+    malformed_story_rate = round(
+        float(malformed_dropped_count) / float(malformed_denom),
+        4,
+    ) if malformed_denom > 0 else 0.0
+    nfr_leak_count = int(polish.get("final_nfr_leak_count") or 0)
+    errors: list[str] = []
+    if missing_journeys:
+        errors.append("af_hard_gate_missing_journeys")
+    if critical_missing:
+        errors.append("af_hard_gate_critical_missing")
+    # Hybrid malformed hard-gate: tolerate tiny cleanup drops unless
+    # malformed rate is high and critical coverage also failed.
+    if malformed_story_rate > 0.05 and bool(critical_missing):
+        errors.append("af_hard_gate_malformed_drop")
+    if nfr_leak_count > 0:
+        errors.append("af_hard_gate_nfr_leak")
+    return {
+        "passed": len(errors) == 0,
+        "errors": list(errors),
+        "missing_journeys": list(missing_journeys),
+        "critical_missing": list(critical_missing),
+        "malformed_story_dropped_count": malformed_dropped_count,
+        "malformed_story_rate": float(malformed_story_rate),
+        "final_nfr_leak_count": nfr_leak_count,
+        "dropped_malformed_stories": list(dropped_malformed_stories or []),
+    }
+
+
+def _pick_representative_flow_for_journey(
+    *,
+    journey: str,
+    required_flows: list[dict[str, Any]],
+    missing_flow_norms: set[str],
+) -> dict[str, Any] | None:
+    target = str(journey or "").strip()
+    if not target:
+        return None
+    candidates = [
+        dict(rec)
+        for rec in list(required_flows or [])
+        if str(rec.get("journey") or "").strip() == target
+        and str(rec.get("flow") or "").strip()
+    ]
+    if not candidates:
+        return None
+    rank = {"critical": 0, "normal": 1, "supporting": 2}
+
+    def _key(rec: dict[str, Any], *, favor_missing: bool) -> tuple[int, int, str, str]:
+        flow_norm = _normalize_primary_flow(str(rec.get("flow") or ""))
+        missing_rank = 0 if (not favor_missing or flow_norm in missing_flow_norms) else 1
+        pr = rank.get(str(rec.get("priority") or "supporting"), 2)
+        return (missing_rank, pr, str(rec.get("capability_name") or ""), str(rec.get("flow") or ""))
+
+    candidates.sort(key=lambda r: _key(r, favor_missing=True))
+    best = candidates[0]
+    if _normalize_primary_flow(str(best.get("flow") or "")) in missing_flow_norms:
+        return best
+    candidates.sort(key=lambda r: _key(r, favor_missing=False))
+    return candidates[0] if candidates else None
+
+
+def _force_keep_counts(stories: list[dict[str, Any]]) -> dict[str, int]:
+    out = {"must_standalone": 0, "journey_repair": 0, "flow_repair": 0}
+    for story in list(stories or []):
+        reason = _story_force_keep_reason(story)
+        if reason in out:
+            out[reason] += 1
+    return out
 
 
 def _priority_trim_stories(
@@ -2322,45 +2798,78 @@ def _priority_trim_stories(
     return kept
 
 
-_CRITICAL_REQUIRED_FLOWS = {
-    "walk-in patient handling",
-    "returning patient lookup",
-    "cancel appointment",
-    "reschedule appointment",
-    "consent tracking",
-    "discharge processing",
-    "insurance claim tagging",
-    "substitution warning",
-    "critical result flagging",
-    "appointment reminders",
-}
-
-_NORMAL_PRIORITY_FLOWS = {
-    "dispense history",
-    "payment receipt generation",
-    "follow-up recommendation",
-    "token and queue management",
-}
-
-
 def _flow_priority(
     flow: str,
     *,
     from_selected_flows: bool,
+    domain: str | None = None,
 ) -> str:
     low = str(flow or "").lower().strip()
-    if low in _CRITICAL_REQUIRED_FLOWS:
+    critical = get_critical_flows(canonical_ba_domain(domain))
+    normal = get_normal_priority_flows(canonical_ba_domain(domain))
+    if low in critical:
         return "critical"
-    if low in _NORMAL_PRIORITY_FLOWS:
+    if low in normal:
         return "normal"
     if from_selected_flows:
         return "normal"
     return "supporting"
 
 
+def _coerce_positive_int(value: Any) -> int | None:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
+def _coverage_target(
+    required_flows: list[dict[str, Any]] | None,
+    core_journeys: list[str] | None,
+    *,
+    soft_cap: int | None = None,
+    absolute_safety_cap: int = ABSOLUTE_SAFETY_CAP,
+) -> dict[str, int | None | str]:
+    rows = list(required_flows or [])
+    critical_count = sum(1 for r in rows if str(r.get("priority") or "") == "critical")
+    normal_count = sum(1 for r in rows if str(r.get("priority") or "") == "normal")
+    journey_count = len(list(core_journeys or []))
+
+    target_min = int(critical_count + journey_count)
+    target_recommended = int(max(target_min, critical_count + normal_count))
+
+    resolved_soft_cap = _coerce_positive_int(soft_cap)
+    if resolved_soft_cap is not None:
+        target_soft_cap = int(max(target_min, min(target_recommended, resolved_soft_cap)))
+    else:
+        target_soft_cap = None
+
+    target_effective = int(target_soft_cap or target_recommended)
+    target_final_generation_limit = int(
+        min(target_effective + 10, int(absolute_safety_cap or ABSOLUTE_SAFETY_CAP))
+    )
+    trim_target = int(min(target_effective, int(absolute_safety_cap or ABSOLUTE_SAFETY_CAP)))
+
+    return {
+        "mode": "coverage_driven",
+        "critical_count": int(critical_count),
+        "normal_count": int(normal_count),
+        "target_min": target_min,
+        "target_recommended": target_recommended,
+        "target_soft_cap": target_soft_cap,
+        "target_effective": target_effective,
+        "target_final_generation_limit": target_final_generation_limit,
+        "trim_target": trim_target,
+        "absolute_safety_cap": int(absolute_safety_cap or ABSOLUTE_SAFETY_CAP),
+    }
+
+
 def _build_required_flow_catalog(
     rich_capabilities: list[dict[str, Any]] | None,
     journey_catalog: list[dict[str, Any]],
+    *,
+    domain: str | None = None,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for cap in list(rich_capabilities or []):
@@ -2393,6 +2902,7 @@ def _build_required_flow_catalog(
                 capability_name=cap_name,
                 journey_catalog=journey_catalog,
                 capability_journey=capability_journey,
+                domain=domain,
             )
             rows.append(
                 {
@@ -2400,7 +2910,7 @@ def _build_required_flow_catalog(
                     "flow_norm": flow_norm,
                     "capability_name": cap_name,
                     "journey": flow_journey,
-                    "priority": _flow_priority(flow, from_selected_flows=from_selected),
+                    "priority": _flow_priority(flow, from_selected_flows=from_selected, domain=domain),
                 }
             )
     dedup: dict[tuple[str, str], dict[str, Any]] = {}
@@ -2421,6 +2931,8 @@ def _build_required_flow_catalog(
 def _flow_coverage_summary(
     stories: list[dict[str, Any]],
     required_flows: list[dict[str, Any]],
+    *,
+    domain: str | None = None,
 ) -> dict[str, Any]:
     required_norms = [str(r.get("flow_norm") or "") for r in list(required_flows or []) if str(r.get("flow_norm") or "")]
     if not required_norms:
@@ -2461,6 +2973,7 @@ def _flow_coverage_summary(
                 str(rec.get("flow") or ""),
                 "User",
                 str(rec.get("journey") or ""),
+                domain=domain,
             ).get("action_phrase")
             or ""
         ).lower()
@@ -2508,15 +3021,16 @@ def _complete_missing_flows_with_repair_stories(
     stories: list[dict[str, Any]],
     required_flows: list[dict[str, Any]],
     allowed_personas: list[str],
-    target_story_count: int,
+    target_story_count: int | None,
     core_journeys: list[str],
     context_pack: dict[str, Any] | None,
+    journey_catalog: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], int]:
     out = list(stories or [])
-    coverage = _flow_coverage_summary(out, required_flows)
+    domain = canonical_ba_domain(str((context_pack or {}).get("domain") or ""))
+    must_be_standalone = {_normalize_primary_flow(x) for x in get_must_be_standalone_flows(domain)}
+    coverage = _flow_coverage_summary(out, required_flows, domain=domain)
     missing = list(coverage.get("missing_flows") or [])
-    if not missing:
-        return out, coverage, 0
 
     by_flow = {_normalize_primary_flow(str(r.get("flow") or "")): r for r in list(required_flows or [])}
     missing_records = [
@@ -2525,6 +3039,76 @@ def _complete_missing_flows_with_repair_stories(
         if by_flow.get(_normalize_primary_flow(flow))
     ]
     missing_records = [r for r in missing_records if r]
+    critical_needing_standalone_norms = {
+        _normalize_primary_flow(str(row.get("flow") or ""))
+        for row in list(coverage.get("coverage_by_flow") or [])
+        if str(row.get("priority") or "supporting") == "critical"
+        and str(row.get("coverage_type") or "") != "standalone_story"
+        and _normalize_primary_flow(str(row.get("flow") or ""))
+    }
+    critical_standalone_records = [
+        by_flow.get(norm)
+        for norm in sorted(critical_needing_standalone_norms)
+        if by_flow.get(norm)
+    ]
+    _must_records_by_norm: dict[str, dict[str, Any]] = {}
+    for norm in sorted(
+        {
+            _normalize_primary_flow(str(row.get("flow") or ""))
+            for row in list(coverage.get("coverage_by_flow") or [])
+            if _normalize_primary_flow(str(row.get("flow") or "")) in must_be_standalone
+            and str(row.get("coverage_type") or "") != "standalone_story"
+        }
+    ):
+        _rec = by_flow.get(norm)
+        if _rec:
+            _must_records_by_norm[norm] = _rec
+
+    # Enforce domain must-be-standalone policy even when those flows are absent
+    # from required_flows (e.g., omitted in rich capability selections).
+    _must_flow_text_by_norm = {
+        _normalize_primary_flow(str(flow or "")): str(flow or "").strip()
+        for flow in list(get_must_be_standalone_flows(domain))
+        if str(flow or "").strip()
+    }
+    _present_flow_refs = {
+        _normalize_primary_flow(str(ref or ""))
+        for story in list(out or [])
+        for ref in list((story or {}).get("selected_flow_refs") or [])
+        if str(ref or "").strip()
+    }
+    for norm in sorted(must_be_standalone):
+        if norm in _must_records_by_norm:
+            continue
+        if norm in _present_flow_refs:
+            continue
+        flow_text = _must_flow_text_by_norm.get(norm) or norm
+        journey = _resolve_flow_journey(
+            flow=flow_text,
+            capability_name="Mandatory Standalone Flows",
+            journey_catalog=list(journey_catalog or []),
+            capability_journey=(core_journeys[0] if core_journeys else ""),
+            domain=domain,
+        )
+        if not journey and core_journeys:
+            journey = str(core_journeys[0] or "")
+        _must_records_by_norm[norm] = {
+            "flow": flow_text,
+            "flow_norm": norm,
+            "capability_name": "Mandatory Standalone Flows",
+            "journey": journey,
+            "priority": "normal",
+        }
+
+    must_standalone_records = [
+        _must_records_by_norm[norm]
+        for norm in sorted(_must_records_by_norm.keys())
+        if _must_records_by_norm.get(norm)
+    ]
+
+    if not missing_records and not critical_standalone_records and not must_standalone_records:
+        return out, coverage, 0
+
     prio_rank = {"critical": 0, "normal": 1, "supporting": 2}
     missing_records.sort(
         key=lambda r: (
@@ -2534,11 +3118,21 @@ def _complete_missing_flows_with_repair_stories(
         )
     )
 
-    domain = str((context_pack or {}).get("domain") or "").strip().lower() or None
     created = 0
     critical_created = 0
+    existing_repair_keys = {
+        _story_repair_key(s)
+        for s in list(out or [])
+        if len([str(x or "").strip() for x in list((s or {}).get("selected_flow_refs") or []) if str(x or "").strip()]) <= 1
+    }
 
-    def _make_repair_story(*, flow_refs: list[str], primary: dict[str, Any], journey: str) -> dict[str, Any]:
+    def _make_repair_story(
+        *,
+        flow_refs: list[str],
+        primary: dict[str, Any],
+        journey: str,
+        force_keep_reason: str | None = None,
+    ) -> dict[str, Any]:
         primary_priority = str(primary.get("priority") or "supporting")
         if not flow_refs:
             return {}
@@ -2546,6 +3140,7 @@ def _complete_missing_flows_with_repair_stories(
             flow_refs=flow_refs,
             allowed_personas=allowed_personas,
             journey=journey,
+            domain=domain,
         )
         cap_name = str(primary.get("capability_name") or "").strip()
         realized = _realize_flow_phrase(flow_refs[0], persona, journey, domain=domain)
@@ -2579,70 +3174,152 @@ def _complete_missing_flows_with_repair_stories(
             "tags": [journey.split("_")[0] if journey else "workflow", "security", "usability"],
             "genericity_flags": ["repair_shell"] if primary_priority != "critical" else [],
         }
-        return _repair_story_shape_for_journey(
+        repaired = _repair_story_shape_for_journey(
             repair_story,
             journey=str(repair_story.get("journey") or ""),
             persona=str(repair_story.get("persona") or ""),
             domain=domain,
         )
+        return _with_repair_metadata(repaired, force_keep_reason=force_keep_reason)
 
     # Critical flows must be standalone before any grouped coverage.
-    for rec in [r for r in missing_records if str(r.get("priority") or "supporting") == "critical"]:
+    critical_flow_norms_done: set[str] = set()
+    for rec in list(critical_standalone_records) + list(must_standalone_records) + [r for r in missing_records if str(r.get("priority") or "supporting") == "critical"]:
         flow = str(rec.get("flow") or "").strip()
         if not flow:
             continue
+        flow_norm = _normalize_primary_flow(flow)
+        if flow_norm in critical_flow_norms_done:
+            continue
         journey = str(rec.get("journey") or "").strip()
-        repaired = _make_repair_story(flow_refs=[flow], primary=rec, journey=journey)
+        keep_reason = str(rec.get("force_keep_reason") or "").strip().lower()
+        if keep_reason not in {"must_standalone", "journey_repair", "flow_repair"}:
+            keep_reason = "must_standalone" if flow_norm in must_be_standalone else "flow_repair"
+        repaired = _make_repair_story(
+            flow_refs=[flow],
+            primary=rec,
+            journey=journey,
+            force_keep_reason=keep_reason,
+        )
         if not repaired:
             continue
+        repair_key = _story_repair_key(repaired)
+        if repair_key in existing_repair_keys:
+            continue
+        existing_repair_keys.add(repair_key)
         out.append(repaired)
         created += 1
-        critical_created += 1
+        if str(rec.get("priority") or "supporting") == "critical":
+            critical_created += 1
+        critical_flow_norms_done.add(flow_norm)
 
-    slots = max(0, int(target_story_count or 0) - len(out))
+    non_critical = [
+        r for r in missing_records
+        if str(r.get("priority") or "supporting") != "critical"
+    ]
+    normal_non_critical = [
+        r for r in non_critical
+        if str(r.get("priority") or "supporting") == "normal"
+    ]
+    supporting_non_critical = [
+        r for r in non_critical
+        if str(r.get("priority") or "supporting") == "supporting"
+    ]
 
-    non_critical = [r for r in missing_records if str(r.get("priority") or "supporting") != "critical"]
+    # Normal priority required flows default to standalone repair stories.
+    for rec in normal_non_critical:
+        flow = str(rec.get("flow") or "").strip()
+        journey = str(rec.get("journey") or "").strip()
+        if not flow:
+            continue
+        keep_reason = str(rec.get("force_keep_reason") or "flow_repair").strip().lower()
+        if keep_reason not in {"must_standalone", "journey_repair", "flow_repair"}:
+            keep_reason = "flow_repair"
+        repaired = _make_repair_story(
+            flow_refs=[flow],
+            primary=rec,
+            journey=journey,
+            force_keep_reason=keep_reason,
+        )
+        if not repaired:
+            continue
+        repair_key = _story_repair_key(repaired)
+        if repair_key in existing_repair_keys:
+            continue
+        existing_repair_keys.add(repair_key)
+        out.append(repaired)
+        created += 1
+
+    # Supporting flows can be grouped by journey to keep output compact.
     grouped: dict[str, list[dict[str, Any]]] = {}
-    for rec in non_critical:
+    for rec in supporting_non_critical:
         journey = str(rec.get("journey") or "").strip()
         grouped.setdefault(journey, []).append(rec)
-    group_items = sorted(grouped.items(), key=lambda kv: (kv[0], len(kv[1])))
-
-    for journey, recs in group_items:
-        if slots <= 0:
-            break
-        bundled = recs[:3]
-        primary = bundled[0]
-        flow_refs = [str(r.get("flow") or "").strip() for r in bundled if str(r.get("flow") or "").strip()]
-        repaired = _make_repair_story(flow_refs=flow_refs, primary=primary, journey=journey)
-        if not repaired:
-            continue
-        out.append(repaired)
-        created += 1
-        slots -= 1
-
-    # If no slots left, merge remaining missing non-critical flows into matching existing stories.
-    if slots <= 0:
-        for rec in non_critical:
-            flow = str(rec.get("flow") or "").strip()
-            journey = str(rec.get("journey") or "").strip()
-            if not flow:
+    for journey, recs in sorted(grouped.items(), key=lambda kv: (kv[0], len(kv[1]))):
+        for idx in range(0, len(recs), 3):
+            bundled = recs[idx : idx + 3]
+            if not bundled:
                 continue
-            for idx, story in enumerate(out):
-                if journey and str(story.get("journey") or "").strip() != journey:
-                    continue
-                refs = [str(x or "").strip() for x in list(story.get("selected_flow_refs") or []) if str(x or "").strip()]
-                ref_norms = {_normalize_primary_flow(x) for x in refs}
-                if _normalize_primary_flow(flow) in ref_norms or len(refs) >= 3:
-                    continue
-                story = dict(story)
-                story["selected_flow_refs"] = refs + [flow]
-                out[idx] = story
-                break
+            primary = bundled[0]
+            flow_refs = [str(r.get("flow") or "").strip() for r in bundled if str(r.get("flow") or "").strip()]
+            keep_reason = str(primary.get("force_keep_reason") or "flow_repair").strip().lower()
+            if keep_reason not in {"must_standalone", "journey_repair", "flow_repair"}:
+                keep_reason = "flow_repair"
+            repaired = _make_repair_story(
+                flow_refs=flow_refs,
+                primary=primary,
+                journey=journey,
+                force_keep_reason=keep_reason,
+            )
+            if not repaired:
+                continue
+            repair_key = _story_repair_key(repaired)
+            if repair_key in existing_repair_keys:
+                continue
+            existing_repair_keys.add(repair_key)
+            out.append(repaired)
+            created += 1
 
-    coverage = _flow_coverage_summary(out, required_flows)
-    coverage["repair_story_count"] = created
-    return out, coverage, critical_created
+    coverage = _flow_coverage_summary(out, required_flows, domain=domain)
+    coverage["repair_story_count"] = int(created)
+    return out, coverage, int(critical_created)
+
+
+def _count_must_be_standalone_repairs(
+    *,
+    before: dict[str, Any] | None,
+    after: dict[str, Any] | None,
+    required_flows: list[dict[str, Any]],
+    domain: str,
+) -> int:
+    must = {_normalize_primary_flow(x) for x in get_must_be_standalone_flows(domain)}
+    if not must:
+        return 0
+    required_norms = {
+        _normalize_primary_flow(str(row.get("flow") or ""))
+        for row in list(required_flows or [])
+        if _normalize_primary_flow(str(row.get("flow") or "")) in must
+    }
+    if not required_norms:
+        return 0
+
+    def _coverage_map(summary: dict[str, Any] | None) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for row in list((summary or {}).get("coverage_by_flow") or []):
+            norm = _normalize_primary_flow(str(row.get("flow") or ""))
+            if norm and norm in required_norms:
+                out[norm] = str(row.get("coverage_type") or "missing")
+        return out
+
+    pre_map = _coverage_map(before)
+    post_map = _coverage_map(after)
+    repairs = 0
+    for norm in sorted(required_norms):
+        before_type = pre_map.get(norm, "missing")
+        after_type = post_map.get(norm, "missing")
+        if before_type != "standalone_story" and after_type == "standalone_story":
+            repairs += 1
+    return int(repairs)
 
 
 def _dedupe_title_tokens(tokens: list[str]) -> list[str]:
@@ -2681,12 +3358,16 @@ def _strip_persona_mentions(
     return out
 
 
-def _default_title_action_object(story: dict[str, Any]) -> str:
+def _default_title_action_object(
+    story: dict[str, Any],
+    *,
+    domain: str | None = None,
+) -> str:
     primary_flow = str((list(story.get("selected_flow_refs") or []) or [""])[0]).strip()
     if primary_flow:
         actor = str(story.get("persona") or "User").strip() or "User"
         journey = str(story.get("journey") or "workflow")
-        return str(_realize_flow_phrase(primary_flow, actor, journey).get("business_object") or primary_flow).strip()
+        return str(_realize_flow_phrase(primary_flow, actor, journey, domain=domain).get("business_object") or primary_flow).strip()
     primary_action = str(story.get("primary_action") or "").strip().lower()
     if primary_action:
         return f"{primary_action} {_journey_label(str(story.get('journey') or 'workflow')).lower()}"
@@ -2696,6 +3377,8 @@ def _default_title_action_object(story: dict[str, Any]) -> str:
 def _sanitize_story_title(
     story: dict[str, Any],
     allowed_personas: list[str],
+    *,
+    domain: str | None = None,
 ) -> tuple[dict[str, Any], bool]:
     out = dict(story or {})
     actor = str(out.get("persona") or "User").strip() or "User"
@@ -2703,7 +3386,7 @@ def _sanitize_story_title(
     primary_flow = str((list(out.get("selected_flow_refs") or []) or [""])[0]).strip()
     protected_tokens = {
         t.lower()
-        for t in re.findall(r"[A-Za-z0-9]+", f"{primary_flow} {_default_title_action_object(out)}")
+        for t in re.findall(r"[A-Za-z0-9]+", f"{primary_flow} {_default_title_action_object(out, domain=domain)}")
     }
 
     title_rest = title
@@ -2717,7 +3400,7 @@ def _sanitize_story_title(
     title_rest = re.sub(rf"\b{re.escape(actor)}\b", " ", title_rest, flags=re.IGNORECASE)
     title_rest = re.sub(r"\s+", " ", title_rest).strip()
     if not title_rest:
-        title_rest = _default_title_action_object(out)
+        title_rest = _default_title_action_object(out, domain=domain)
 
     tokens = re.findall(r"[A-Za-z0-9]+", title_rest)
     tokens = _dedupe_title_tokens(tokens)
@@ -2731,22 +3414,28 @@ def _sanitize_story_title(
     if filtered_tokens:
         tokens = filtered_tokens
     if len(tokens) < 2:
-        fallback_tokens = _dedupe_title_tokens(re.findall(r"[A-Za-z0-9]+", _default_title_action_object(out)))
+        fallback_tokens = _dedupe_title_tokens(re.findall(r"[A-Za-z0-9]+", _default_title_action_object(out, domain=domain)))
         fallback_tokens = [t for t in fallback_tokens if t.lower() not in persona_tokens] or fallback_tokens
         tokens = fallback_tokens if len(fallback_tokens) >= 2 else (fallback_tokens + [_journey_label(str(out.get("journey") or "workflow")).split(" ")[0]])
     cleaned_rest = " ".join(t.title() for t in tokens if t).strip()
     new_title = f"{actor} {cleaned_rest}".strip()
+    if re.match(rf"^\s*{re.escape(actor)}\s+Prescription\s+Prescription\s*$", new_title, flags=re.IGNORECASE):
+        new_title = f"{actor} Generate Prescription"
     changed = new_title != title
     out["title"] = new_title
     return out, changed
 
 
-def _sanitize_story_text_persona(story: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+def _sanitize_story_text_persona(
+    story: dict[str, Any],
+    *,
+    domain: str | None = None,
+) -> tuple[dict[str, Any], bool]:
     out = dict(story or {})
     actor = str(out.get("persona") or "User").strip() or "User"
     journey = str(out.get("journey") or "workflow").strip() or "workflow"
     primary_flow = str((list(out.get("selected_flow_refs") or []) or [""])[0]).strip()
-    realized = _realize_flow_phrase(primary_flow, actor, journey) if primary_flow else {}
+    realized = _realize_flow_phrase(primary_flow, actor, journey, domain=domain) if primary_flow else {}
     raw = str(out.get("story") or "").strip()
     m = re.match(r"^\s*As\s+an?\s+([^,]+),\s*I want\s+(.+?),\s*so that\s+(.+?)\.?\s*$", raw, flags=re.IGNORECASE)
     if m:
@@ -2785,6 +3474,8 @@ def _sanitize_story_text_persona(story: dict[str, Any]) -> tuple[dict[str, Any],
 def _story_from_capability(
     cap_info: dict[str, Any],
     allowed_personas: list[str],
+    *,
+    domain: str | None = None,
 ) -> dict[str, Any]:
     """Generate one deterministic fallback story for an uncovered capability."""
     cap_name: str = str(cap_info.get("cap_name") or "Capability")
@@ -2796,9 +3487,10 @@ def _story_from_capability(
         flow_refs=flows,
         allowed_personas=allowed_personas,
         journey=journey_slug,
+        domain=domain,
     )
     primary_flow: str = flows[0] if flows else cap_name.lower()
-    realized = _realize_flow_phrase(primary_flow, persona, journey_slug)
+    realized = _realize_flow_phrase(primary_flow, persona, journey_slug, domain=domain)
     entity_name = cap_name.replace(" ", "").replace("-", "")
     api_path = "/" + cap_name.lower().replace(" ", "-").replace("_", "-")
     primary_action = str(realized.get("action_phrase") or f"process {primary_flow.lower()}").strip()
@@ -2911,6 +3603,7 @@ def _polish_af_story(
     story: dict[str, Any],
     *,
     allowed_personas: list[str],
+    governance_restricted_prescription_roles: set[str] | None = None,
     domain: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, int]]:
     out = dict(story or {})
@@ -2929,6 +3622,10 @@ def _polish_af_story(
         "ac_repairs": 0,
         "business_value_repairs": 0,
         "bad_pattern_unrepaired": 0,
+        "governance_rewrites": 0,
+        "persona_policy_rewrites": 0,
+        "ac_actor_rewrites": 0,
+        "persona_fullfield_repairs": 0,
     }
 
     original_persona = str(out.get("persona") or "").strip()
@@ -2938,9 +3635,29 @@ def _polish_af_story(
             flow_refs=list(out.get("selected_flow_refs") or []),
             allowed_personas=allowed_personas,
             journey=journey,
+            domain=domain,
         )
         if out["persona"] != original_persona:
             summary["personas_repaired"] = 1
+
+    out, governance_repairs = _enforce_prescription_write_governance(
+        out,
+        restricted_roles=set(governance_restricted_prescription_roles or set()),
+        domain=domain,
+    )
+    if governance_repairs > 0:
+        summary["governance_rewrites"] = int(governance_repairs)
+
+    out, persona_policy_summary = _enforce_flow_persona_policy(
+        out,
+        allowed_personas=allowed_personas,
+        domain=domain,
+    )
+    summary["persona_policy_rewrites"] = int(persona_policy_summary.get("persona_policy_rewrites") or 0)
+    summary["ac_actor_rewrites"] = int(persona_policy_summary.get("ac_actor_rewrites") or 0)
+    if summary["persona_policy_rewrites"] > 0:
+        summary["personas_repaired"] = 1
+        summary["actor_language_repairs"] += int(summary["ac_actor_rewrites"] or 0)
 
     before_value = str(out.get("business_value") or "")
     out = _repair_generic_story(out)
@@ -2948,23 +3665,24 @@ def _polish_af_story(
     if before_value != after_value:
         summary["business_values_repaired"] = 1
 
-    out, semantic_summary = _repair_story_semantics_all_fields(
-        out,
-        allowed_personas=allowed_personas,
-        domain=domain,
-    )
-    summary["story_repairs"] = int(semantic_summary.get("story_repairs") or 0)
-    summary["objective_repairs"] = int(semantic_summary.get("objective_repairs") or 0)
-    summary["ac_repairs"] = int(semantic_summary.get("ac_repairs") or 0)
-    summary["business_value_repairs"] = int(semantic_summary.get("business_value_repairs") or 0)
-    summary["actor_language_repairs"] += int(semantic_summary.get("actor_language_repairs") or 0)
-    if summary["business_value_repairs"] > 0:
-        summary["business_values_repaired"] = 1
-
     out, role_repairs = _align_story_role_language(out, allowed_personas)
     if role_repairs > 0:
         summary["role_language_repairs"] = role_repairs
         summary["actor_language_repairs"] += role_repairs
+
+    fullfield_summary, out = _repair_persona_contradictions_all_fields(
+        out,
+        allowed_personas=allowed_personas,
+        domain=domain,
+    )
+    summary["persona_fullfield_repairs"] = int(fullfield_summary.get("persona_fullfield_repairs") or 0)
+    summary["story_repairs"] = int(fullfield_summary.get("story_repairs") or 0)
+    summary["objective_repairs"] = int(fullfield_summary.get("objective_repairs") or 0)
+    summary["ac_repairs"] = int(fullfield_summary.get("ac_repairs") or 0)
+    summary["business_value_repairs"] = int(fullfield_summary.get("business_value_repairs") or 0)
+    summary["actor_language_repairs"] += int(fullfield_summary.get("actor_language_repairs") or 0)
+    if summary["business_value_repairs"] > 0:
+        summary["business_values_repaired"] = 1
 
     out, object_repairs = _repair_actor_object_placeholders(out, domain=domain)
     if object_repairs > 0:
@@ -2974,11 +3692,11 @@ def _polish_af_story(
     raw_flow_norm = _normalize_primary_flow(primary_flow)
     before_story_norm = _normalize_key(str(out.get("story") or ""))
 
-    out, title_changed = _sanitize_story_title(out, allowed_personas)
+    out, title_changed = _sanitize_story_title(out, allowed_personas, domain=domain)
     if title_changed:
         summary["titles_repaired"] = 1
 
-    out, story_changed = _sanitize_story_text_persona(out)
+    out, story_changed = _sanitize_story_text_persona(out, domain=domain)
     if story_changed:
         summary["story_texts_repaired"] = 1
     if raw_flow_norm and raw_flow_norm in before_story_norm and raw_flow_norm not in _normalize_key(str(out.get("story") or "")):
@@ -2998,6 +3716,647 @@ def _polish_af_story(
     )
 
     return out, summary
+
+
+_SURGERY_CANONICAL_FLOWS: tuple[str, ...] = (
+    "operation theatre scheduling",
+    "pre-op checklist completion",
+    "post-op monitoring handoff",
+    "consultant round notes",
+    "inpatient medication administration tracking",
+    "inpatient medication tracking",
+)
+
+
+def _infer_surgery_primary_flow(story: dict[str, Any]) -> str:
+    refs = [str(x or "").strip() for x in list(story.get("selected_flow_refs") or []) if str(x or "").strip()]
+    for ref in refs:
+        norm = _normalize_primary_flow(ref)
+        if norm in {_normalize_primary_flow(x) for x in _SURGERY_CANONICAL_FLOWS}:
+            return ref
+
+    blob = " ".join(
+        [
+            str(story.get("title") or ""),
+            str(story.get("story") or ""),
+            str(story.get("objective") or ""),
+            " ".join(str(x or "") for x in list(story.get("flow") or [])),
+        ]
+    ).lower()
+    if "pre-op" in blob or "pre op" in blob:
+        return "pre-op checklist completion"
+    if "post-op" in blob or "post op" in blob or "handoff" in blob:
+        return "post-op monitoring handoff"
+    if "consultant round" in blob or "round notes" in blob:
+        return "consultant round notes"
+    if "inpatient medication" in blob or "medication administration" in blob:
+        return "inpatient medication administration tracking"
+    return "operation theatre scheduling"
+
+
+def _repair_surgery_story_if_generic(
+    story: dict[str, Any],
+    *,
+    allowed_personas: list[str],
+    domain: str | None = None,
+) -> tuple[dict[str, Any], int]:
+    out = dict(story or {})
+    if str(out.get("journey") or "").strip() != "surgery_and_inpatient_care":
+        return out, 0
+
+    refs = [str(x or "").strip() for x in list(out.get("selected_flow_refs") or []) if str(x or "").strip()]
+    refs_norm = {_normalize_primary_flow(x) for x in refs}
+    surgery_norms = {_normalize_primary_flow(x) for x in _SURGERY_CANONICAL_FLOWS}
+    blob = " ".join(
+        [
+            str(out.get("title") or ""),
+            str(out.get("story") or ""),
+            str(out.get("objective") or ""),
+        ]
+    ).lower()
+    generic_markers = (
+        "manage surgery and inpatient care",
+        "review surgery and inpatient care",
+        "surgery and inpatient care operations",
+    )
+    should_repair = (
+        _detect_generic_story(out)
+        or not refs
+        or not any(norm in surgery_norms for norm in refs_norm)
+        or any(marker in blob for marker in generic_markers)
+    )
+    if not should_repair:
+        return out, 0
+
+    primary_flow = _infer_surgery_primary_flow(out)
+    persona = _preferred_persona_for_flow(
+        flow_refs=[primary_flow],
+        allowed_personas=allowed_personas,
+        journey="surgery_and_inpatient_care",
+        domain=domain,
+    )
+    out["selected_flow_refs"] = [primary_flow]
+    if not str(out.get("capability_name") or "").strip():
+        out["capability_name"] = "Surgery and Inpatient Care"
+    out = _repair_story_shape_for_journey(
+        out,
+        journey="surgery_and_inpatient_care",
+        persona=persona,
+        domain=domain,
+    )
+    flags = [str(x or "").strip() for x in list(out.get("genericity_flags") or []) if str(x or "").strip()]
+    if "surgery_flow_rewrite" not in {f.lower() for f in flags}:
+        flags.append("surgery_flow_rewrite")
+    out["genericity_flags"] = sorted(set(flags))
+    return out, 1
+
+
+def _finalize_nfr_cleanup(
+    *,
+    stories: list[dict[str, Any]],
+    derived_nfrs: list[dict[str, Any]] | None,
+    allowed_journeys: set[str],
+    constraints: list[str] | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int, int]:
+    clean, routed = separate_nfr_candidates(
+        list(stories or []),
+        allowed_journeys=set(allowed_journeys or set()),
+        constraints=list(constraints or []),
+    )
+    merged = _merge_dedup_derived_nfrs(derived_nfrs, routed)
+    routed_count = int(len(routed))
+
+    leaks: list[dict[str, Any]] = []
+    kept: list[dict[str, Any]] = []
+    for s in list(clean or []):
+        _is_nfr, _ = quarantine_looks_like_nfr_story(
+            s,
+            allowed_journeys=set(allowed_journeys or set()),
+        )
+        if _is_nfr:
+            leaks.append(dict(s))
+            continue
+        kept.append(dict(s))
+    if leaks:
+        routed_count += len(leaks)
+        merged = _merge_dedup_derived_nfrs(merged, [convert_story_to_nfr(s) for s in leaks])
+
+    final_nfr_leak_count = 0
+    for s in list(kept or []):
+        _is_nfr, _ = quarantine_looks_like_nfr_story(
+            s,
+            allowed_journeys=set(allowed_journeys or set()),
+        )
+        if _is_nfr:
+            final_nfr_leak_count += 1
+    return kept, merged, int(routed_count), int(final_nfr_leak_count)
+
+
+def _flow_journey_for_coherence(
+    *,
+    flow: str,
+    required_by_norm: dict[str, dict[str, Any]],
+    domain: str | None = None,
+) -> str:
+    norm = _normalize_primary_flow(str(flow or ""))
+    if not norm:
+        return ""
+    canon_domain = canonical_ba_domain(domain)
+    override = get_flow_journey_override(canon_domain, norm) or get_flow_journey_override(canon_domain, str(flow or ""))
+    if str(override or "").strip():
+        return str(override).strip()
+    rec = dict(required_by_norm.get(norm) or {})
+    return str(rec.get("journey") or "").strip()
+
+
+def _story_flow_coherence_shape(
+    *,
+    story: dict[str, Any],
+    required_by_norm: dict[str, dict[str, Any]],
+    domain: str | None = None,
+) -> tuple[bool, dict[str, str]]:
+    refs = [str(x or "").strip() for x in list((story or {}).get("selected_flow_refs") or []) if str(x or "").strip()]
+    if len(refs) <= 1:
+        return False, {}
+    mapping: dict[str, str] = {}
+    for ref in refs:
+        mapping[ref] = _flow_journey_for_coherence(flow=ref, required_by_norm=required_by_norm, domain=domain)
+    journeys = {j for j in mapping.values() if str(j).strip()}
+    return len(journeys) > 1, mapping
+
+
+def _flow_coherence_guard(
+    *,
+    stories: list[dict[str, Any]],
+    required_flows: list[dict[str, Any]],
+    allowed_personas: list[str],
+    domain: str | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int], list[dict[str, str]]]:
+    canon_domain = canonical_ba_domain(domain)
+    required_by_norm: dict[str, dict[str, Any]] = {
+        _normalize_primary_flow(str(rec.get("flow") or "")): dict(rec)
+        for rec in list(required_flows or [])
+        if _normalize_primary_flow(str(rec.get("flow") or ""))
+    }
+    must_norms = {_normalize_primary_flow(str(x or "")) for x in list(get_must_be_standalone_flows(canon_domain))}
+    critical_norms = {
+        _normalize_primary_flow(str(rec.get("flow") or ""))
+        for rec in list(required_flows or [])
+        if str(rec.get("priority") or "supporting") == "critical"
+    }
+    flow_backlog: list[dict[str, Any]] = []
+    dropped_records: list[dict[str, str]] = []
+    out: list[dict[str, Any]] = []
+    summary = {
+        "checked": 0,
+        "repaired": 0,
+        "dropped": 0,
+        "split_created": 0,
+    }
+
+    for raw_story in list(stories or []):
+        story = dict(raw_story or {})
+        refs = [str(x or "").strip() for x in list(story.get("selected_flow_refs") or []) if str(x or "").strip()]
+        summary["checked"] += 1
+        incoherent, mapping = _story_flow_coherence_shape(
+            story=story,
+            required_by_norm=required_by_norm,
+            domain=canon_domain,
+        )
+        if not incoherent:
+            out.append(story)
+            continue
+
+        summary["repaired"] += 1
+        journey = str(story.get("journey") or "").strip()
+        dominant_ref = ""
+        for ref in refs:
+            if str(mapping.get(ref) or "").strip() == journey:
+                dominant_ref = ref
+                break
+        if not dominant_ref and refs:
+            dominant_ref = refs[0]
+        if not dominant_ref:
+            if _is_force_keep_story(story):
+                repaired_force = _repair_story_shape_for_journey(
+                    story,
+                    journey=journey or str((refs[0] if refs else "")),
+                    persona=str(story.get("persona") or ""),
+                    domain=canon_domain,
+                )
+                out.append(_with_repair_metadata(repaired_force))
+                continue
+            drop_rec = {
+                "id": str(story.get("id") or ""),
+                "title": str(story.get("title") or ""),
+                "story": str(story.get("story") or ""),
+            }
+            dropped_records.append(drop_rec)
+            summary["dropped"] += 1
+            logger.warning(
+                "[BA][FLOW_COHERENCE_DROP] id=%s title=%s reason=no_dominant_flow",
+                drop_rec["id"] or "-",
+                drop_rec["title"] or "-",
+            )
+            continue
+
+        dominant_norm = _normalize_primary_flow(dominant_ref)
+        dominant_journey = str(mapping.get(dominant_ref) or journey or "").strip()
+        dominant_persona = _preferred_persona_for_flow(
+            flow_refs=[dominant_ref],
+            allowed_personas=allowed_personas,
+            journey=dominant_journey,
+            domain=canon_domain,
+        )
+        main_candidate = dict(story)
+        main_candidate["selected_flow_refs"] = [dominant_ref]
+        main_candidate = _repair_story_shape_for_journey(
+            main_candidate,
+            journey=dominant_journey,
+            persona=dominant_persona,
+            domain=canon_domain,
+        )
+        still_incoherent, _ = _story_flow_coherence_shape(
+            story=main_candidate,
+            required_by_norm=required_by_norm,
+            domain=canon_domain,
+        )
+        if still_incoherent:
+            if _is_force_keep_story(story):
+                out.append(_with_repair_metadata(main_candidate))
+                continue
+            drop_rec = {
+                "id": str(story.get("id") or ""),
+                "title": str(story.get("title") or ""),
+                "story": str(story.get("story") or ""),
+            }
+            dropped_records.append(drop_rec)
+            summary["dropped"] += 1
+            logger.warning(
+                "[BA][FLOW_COHERENCE_DROP] id=%s title=%s reason=unrepaired_primary",
+                drop_rec["id"] or "-",
+                drop_rec["title"] or "-",
+            )
+            continue
+        out.append(_with_repair_metadata(main_candidate))
+
+        for extra_ref in refs:
+            extra_norm = _normalize_primary_flow(extra_ref)
+            if not extra_norm or extra_norm == dominant_norm:
+                continue
+            rec = dict(required_by_norm.get(extra_norm) or {})
+            if not rec:
+                rec = {
+                    "flow": str(extra_ref),
+                    "flow_norm": extra_norm,
+                    "journey": str(mapping.get(extra_ref) or dominant_journey),
+                    "priority": "normal",
+                    "capability_name": str(story.get("capability_name") or ""),
+                }
+            if extra_norm in critical_norms or extra_norm in must_norms:
+                split_persona = _preferred_persona_for_flow(
+                    flow_refs=[str(rec.get("flow") or extra_ref)],
+                    allowed_personas=allowed_personas,
+                    journey=str(rec.get("journey") or ""),
+                    domain=canon_domain,
+                )
+                split_story = dict(story)
+                split_story["selected_flow_refs"] = [str(rec.get("flow") or extra_ref)]
+                split_story = _repair_story_shape_for_journey(
+                    split_story,
+                    journey=str(rec.get("journey") or ""),
+                    persona=split_persona,
+                    domain=canon_domain,
+                )
+                split_reason = "must_standalone" if extra_norm in must_norms else "flow_repair"
+                split_story = _with_repair_metadata(split_story, force_keep_reason=split_reason)
+                split_incoherent, _ = _story_flow_coherence_shape(
+                    story=split_story,
+                    required_by_norm=required_by_norm,
+                    domain=canon_domain,
+                )
+                if split_incoherent:
+                    if _is_force_keep_story(split_story):
+                        out.append(split_story)
+                        continue
+                    drop_rec = {
+                        "id": str(split_story.get("id") or ""),
+                        "title": str(split_story.get("title") or ""),
+                        "story": str(split_story.get("story") or ""),
+                    }
+                    dropped_records.append(drop_rec)
+                    summary["dropped"] += 1
+                    logger.warning(
+                        "[BA][FLOW_COHERENCE_DROP] id=%s title=%s reason=unrepaired_split",
+                        drop_rec["id"] or "-",
+                        drop_rec["title"] or "-",
+                    )
+                else:
+                    out.append(split_story)
+                    summary["split_created"] += 1
+            else:
+                flow_backlog.append(rec)
+
+    return out, flow_backlog, summary, dropped_records
+
+
+def _terminal_af_cleanup(
+    *,
+    stories: list[dict[str, Any]],
+    derived_nfrs: list[dict[str, Any]] | None,
+    story_polish_summary: dict[str, int],
+    required_flows: list[dict[str, Any]],
+    flow_coverage_pre: dict[str, Any] | None,
+    flow_repair_story_count: int,
+    allowed_personas: list[str],
+    core_journeys: list[str],
+    context_pack: dict[str, Any] | None,
+    journey_catalog: list[dict[str, Any]] | None,
+    af_constraints: list[str] | None,
+    governance_restricted_roles: set[str] | None,
+    domain: str | None = None,
+) -> dict[str, Any]:
+    canon_domain = canonical_ba_domain(domain)
+    current_stories = list(stories or [])
+    current_derived = list(derived_nfrs or [])
+    summary = dict(story_polish_summary or {})
+    dropped_malformed: list[dict[str, str]] = []
+    dropped_coherence: list[dict[str, str]] = []
+    injected_journeys_count = 0
+    injected_flows_count = 0
+    final_journey_override_rewrites = 0
+    final_journey_contract_errors: list[str] = []
+    final_journey_contract_repairs: list[str] = []
+    final_journey_contract_replacements: list[str] = []
+    final_journey_contract_debug: list[dict[str, Any]] = []
+    missing_journeys_after_cleanup: list[str] = []
+    missing_flows_after_cleanup: list[str] = []
+
+    # 1) NFR routing first.
+    current_stories, routed_early, routed_early_count = _route_nfr_stories(current_stories)
+    current_derived = _merge_dedup_derived_nfrs(current_derived, routed_early)
+    summary["nfr_routed_count"] = int(summary.get("nfr_routed_count") or 0) + int(routed_early_count or 0)
+    current_stories, late_derived = separate_nfr_candidates(
+        current_stories,
+        allowed_journeys=set(core_journeys or []),
+        constraints=list(af_constraints or []),
+    )
+    if late_derived:
+        current_derived = _merge_dedup_derived_nfrs(current_derived, late_derived)
+        summary["nfr_late_separations"] = int(summary.get("nfr_late_separations") or 0) + len(late_derived)
+    current_stories, current_derived, final_routed_count, final_nfr_leak_count = _finalize_nfr_cleanup(
+        stories=current_stories,
+        derived_nfrs=current_derived,
+        allowed_journeys=set(core_journeys or []),
+        constraints=list(af_constraints or []),
+    )
+    summary["final_nfr_routed_count"] = int(final_routed_count or 0)
+    summary["final_nfr_leak_count"] = int(final_nfr_leak_count or 0)
+
+    # 2) Malformed repair/router.
+    current_stories, routed_unstable, dropped_unstable_count = _drop_or_route_unstable_stories(
+        current_stories,
+        allowed_personas=allowed_personas,
+        domain=canon_domain,
+        dropped_records=dropped_malformed,
+    )
+    current_derived = _merge_dedup_derived_nfrs(current_derived, routed_unstable)
+    summary["malformed_story_dropped_count"] = int(summary.get("malformed_story_dropped_count") or 0) + int(dropped_unstable_count or 0)
+
+    # 3) Flow-coherence repair/split.
+    current_stories, coherence_backlog, flow_coherence_summary, dropped_coherence = _flow_coherence_guard(
+        stories=current_stories,
+        required_flows=required_flows,
+        allowed_personas=allowed_personas,
+        domain=canon_domain,
+    )
+
+    # 4) Recompute post-cleanup truth (coverage + journeys).
+    coverage_after_cleanup = _flow_coverage_summary(current_stories, required_flows, domain=canon_domain)
+    final_journeys_after_cleanup = sorted(
+        {
+            str(s.get("journey") or "").strip()
+            for s in list(current_stories or [])
+            if str(s.get("journey") or "").strip()
+        }
+    )
+    missing_journeys_after_cleanup = [j for j in list(core_journeys or []) if j not in set(final_journeys_after_cleanup)]
+    missing_flows_after_cleanup = list(coverage_after_cleanup.get("missing_flows") or [])
+    missing_flow_norms_after_cleanup = {
+        _normalize_primary_flow(str(x or ""))
+        for x in list(missing_flows_after_cleanup or [])
+        if str(x or "").strip()
+    }
+
+    by_flow_norm: dict[str, dict[str, Any]] = {
+        _normalize_primary_flow(str(rec.get("flow") or "")): dict(rec)
+        for rec in list(required_flows or [])
+        if _normalize_primary_flow(str(rec.get("flow") or ""))
+    }
+    must_norms = {
+        _normalize_primary_flow(str(x or ""))
+        for x in list(get_must_be_standalone_flows(canon_domain))
+        if str(x or "").strip()
+    }
+
+    # 5) Journey injection (missing journeys only): deterministic representative flow selection.
+    inject_required: list[dict[str, Any]] = []
+    inject_seen: set[tuple[str, str]] = set()
+
+    def _queue_repair_record(row: dict[str, Any], reason: str) -> None:
+        flow_norm = _normalize_primary_flow(str(row.get("flow") or ""))
+        journey = str(row.get("journey") or "").strip()
+        if not flow_norm or not journey:
+            return
+        key = (flow_norm, journey)
+        if key in inject_seen:
+            return
+        inject_seen.add(key)
+        rec = dict(row)
+        rec["force_keep_reason"] = reason
+        inject_required.append(rec)
+
+    for journey in list(missing_journeys_after_cleanup or []):
+        rep = _pick_representative_flow_for_journey(
+            journey=journey,
+            required_flows=required_flows,
+            missing_flow_norms=missing_flow_norms_after_cleanup,
+        )
+        if rep:
+            _queue_repair_record(rep, "journey_repair")
+
+    # 6) Scoped flow injection:
+    # always enforce critical and must-standalone; normal flows only from missing-journey representatives.
+    for row in list(coverage_after_cleanup.get("coverage_by_flow") or []):
+        flow = str(row.get("flow") or "").strip()
+        if not flow:
+            continue
+        flow_norm = _normalize_primary_flow(flow)
+        cov_type = str(row.get("coverage_type") or "")
+        priority = str(row.get("priority") or "supporting")
+        base = dict(by_flow_norm.get(flow_norm) or {})
+        if not base:
+            continue
+        if priority == "critical" and cov_type != "standalone_story":
+            _queue_repair_record(base, "flow_repair")
+        if flow_norm in must_norms and cov_type != "standalone_story":
+            _queue_repair_record(base, "must_standalone")
+    for rec in list(coherence_backlog or []):
+        flow_norm = _normalize_primary_flow(str(rec.get("flow") or ""))
+        if not flow_norm:
+            continue
+        if flow_norm in must_norms:
+            _queue_repair_record(rec, "must_standalone")
+        elif str(rec.get("priority") or "supporting") == "critical":
+            _queue_repair_record(rec, "flow_repair")
+
+    # Hospital portal-read flows are required completeness signals in practice.
+    if canon_domain == "hospital":
+        always_include_norms = {
+            _normalize_primary_flow("view lab reports"),
+            _normalize_primary_flow("view prescriptions"),
+        }
+        for norm in sorted(always_include_norms):
+            if not norm or norm not in missing_flow_norms_after_cleanup:
+                continue
+            row = by_flow_norm.get(norm)
+            if row:
+                _queue_repair_record(row, "flow_repair")
+
+    pre_inject_len = len(current_stories)
+    if inject_required:
+        current_stories, _injection_coverage, post_trim_created = _complete_missing_flows_with_repair_stories(
+            stories=current_stories,
+            required_flows=inject_required,
+            allowed_personas=allowed_personas,
+            target_story_count=None,
+            core_journeys=core_journeys,
+            context_pack=context_pack,
+            journey_catalog=journey_catalog,
+        )
+        flow_repair_story_count = int(flow_repair_story_count or 0) + int(post_trim_created or 0)
+
+    injected_slice = [dict(s) for s in list(current_stories or [])[pre_inject_len:]]
+    injected_flows_count = len(injected_slice)
+    injected_journeys_count = len(
+        {
+            str(s.get("journey") or "").strip()
+            for s in list(injected_slice or [])
+            if _story_force_keep_reason(s) == "journey_repair"
+            and str(s.get("journey") or "").strip()
+        }
+    )
+
+    # 7) Persona/journey validation for injected stories only.
+    if injected_slice:
+        validated_injected: list[dict[str, Any]] = []
+        for row in list(injected_slice or []):
+            fixed, polish_delta = _polish_af_story(
+                row,
+                allowed_personas=allowed_personas,
+                governance_restricted_prescription_roles=set(governance_restricted_roles or set()),
+                domain=canon_domain,
+            )
+            fixed = _with_repair_metadata(fixed, force_keep_reason=_story_force_keep_reason(row))
+            validated_injected.append(fixed)
+            for key in list(summary.keys()):
+                if key in polish_delta:
+                    summary[key] = int(summary.get(key) or 0) + int(polish_delta.get(key) or 0)
+        validated_injected, _inj_override_rewrites = _rebind_story_journeys_from_flow_overrides(
+            validated_injected,
+            allowed_personas=allowed_personas,
+            domain=canon_domain,
+        )
+        final_journey_override_rewrites += int(_inj_override_rewrites or 0)
+        (
+            validated_injected,
+            _inj_contract_errors,
+            _inj_contract_repairs,
+            _inj_contract_replacements,
+            _inj_contract_debug,
+        ) = _finalize_af_journey_contract(
+            stories=validated_injected,
+            core_journeys=core_journeys,
+            journey_catalog=journey_catalog,
+            allowed_personas=allowed_personas,
+            domain=canon_domain,
+        )
+        final_journey_contract_errors.extend(list(_inj_contract_errors or []))
+        final_journey_contract_repairs.extend(list(_inj_contract_repairs or []))
+        final_journey_contract_replacements.extend(list(_inj_contract_replacements or []))
+        final_journey_contract_debug.extend(list(_inj_contract_debug or []))
+        current_stories = list(current_stories or [])[:pre_inject_len] + validated_injected
+
+    # 8) Final dedup (force-keep aware).
+    current_stories, final_duplicate_summary = _collapse_duplicate_stories(current_stories)
+
+    # 9) Final hard checks and diagnostics.
+    current_stories, terminal_derived, terminal_routed_count = _route_nfr_stories(current_stories)
+    current_derived = _merge_dedup_derived_nfrs(current_derived, terminal_derived)
+    summary["final_nfr_routed_count"] = int(summary.get("final_nfr_routed_count") or 0) + int(terminal_routed_count or 0)
+    current_stories, current_derived, terminal_final_routed, terminal_leak_count = _finalize_nfr_cleanup(
+        stories=current_stories,
+        derived_nfrs=current_derived,
+        allowed_journeys=set(core_journeys or []),
+        constraints=list(af_constraints or []),
+    )
+    summary["final_nfr_routed_count"] = int(summary.get("final_nfr_routed_count") or 0) + int(terminal_final_routed or 0)
+    summary["final_nfr_leak_count"] = int(terminal_leak_count or 0)
+
+    flow_coverage_post = _flow_coverage_summary(current_stories, required_flows, domain=canon_domain)
+    flow_coverage_post["repair_story_count"] = int(flow_repair_story_count or 0)
+    summary["must_be_standalone_repairs"] = _count_must_be_standalone_repairs(
+        before=flow_coverage_pre,
+        after=flow_coverage_post,
+        required_flows=required_flows,
+        domain=canon_domain,
+    )
+    flow_stability_summary = _build_flow_stability_summary(
+        required_flows=required_flows,
+        coverage=flow_coverage_post,
+    )
+    final_journeys = sorted(
+        {
+            str(s.get("journey") or "").strip()
+            for s in list(current_stories or [])
+            if str(s.get("journey") or "").strip()
+        }
+    )
+    critical_missing_final = list(flow_stability_summary.get("critical_missing") or [])
+    final_hard_pass = _evaluate_af_final_hard_pass(
+        core_journeys=core_journeys,
+        final_journeys=final_journeys,
+        critical_missing_flows=critical_missing_final,
+        final_story_count=len(list(current_stories or [])),
+        flow_stability_summary=flow_stability_summary,
+        story_polish_summary=summary,
+        dropped_malformed_stories=dropped_malformed + dropped_coherence,
+    )
+
+    return {
+        "stories": current_stories,
+        "derived_nfrs": current_derived,
+        "story_polish_summary": summary,
+        "flow_coverage_post": flow_coverage_post,
+        "flow_stability_summary": flow_stability_summary,
+        "final_hard_pass": final_hard_pass,
+        "dropped_malformed_stories": dropped_malformed + dropped_coherence,
+        "flow_coherence_summary": flow_coherence_summary,
+        "flow_repair_story_count": int(flow_repair_story_count or 0),
+        "duplicate_summary": final_duplicate_summary,
+        "journey_override_rewrites": int(final_journey_override_rewrites or 0),
+        "journey_contract_errors": list(final_journey_contract_errors or []),
+        "journey_contract_repairs": list(final_journey_contract_repairs or []),
+        "journey_contract_replacements": list(final_journey_contract_replacements or []),
+        "journey_contract_debug": list(final_journey_contract_debug or []),
+        "missing_journeys_after_cleanup": list(missing_journeys_after_cleanup or []),
+        "missing_journeys_after_cleanup_count": int(len(list(missing_journeys_after_cleanup or []))),
+        "missing_flows_after_cleanup": list(missing_flows_after_cleanup or []),
+        "missing_flows_after_cleanup_count": int(len(list(missing_flows_after_cleanup or []))),
+        "injected_journeys_count": int(injected_journeys_count or 0),
+        "injected_flows_count": int(injected_flows_count or 0),
+        "force_keep_counts": _force_keep_counts(current_stories),
+    }
 
 
 async def run_business_analyst_agent_af(
@@ -3020,6 +4379,16 @@ async def run_business_analyst_agent_af(
 ) -> AgentResult:
     brief_d = dict(brief or {})
     _core_journeys: list[str] = list((context_pack or {}).get("core_journeys") or [])
+    canon_domain = canonical_ba_domain(
+        (context_pack or {}).get("domain")
+        or (domain_pack or {}).get("domain_id")
+        or (domain_pack or {}).get("domain")
+        or brief_d.get("domain_hint")
+    )
+    _governance_restricted_roles = _extract_prescription_write_restricted_roles(
+        agent_kit,
+        domain=canon_domain,
+    )
 
     if af_mock_mode():
         # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
@@ -3082,6 +4451,7 @@ async def run_business_analyst_agent_af(
                 core_journeys=_core_journeys,
                 journey_catalog=build_ba_journey_catalog(context_pack, rich_capabilities),
                 allowed_personas=_mock_allowed_personas,
+                domain=canon_domain,
             )
         )
         _mock_story_polish_summary = {
@@ -3099,13 +4469,23 @@ async def run_business_analyst_agent_af(
             "ac_repairs": 0,
             "business_value_repairs": 0,
             "bad_pattern_unrepaired": 0,
+            "governance_rewrites": 0,
+            "persona_policy_rewrites": 0,
+            "ac_actor_rewrites": 0,
+            "persona_fullfield_repairs": 0,
+            "nfr_routed_count": 0,
+            "nfr_late_separations": 0,
+            "malformed_story_dropped_count": 0,
+            "must_be_standalone_repairs": 0,
+            "journey_override_rewrites": 0,
         }
         _mock_polished: list[dict[str, Any]] = []
         for _s in list(_mock_stories or []):
             _p, _sum = _polish_af_story(
                 _s,
                 allowed_personas=_mock_allowed_personas,
-                domain=str((context_pack or {}).get("domain") or "").strip().lower() or None,
+                governance_restricted_prescription_roles=_governance_restricted_roles,
+                domain=canon_domain,
             )
             _mock_polished.append(_p)
             for _k in list(_mock_story_polish_summary.keys()):
@@ -3121,6 +4501,12 @@ async def run_business_analyst_agent_af(
                     "quality_passed": True,
                     "fallback_applied": False,
                     "fallback_reason": None,
+                    "story_target_mode": "coverage_driven",
+                    "story_target_min": 0,
+                    "story_target_recommended": 0,
+                    "story_soft_cap": _coerce_positive_int(max_stories if max_stories is not None else brief_d.get("max_stories")),
+                    "story_final_count": len(_mock_stories),
+                    "story_absolute_safety_cap": ABSOLUTE_SAFETY_CAP,
                     "quality_signals": {},
                     "quality_score": 1.0,
                     "critical_failures": [],
@@ -3148,6 +4534,14 @@ async def run_business_analyst_agent_af(
                         "critical_flow_story_repairs": 0,
                     },
                     "story_polish_summary": _mock_story_polish_summary,
+                    "flow_coherence_summary": {"checked": 0, "repaired": 0, "dropped": 0, "split_created": 0},
+                    "missing_journeys_after_cleanup": [],
+                    "missing_journeys_after_cleanup_count": 0,
+                    "missing_flows_after_cleanup": [],
+                    "missing_flows_after_cleanup_count": 0,
+                    "injected_journeys_count": 0,
+                    "injected_flows_count": 0,
+                    "force_keep_counts": {"must_standalone": 0, "journey_repair": 0, "flow_repair": 0},
                     "ba_af_duplicate_summary": {
                         "duplicates_found": 0,
                         "duplicates_collapsed": 0,
@@ -3180,11 +4574,19 @@ async def run_business_analyst_agent_af(
     _rag_ids: list[str] = [str(h.get("id")) for h in (rag_hits or []) if h.get("id")]
     _rag_hits = list(rag_hits or [])
     _journey_catalog = build_ba_journey_catalog(context_pack, rich_capabilities)
+    _required_flows = _build_required_flow_catalog(
+        rich_capabilities,
+        _journey_catalog,
+        domain=canon_domain,
+    )
+    _soft_cap = _coerce_positive_int(max_stories if max_stories is not None else brief_d.get("max_stories"))
+    _story_target_meta = _coverage_target(
+        _required_flows,
+        _core_journeys,
+        soft_cap=_soft_cap,
+        absolute_safety_cap=ABSOLUTE_SAFETY_CAP,
+    )
     _n_journeys = max(len(_core_journeys), 6)
-    # Cap target so LLM output fits in context window without truncation.
-    # 2 per journey, min 12, cap 30 (was 20 - raised after confirming 27-story
-    # outputs parse cleanly without EOF truncation on gpt-4o).
-    _target_stories = min(max(_n_journeys * 2, 12), 30)
     _dp_journey: str = str((domain_pack or {}).get("journey") or "").strip().lower()
 
     # ?? Diagnostic trace: log exactly what BA receives (always useful) ?????????
@@ -3205,7 +4607,11 @@ async def run_business_analyst_agent_af(
             "domain": (context_pack or {}).get("domain"),
             "dp_journey": _dp_journey,
             "context_pack_keys": sorted((context_pack or {}).keys()),
-            "target_stories": _target_stories,
+            "story_target_mode": _story_target_meta.get("mode"),
+            "story_target_min": int(_story_target_meta.get("target_min") or 0),
+            "story_target_recommended": int(_story_target_meta.get("target_recommended") or 0),
+            "story_soft_cap": _story_target_meta.get("target_soft_cap"),
+            "story_target_generation_limit": int(_story_target_meta.get("target_final_generation_limit") or 0),
         },
         node_id=node_id,
     )
@@ -3226,12 +4632,14 @@ async def run_business_analyst_agent_af(
         "Return ONLY valid JSON matching this exact JSON Schema. No prose, no markdown, no code fences.\n"
         f"Schema: {_schema_json}\n\n"
         "## COVERAGE CONTRACT (MANDATORY - failure = invalid output)\n"
-        f"1. Generate exactly {_target_stories} stories total.\n"
+        "1. Generate coverage-driven stories (not an exact fixed count).\n"
         f"2. Every story MUST have a 'journey' field set to one of the canonical journey IDs below.\n"
         f"3. Distribute stories ACROSS ALL {_n_journeys} journeys - at most 3 stories per journey.\n"
-        "4. Each story MUST use a different 'persona' from the personas list where possible.\n"
-        "5. NEVER use domain_pack.journey ('labs' etc.) as the sole journey - use context_pack.core_journeys.\n"
-        "6. The `persona` field MUST exactly match the role in 'As a <persona>, I want...' in the `story` field.\n"
+        "4. Cover all required flows and keep all critical flows as standalone stories.\n"
+        f"5. Keep story count under safety limit {_story_target_meta['target_final_generation_limit']}.\n"
+        "6. Each story MUST use a different 'persona' from the personas list where possible.\n"
+        "7. NEVER use domain_pack.journey ('labs' etc.) as the sole journey - use context_pack.core_journeys.\n"
+        "8. The `persona` field MUST exactly match the role in 'As a <persona>, I want...' in the `story` field.\n"
         "   e.g. story='As a Lab Technician, I want...' -> persona='Lab Technician' (not 'Doctor' or 'User').\n\n"
         "## REQUIRED JOURNEY COVERAGE (MANDATORY)\n"
         "You must produce at least one story for each required journey listed below.\n"
@@ -3292,7 +4700,7 @@ async def run_business_analyst_agent_af(
         "  ? 'Is displayed clearly'                ? 'Is shown correctly'\n"
         "Instead write measurable outcomes with conditions, actors, and state changes.\n"
         "\n## LENGTH GUARD (CRITICAL \u2014 HARD LIMITS)\n"
-        f"TOTAL JSON output MUST be under 60000 characters. Maximum {_target_stories} stories.\n"
+        f"TOTAL JSON output MUST be under 60000 characters. Maximum {_story_target_meta['target_final_generation_limit']} stories.\n"
         "Each story: objective \u2264 15 words; flow: EXACTLY 3 steps each \u2264 10 words; "
         "ac: EXACTLY 3 criteria each 8-16 words; tags: max 3 items.\n"
         "Exceeding these limits WILL cause parse failure. Compact output is mandatory.\n"
@@ -3307,7 +4715,11 @@ async def run_business_analyst_agent_af(
         f"key_personas ({len(_personas)}): {_personas}\n"
         f"required_journeys: {_core_journeys}\n"
         f"rag_hit_ids ({len(_rag_ids)}): {_rag_ids[:10]}\n"
-        f"target_stories: {_target_stories}"
+        f"story_target_mode: {_story_target_meta['mode']}\n"
+        f"story_target_min: {_story_target_meta['target_min']}\n"
+        f"story_target_recommended: {_story_target_meta['target_recommended']}\n"
+        f"story_soft_cap: {_story_target_meta['target_soft_cap']}\n"
+        f"story_target_generation_limit: {_story_target_meta['target_final_generation_limit']}"
     )
     messages = [
         {"role": "system", "content": instructions},
@@ -3402,7 +4814,7 @@ async def run_business_analyst_agent_af(
         + [r for r in (rich_roles or []) if r]
         + [r for r in _roles_from_agent_kit(agent_kit) if r]
     ))
-    _domain_id = str((context_pack or {}).get("domain") or "").strip() or None
+    _domain_id = canon_domain
     _journey_seen: dict[str, int] = {}
     _persona_out_of_set = 0
     _journey_persona_rewrites = 0
@@ -3411,6 +4823,21 @@ async def run_business_analyst_agent_af(
         for _s in stories_list:
             _journey = str(_s.get("journey") or "").strip()
             _raw_persona = str(_s.get("persona") or "").strip()
+            _flow_refs = [str(x).strip() for x in list(_s.get("selected_flow_refs") or []) if str(x).strip()]
+            _primary_flow = _flow_refs[0] if _flow_refs else str(_s.get("primary_action") or "").replace("_", " ").strip()
+            _flow_preferred = ""
+            if _primary_flow:
+                _flow_rule = get_flow_persona_rule(canon_domain, _primary_flow)
+                _flow_pref_raw = str(_flow_rule.get("preferred") or "").strip()
+                if _flow_pref_raw:
+                    _flow_pref_resolved, _fp_mapped, _fp_reason = resolve_persona_to_canonical(
+                        raw_role=_flow_pref_raw,
+                        allowed_roles=sorted(_allowed_personas),
+                        domain_id=_domain_id,
+                    )
+                    _ = _fp_mapped, _fp_reason
+                    if _flow_pref_resolved in _allowed_personas:
+                        _flow_preferred = _flow_pref_resolved
             _resolved, _mapped, _reason = resolve_persona_to_canonical(
                 raw_role=_raw_persona,
                 allowed_roles=sorted(_allowed_personas),
@@ -3418,15 +4845,23 @@ async def run_business_analyst_agent_af(
             )
             if _resolved not in _allowed_personas:
                 _persona_out_of_set += 1
-                _allowed_for_j = _journey_allowed_personas_for_af(_journey, _allowed_personas)
-                _idx = _journey_seen.get(_journey, 0)
-                _resolved = _allowed_for_j[_idx % len(_allowed_for_j)] if _allowed_for_j else _allowed_personas[0]
+                if _flow_preferred:
+                    _resolved = _flow_preferred
+                else:
+                    _allowed_for_j = _journey_allowed_personas_for_af(_journey, _allowed_personas, domain=canon_domain)
+                    _idx = _journey_seen.get(_journey, 0)
+                    _resolved = _allowed_for_j[_idx % len(_allowed_for_j)] if _allowed_for_j else _allowed_personas[0]
 
-            _allowed_for_j = _journey_allowed_personas_for_af(_journey, _allowed_personas)
+            _allowed_for_j = _journey_allowed_personas_for_af(_journey, _allowed_personas, domain=canon_domain)
             if _allowed_for_j and _resolved not in _allowed_for_j:
-                _idx = _journey_seen.get(_journey, 0)
-                _resolved = _allowed_for_j[_idx % len(_allowed_for_j)]
-                _journey_persona_rewrites += 1
+                if _flow_preferred:
+                    if _resolved != _flow_preferred:
+                        _resolved = _flow_preferred
+                        _journey_persona_rewrites += 1
+                else:
+                    _idx = _journey_seen.get(_journey, 0)
+                    _resolved = _allowed_for_j[_idx % len(_allowed_for_j)]
+                    _journey_persona_rewrites += 1
 
             _s["persona"] = _resolved
             _journey_seen[_journey] = _journey_seen.get(_journey, 0) + 1
@@ -3441,7 +4876,7 @@ async def run_business_analyst_agent_af(
                 _current = str(_s.get("persona") or "")
                 if _counts.get(_current, 0) <= 1:
                     continue
-                _allowed_for_j = _journey_allowed_personas_for_af(_journey, _allowed_personas)
+                _allowed_for_j = _journey_allowed_personas_for_af(_journey, _allowed_personas, domain=canon_domain)
                 if _missing in _allowed_for_j:
                     _s["persona"] = _missing
                     _counts[_current] = max(0, _counts.get(_current, 0) - 1)
@@ -3499,6 +4934,7 @@ async def run_business_analyst_agent_af(
             rag_hits=_rag_hits,
             rag_hit_ids=_rag_ids,
             allowed_personas=_allowed_personas,
+            domain=canon_domain,
         )
 
         for _idx, _s in enumerate(stories_list):
@@ -3508,14 +4944,37 @@ async def run_business_analyst_agent_af(
             if _core_journeys and str(_s.get("journey") or "").strip() not in _core_journeys:
                 _s["journey"] = _core_journeys[_idx % len(_core_journeys)]
             if _allowed_personas:
-                _allowed_for_j = _journey_allowed_personas_for_af(str(_s.get("journey") or ""), _allowed_personas)
+                _allowed_for_j = _journey_allowed_personas_for_af(
+                    str(_s.get("journey") or ""),
+                    _allowed_personas,
+                    domain=canon_domain,
+                )
                 _persona = str(_s.get("persona") or "").strip()
                 if _persona not in _allowed_for_j:
-                    _s["persona"] = _allowed_for_j[_idx % len(_allowed_for_j)] if _allowed_for_j else _allowed_personas[0]
+                    _flow_refs = [str(x).strip() for x in list(_s.get("selected_flow_refs") or []) if str(x).strip()]
+                    _primary_flow = _flow_refs[0] if _flow_refs else str(_s.get("primary_action") or "").replace("_", " ").strip()
+                    _flow_preferred = ""
+                    if _primary_flow:
+                        _flow_rule = get_flow_persona_rule(canon_domain, _primary_flow)
+                        _flow_pref_raw = str(_flow_rule.get("preferred") or "").strip()
+                        if _flow_pref_raw:
+                            _flow_pref_resolved, _fp_mapped, _fp_reason = resolve_persona_to_canonical(
+                                raw_role=_flow_pref_raw,
+                                allowed_roles=sorted(_allowed_personas),
+                                domain_id=_domain_id,
+                            )
+                            _ = _fp_mapped, _fp_reason
+                            if _flow_pref_resolved in _allowed_personas:
+                                _flow_preferred = _flow_pref_resolved
+                    if _flow_preferred:
+                        _s["persona"] = _flow_preferred
+                    else:
+                        _s["persona"] = _allowed_for_j[_idx % len(_allowed_for_j)] if _allowed_for_j else _allowed_personas[0]
             stories_list[_idx] = _repair_story_shape_for_journey(
                 _s,
                 journey=str(_s.get("journey") or ""),
                 persona=str(_s.get("persona") or ""),
+                domain=canon_domain,
             )
 
         _j_counts = {}
@@ -3627,7 +5086,7 @@ async def run_business_analyst_agent_af(
 
     # Step 3c: Ground every story in evidence and enrich traceability hooks.
     stories_list = [_attach_story_evidence(_s, _rag_hits, k=3) for _s in stories_list]
-    stories_list = [_ensure_story_trace_hints(_s) for _s in stories_list]
+    stories_list = [_ensure_story_trace_hints(_s, domain=canon_domain) for _s in stories_list]
 
     # Step 3d: Lightweight AF self-check and deterministic repair before return.
     _af_checks_pre = _build_af_checks(stories_list, _required_journeys)
@@ -3640,6 +5099,7 @@ async def run_business_analyst_agent_af(
             rag_hits=_rag_hits,
             rag_hit_ids=_rag_ids,
             allowed_personas=_allowed_personas,
+            domain=canon_domain,
         )
         _j_counts = {}
         _capped = []
@@ -3651,7 +5111,7 @@ async def run_business_analyst_agent_af(
         stories_list = _canonicalize_stories(_capped, max_stories=len(_capped) + 1)
 
     stories_list = [_attach_story_evidence(_s, _rag_hits, k=3) for _s in stories_list]
-    stories_list = [_ensure_story_trace_hints(_s) for _s in stories_list]
+    stories_list = [_ensure_story_trace_hints(_s, domain=canon_domain) for _s in stories_list]
     _af_checks_post = _build_af_checks(stories_list, _required_journeys)
 
     await emit_trace(
@@ -3683,7 +5143,11 @@ async def run_business_analyst_agent_af(
         _af_fallback_reason = "af_trace_incomplete"
 
     # Step 3e: Sprint 5F â€” anchor to capabilities, enforce quota, repair generic stories.
-    _cap_journey_map = _build_capability_journey_map(rich_capabilities, _journey_catalog)
+    _cap_journey_map = _build_capability_journey_map(
+        rich_capabilities,
+        _journey_catalog,
+        domain=canon_domain,
+    )
     _stories_before_5f = [dict(s) for s in stories_list]  # snapshot for genericity summary
 
     if _cap_journey_map:
@@ -3697,9 +5161,9 @@ async def run_business_analyst_agent_af(
             for _cap_name in _missing_caps:
                 _cap_info = _cap_by_name.get(_cap_name)
                 if _cap_info and _cap_info.get("journey_id"):
-                    _fallback = _story_from_capability(_cap_info, _allowed_personas)
+                    _fallback = _story_from_capability(_cap_info, _allowed_personas, domain=canon_domain)
                     _fallback = _attach_story_evidence(_fallback, _rag_hits, k=2)
-                    _fallback = _ensure_story_trace_hints(_fallback)
+                    _fallback = _ensure_story_trace_hints(_fallback, domain=canon_domain)
                     stories_list.append(_fallback)
 
     # 3e-iii: score every story and attach genericity_flags
@@ -3718,15 +5182,15 @@ async def run_business_analyst_agent_af(
         _s["genericity_flags"] = _spec_flags
 
     # Step 3e.1: flow-level coverage completion from rich capability selected/custom flows.
-    _required_flows = _build_required_flow_catalog(rich_capabilities, _journey_catalog)
-    _flow_coverage_pre = _flow_coverage_summary(stories_list, _required_flows)
+    _flow_coverage_pre = _flow_coverage_summary(stories_list, _required_flows, domain=canon_domain)
     stories_list, _flow_coverage_post, _critical_flow_story_repairs = _complete_missing_flows_with_repair_stories(
         stories=stories_list,
         required_flows=_required_flows,
         allowed_personas=_allowed_personas,
-        target_story_count=int(max_stories or _target_stories),
+        target_story_count=int(_story_target_meta.get("trim_target") or 0),
         core_journeys=_core_journeys,
         context_pack=context_pack,
+        journey_catalog=_journey_catalog,
     )
     _flow_repair_story_count = int(_flow_coverage_post.get("repair_story_count") or 0)
     if int(_flow_coverage_post.get("repair_story_count") or 0) > 0:
@@ -3747,13 +5211,14 @@ async def run_business_analyst_agent_af(
     # Keep specificity/genericity aligned to post-repair text.
     stories_list = [_repair_generic_story(_s) for _s in stories_list]
     stories_list = [_attach_story_evidence(_s, _rag_hits, k=3) for _s in stories_list]
-    stories_list = [_ensure_story_trace_hints(_s) for _s in stories_list]
+    stories_list = [_ensure_story_trace_hints(_s, domain=canon_domain) for _s in stories_list]
     _final_polished: list[dict[str, Any]] = []
     for _s in list(stories_list or []):
         _p, _ = _polish_af_story(
             _s,
             allowed_personas=_allowed_personas,
-            domain=str((context_pack or {}).get("domain") or "").strip().lower() or None,
+            governance_restricted_prescription_roles=_governance_restricted_roles,
+            domain=canon_domain,
         )
         _final_polished.append(_p)
     stories_list = _final_polished
@@ -3761,6 +5226,12 @@ async def run_business_analyst_agent_af(
         _spec_score, _spec_flags = score_story_specificity(_s)
         _s["specificity_score"] = _spec_score
         _s["genericity_flags"] = _spec_flags
+
+    stories_list, _journey_override_rewrites = _rebind_story_journeys_from_flow_overrides(
+        stories_list,
+        allowed_personas=_allowed_personas,
+        domain=canon_domain,
+    )
 
     # Step 3f: final AF source contract gate. No non-canonical journey may
     # leave the AF agent, even if late repairs introduced capability labels.
@@ -3775,6 +5246,7 @@ async def run_business_analyst_agent_af(
         core_journeys=_core_journeys,
         journey_catalog=_journey_catalog,
         allowed_personas=_allowed_personas,
+        domain=canon_domain,
     )
     if _journey_contract_errors or _journey_contract_repairs or _journey_contract_replacements:
         await emit_trace(
@@ -3793,6 +5265,22 @@ async def run_business_analyst_agent_af(
             node_id=node_id,
         )
 
+    _surgery_flow_rewrites = 0
+    _surgery_repaired: list[dict[str, Any]] = []
+    for _s in list(stories_list or []):
+        _fixed_surgery, _did_rewrite = _repair_surgery_story_if_generic(
+            _s,
+            allowed_personas=_allowed_personas,
+            domain=canon_domain,
+        )
+        _surgery_repaired.append(_fixed_surgery)
+        _surgery_flow_rewrites += int(_did_rewrite or 0)
+    stories_list = _surgery_repaired
+
+    # Hard AF-side NFR routing gate before final polish persistence.
+    stories_list, _routed_nfrs_early, _nfr_routed_count = _route_nfr_stories(stories_list)
+    _af_derived_nfrs = _merge_dedup_derived_nfrs(_af_derived_nfrs, _routed_nfrs_early)
+
     _story_polish_summary = {
         "titles_repaired": 0,
         "personas_repaired": 0,
@@ -3808,31 +5296,107 @@ async def run_business_analyst_agent_af(
         "ac_repairs": 0,
         "business_value_repairs": 0,
         "bad_pattern_unrepaired": 0,
+        "governance_rewrites": 0,
+        "persona_policy_rewrites": 0,
+        "ac_actor_rewrites": 0,
+        "persona_fullfield_repairs": 0,
+        "nfr_routed_count": int(_nfr_routed_count or 0),
+        "nfr_late_separations": 0,
+        "final_nfr_routed_count": 0,
+        "final_nfr_leak_count": 0,
+        "malformed_story_dropped_count": 0,
+        "must_be_standalone_repairs": 0,
+        "journey_override_rewrites": int(_journey_override_rewrites or 0),
+        "surgery_flow_rewrites": int(_surgery_flow_rewrites or 0),
     }
     _polished_stories: list[dict[str, Any]] = []
     for _s in list(stories_list or []):
         _polished, _summary = _polish_af_story(
             _s,
             allowed_personas=_allowed_personas,
-            domain=str((context_pack or {}).get("domain") or "").strip().lower() or None,
+            governance_restricted_prescription_roles=_governance_restricted_roles,
+            domain=canon_domain,
         )
         _polished_stories.append(_polished)
         for _k in list(_story_polish_summary.keys()):
             _story_polish_summary[_k] += int(_summary.get(_k) or 0)
     stories_list = _polished_stories
 
-    stories_list, _ba_af_duplicate_summary = _collapse_duplicate_stories(stories_list)
-    stories_list = _priority_trim_stories(
+    _terminal_cleanup = _terminal_af_cleanup(
         stories=stories_list,
+        derived_nfrs=_af_derived_nfrs,
+        story_polish_summary=_story_polish_summary,
         required_flows=_required_flows,
-        target_story_count=int(max_stories or _target_stories),
+        flow_coverage_pre=_flow_coverage_pre,
+        flow_repair_story_count=_flow_repair_story_count,
+        allowed_personas=_allowed_personas,
+        core_journeys=_core_journeys,
+        context_pack=context_pack,
+        journey_catalog=_journey_catalog,
+        af_constraints=_af_constraints,
+        governance_restricted_roles=_governance_restricted_roles,
+        domain=canon_domain,
     )
-    _flow_coverage_post = _flow_coverage_summary(stories_list, _required_flows)
-    _flow_coverage_post["repair_story_count"] = int(_flow_repair_story_count or 0)
-    _ba_af_flow_stability_summary = _build_flow_stability_summary(
-        required_flows=_required_flows,
-        coverage=_flow_coverage_post,
+    stories_list = list(_terminal_cleanup.get("stories") or [])
+    _af_derived_nfrs = list(_terminal_cleanup.get("derived_nfrs") or [])
+    _story_polish_summary = dict(_terminal_cleanup.get("story_polish_summary") or _story_polish_summary)
+    _flow_coverage_post = dict(_terminal_cleanup.get("flow_coverage_post") or {})
+    _ba_af_flow_stability_summary = dict(_terminal_cleanup.get("flow_stability_summary") or {})
+    _af_final_hard_pass = dict(_terminal_cleanup.get("final_hard_pass") or {})
+    _dropped_malformed_stories = list(_terminal_cleanup.get("dropped_malformed_stories") or [])
+    _ba_af_duplicate_summary = dict(_terminal_cleanup.get("duplicate_summary") or {})
+    _flow_repair_story_count = int(_terminal_cleanup.get("flow_repair_story_count") or _flow_repair_story_count)
+    _journey_override_rewrites = int(_terminal_cleanup.get("journey_override_rewrites") or _journey_override_rewrites)
+    _journey_contract_errors = list(_terminal_cleanup.get("journey_contract_errors") or _journey_contract_errors)
+    _journey_contract_repairs = list(_terminal_cleanup.get("journey_contract_repairs") or _journey_contract_repairs)
+    _journey_contract_replacements = list(_terminal_cleanup.get("journey_contract_replacements") or _journey_contract_replacements)
+    _journey_contract_debug = list(_terminal_cleanup.get("journey_contract_debug") or _journey_contract_debug)
+    _flow_coherence_summary = dict(_terminal_cleanup.get("flow_coherence_summary") or {})
+    _missing_journeys_after_cleanup = list(_terminal_cleanup.get("missing_journeys_after_cleanup") or [])
+    _missing_journeys_after_cleanup_count = int(
+        _terminal_cleanup.get("missing_journeys_after_cleanup_count") or len(_missing_journeys_after_cleanup)
     )
+    _missing_flows_after_cleanup = list(_terminal_cleanup.get("missing_flows_after_cleanup") or [])
+    _missing_flows_after_cleanup_count = int(
+        _terminal_cleanup.get("missing_flows_after_cleanup_count") or len(_missing_flows_after_cleanup)
+    )
+    _injected_journeys_count = int(_terminal_cleanup.get("injected_journeys_count") or 0)
+    _injected_flows_count = int(_terminal_cleanup.get("injected_flows_count") or 0)
+    _force_keep_counts = dict(_terminal_cleanup.get("force_keep_counts") or {})
+
+    if not bool(_af_final_hard_pass.get("passed")):
+        _hard_errors = list(_af_final_hard_pass.get("errors") or [])
+        _af_fallback_reason = _af_fallback_reason or (_hard_errors[0] if _hard_errors else "af_quality_failed")
+        logger.warning(
+            "[BA][AF][HARD_PASS_FAILED] errors=%s critical_missing=%s malformed_story_dropped_count=%d final_nfr_leak_count=%d dropped_story_ids=%s",
+            ",".join(_hard_errors) or "none",
+            ",".join(list(_af_final_hard_pass.get("critical_missing") or [])) or "none",
+            int(_af_final_hard_pass.get("malformed_story_dropped_count") or 0),
+            int(_af_final_hard_pass.get("final_nfr_leak_count") or 0),
+            ",".join(
+                str(row.get("id") or "")
+                for row in list(_af_final_hard_pass.get("dropped_malformed_stories") or [])
+                if str(row.get("id") or "").strip()
+            )
+            or "none",
+        )
+        await emit_trace(
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
+            agent="business_analyst_af",
+            type="ba.af_hard_pass_failed",
+            data={
+                "node_id": node_id,
+                "errors": list(_af_final_hard_pass.get("errors") or []),
+                "critical_missing": list(_af_final_hard_pass.get("critical_missing") or []),
+                "malformed_story_dropped_count": int(_af_final_hard_pass.get("malformed_story_dropped_count") or 0),
+                "final_nfr_leak_count": int(_af_final_hard_pass.get("final_nfr_leak_count") or 0),
+                "dropped_malformed_stories": list(_af_final_hard_pass.get("dropped_malformed_stories") or []),
+                "flow_coherence_summary": dict(_flow_coherence_summary or {}),
+            },
+            node_id=node_id,
+        )
 
     _story_grammar_summary = {
         "grammar_repairs": int(_story_polish_summary.get("grammar_repairs") or 0),
@@ -3854,7 +5418,7 @@ async def run_business_analyst_agent_af(
     }
 
     stories_list = [_attach_story_evidence(_s, _rag_hits, k=3) for _s in stories_list]
-    stories_list = [_ensure_story_trace_hints(_s) for _s in stories_list]
+    stories_list = [_ensure_story_trace_hints(_s, domain=canon_domain) for _s in stories_list]
     for _s in stories_list:
         _spec_score, _spec_flags = score_story_specificity(_s)
         _s["specificity_score"] = _spec_score
@@ -3902,6 +5466,12 @@ async def run_business_analyst_agent_af(
                     "required_journeys": sorted(_required_journeys),
                     "generated_journeys": sorted(_unique_j),
                 },
+                "story_target_mode": str(_story_target_meta.get("mode") or "coverage_driven"),
+                "story_target_min": int(_story_target_meta.get("target_min") or 0),
+                "story_target_recommended": int(_story_target_meta.get("target_recommended") or 0),
+                "story_soft_cap": _story_target_meta.get("target_soft_cap"),
+                "story_final_count": len(stories_list),
+                "story_absolute_safety_cap": int(_story_target_meta.get("absolute_safety_cap") or ABSOLUTE_SAFETY_CAP),
                 "quality_signals": _quality,
                 "quality_score": _af_quality_score,
                 "critical_failures": _critical_failures,
@@ -3919,6 +5489,16 @@ async def run_business_analyst_agent_af(
                 "story_grammar_summary": _story_grammar_summary,
                 "story_semantic_repair_summary": _story_semantic_repair_summary,
                 "story_polish_summary": _story_polish_summary,
+                "flow_coherence_summary": dict(_flow_coherence_summary or {}),
+                "missing_journeys_after_cleanup": list(_missing_journeys_after_cleanup or []),
+                "missing_journeys_after_cleanup_count": int(_missing_journeys_after_cleanup_count or 0),
+                "missing_flows_after_cleanup": list(_missing_flows_after_cleanup or []),
+                "missing_flows_after_cleanup_count": int(_missing_flows_after_cleanup_count or 0),
+                "injected_journeys_count": int(_injected_journeys_count or 0),
+                "injected_flows_count": int(_injected_flows_count or 0),
+                "force_keep_counts": dict(_force_keep_counts or {}),
+                "dropped_malformed_stories": list(_dropped_malformed_stories or []),
+                "final_hard_pass": _af_final_hard_pass,
                 "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                 "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                 "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,

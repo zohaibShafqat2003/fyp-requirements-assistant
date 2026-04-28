@@ -302,3 +302,32 @@ def test_known_role_gets_ontology_enrichment():
     assert "doctor" in doc.persona.lower()
     assert len(doc.goals) > 0
 
+
+def test_prepare_agentkit_sets_brief_role_source_and_no_role_drift():
+    brief = BriefInput(
+        title="Hospital Role Governance",
+        scope="Hospital operations include admissions, care handoff, pharmacy verification, and billing.",
+        roles=["Patient", "Doctor", "Nurse", "Receptionist"],
+    )
+    kit = prepare_agentkit(brief)
+    hints = dict(kit.routing_hints or {})
+    assert hints.get("dda_role_source") == "brief"
+    assert hints.get("role_drift_detected") is False
+    assert {str(a.role).lower() for a in list(kit.agents or [])} == {
+        "patient",
+        "doctor",
+        "nurse",
+        "receptionist",
+    }
+
+
+def test_prepare_agentkit_sets_ontology_fallback_role_source_when_brief_roles_absent():
+    brief = BriefInput(
+        title="Hospital Legacy Ontology Mode",
+        scope="Hospital operations include appointments, clinical notes, lab workflows, and billing.",
+        roles=[],
+    )
+    kit = prepare_agentkit(brief)
+    hints = dict(kit.routing_hints or {})
+    assert hints.get("dda_role_source") == "ontology_fallback"
+

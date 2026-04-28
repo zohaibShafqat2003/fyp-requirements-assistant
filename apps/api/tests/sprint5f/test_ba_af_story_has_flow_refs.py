@@ -27,7 +27,14 @@ def _make_story(journey: str) -> dict:
 def test_anchor_story_attaches_flow_refs_for_matching_journey():
     payload = hospital_inputs()
     caps = payload["brief"]["capabilities"]
-    cap_map = _build_capability_journey_map(caps)
+    journey_catalog = [
+        {
+            "id": "appointment_management",
+            "labels": ["Appointments and OPD", "Appointment Management"],
+            "flows": ["appointment booking", "reschedule appointment", "cancel appointment"],
+        }
+    ]
+    cap_map = _build_capability_journey_map(caps, journey_catalog=journey_catalog, domain="hospital")
     assert cap_map, "cap_map must be non-empty for hospital capabilities"
 
     story = _make_story("appointment_management")
@@ -41,7 +48,7 @@ def test_anchor_story_preserves_llm_set_refs():
     """If the LLM already filled selected_flow_refs, the anchor step must not overwrite them."""
     cap_map = _build_capability_journey_map([
         {"name": "Billing", "selected_flows": ["invoice generation"]}
-    ])
+    ], domain="hospital")
     story = _make_story("billing")
     story["selected_flow_refs"] = ["payment processing"]
     story["capability_name"] = "Custom Cap"
@@ -55,8 +62,8 @@ def test_build_capability_journey_map_handles_v1_and_v2_format():
     caps_v1 = [{"name": "Lab", "selected_flows": ["lab test ordering", "sample tracking"]}]
     caps_v2 = [{"label": "Billing", "module_id": "billing", "selected_flows": ["invoice generation"]}]
 
-    map_v1 = _build_capability_journey_map(caps_v1)
-    map_v2 = _build_capability_journey_map(caps_v2)
+    map_v1 = _build_capability_journey_map(caps_v1, domain="hospital")
+    map_v2 = _build_capability_journey_map(caps_v2, domain="hospital")
 
     assert any("lab" in k for k in map_v1), "V1 cap map must contain lab keyword"
     assert any("billing" in k for k in map_v2), "V2 cap map must contain billing keyword"

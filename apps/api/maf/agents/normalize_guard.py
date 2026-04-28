@@ -81,6 +81,30 @@ ROLE_ALIAS_MAP: dict[str, str] = {
     "compliance officer":    "Auditor",
 }
 
+DOMAIN_ROLE_ALIAS_OVERRIDES: dict[str, dict[str, set[str]]] = {
+    "hospital": {
+        "Hospital Admin": {
+            "admin",
+            "administrator",
+            "hospital admin",
+            "hospital administrator",
+            "system admin",
+            "system administrator",
+            "it admin",
+            "it administrator",
+        },
+        "Receptionist": {
+            "clerk",
+            "receptionist",
+            "front desk",
+            "front desk clerk",
+            "front desk staff",
+            "registration clerk",
+            "front office",
+        },
+    }
+}
+
 # ── Canonical persona vocabulary ──────────────────────────────────────────────
 
 # The "blessed" set shared across DDA factory, BA, UIUX, Validator.
@@ -464,28 +488,9 @@ def resolve_persona_to_canonical(
         candidates.append(canonical_display)
 
     domain = _norm_role_key(domain_id or "")
-    if domain == "hospital":
-        if low in {
-            "admin",
-            "administrator",
-            "hospital admin",
-            "hospital administrator",
-            "system admin",
-            "system administrator",
-            "it admin",
-            "it administrator",
-        }:
-            candidates.insert(0, "Hospital Admin")
-        if low in {
-            "clerk",
-            "receptionist",
-            "front desk",
-            "front desk clerk",
-            "front desk staff",
-            "registration clerk",
-            "front office",
-        }:
-            candidates.insert(0, "Receptionist")
+    for preferred_canonical, aliases in DOMAIN_ROLE_ALIAS_OVERRIDES.get(domain, {}).items():
+        if low in aliases:
+            candidates.insert(0, preferred_canonical)
 
     deduped: list[str] = []
     seen: set[str] = set()

@@ -8,6 +8,7 @@ from orchestrator.trace import emit_trace
 
 from maf.agents._schema_guard import canonicalize_stories
 from maf.agents.normalize_guard import resolve_persona_to_canonical
+from maf.utils.nfr_quarantine import looks_like_nfr_story as quarantine_looks_like_nfr_story
 from validate.nfr_linker import auto_link_nfrs
 
 
@@ -28,7 +29,30 @@ NFR_KEYWORDS: set[str] = {
     "resilience",
     "monitoring",
     "reliability",
+    "response time",
+    "p95",
+    "p99",
+    "redundancy",
+    "concurrent",
+    "concurrent load",
+    "throughput",
+    "system monitoring",
 }
+
+_NFR_STRONG_PHRASES: tuple[str, ...] = (
+    "response time",
+    "p95",
+    "p99",
+    "scalability",
+    "uptime",
+    "redundancy",
+    "concurrent load",
+    "concurrent users",
+    "throughput",
+    "system monitoring",
+    "availability monitoring",
+    "notification redundancy",
+)
 
 _NFR_JOURNEY_BLOCKLIST: set[str] = {
     "availability",
@@ -72,6 +96,18 @@ def _is_nfr_topic(title: str, story_text: str) -> bool:
     low_title = str(title or "").strip().lower()
     low_story = str(story_text or "").strip().lower()
     merged = f"{low_title} {low_story}".strip()
+    if any(p in merged for p in _NFR_STRONG_PHRASES):
+        operational_verbs = (
+            "schedule an appointment",
+            "book an appointment",
+            "record clinical",
+            "enter lab",
+            "dispense medication",
+            "generate an invoice",
+            "register patient",
+        )
+        if not any(v in merged for v in operational_verbs):
+            return True
     if any(k in merged for k in NFR_KEYWORDS):
         infra = ("system", "infrastructure", "server", "database", "service", "platform", "runtime")
         business = (
@@ -115,6 +151,14 @@ def looks_like_nfr_story(title: str, journey: str, tags: list[str], story: str) 
         # Keep journey/business-heavy operational stories in stories[].
         return _is_nfr_topic(title, story)
     return False
+
+
+def _looks_like_nfr_story_record(
+    story: dict[str, Any],
+    *,
+    allowed_journeys: set[str] | None = None,
+) -> tuple[bool, str | None]:
+    return quarantine_looks_like_nfr_story(story, allowed_journeys=allowed_journeys)
 
 
 def _is_valid_story(story_text: str) -> bool:
@@ -203,11 +247,11 @@ def _nfr_category_from_story(story: dict[str, Any]) -> str:
     ).lower()
     if "availability" in merged or "uptime" in merged:
         return "availability"
-    if "performance" in merged or "latency" in merged or "throughput" in merged:
+    if "performance" in merged or "latency" in merged or "throughput" in merged or "response time" in merged or "p95" in merged or "p99" in merged:
         return "performance"
-    if "backup" in merged or "recovery" in merged:
+    if "backup" in merged or "recovery" in merged or "redundancy" in merged:
         return "reliability"
-    if "scalability" in merged:
+    if "scalability" in merged or "concurrent" in merged:
         return "scalability"
     return "reliability"
 
@@ -287,12 +331,8 @@ def lint_ba_story(story: dict[str, Any], allowed_journeys: set[str]) -> list[str
     if not _is_valid_story(text):
         errors.append("invalid_story_grammar")
 
-    if looks_like_nfr_story(
-        str(story.get("title") or ""),
-        str(story.get("journey") or ""),
-        list(story.get("tags") or []),
-        text,
-    ):
+    _is_nfr, _ = _looks_like_nfr_story_record(story, allowed_journeys=allowed_journeys)
+    if _is_nfr:
         errors.append("nfr_leakage")
 
     if story.get("journey") in allowed_journeys and not list(story.get("flow") or []):
@@ -470,6 +510,16 @@ REQUIRED_STORY_SLOTS: list[dict[str, str]] = [
     {"journey": "transaction_processing", "persona": "Billing Officer", "theme": "insurance_claim"},
     {"journey": "prescription_management", "persona": "Pharmacist", "theme": "dispensing"},
 ]
+
+
+def _is_benchmark_mode(context_pack: dict[str, Any] | None) -> bool:
+    cp = dict(context_pack or {})
+    explicit = cp.get("benchmark_mode")
+    if isinstance(explicit, bool):
+        return explicit
+    title = str(cp.get("title") or "").strip().lower()
+    scope = str(cp.get("scope") or "").strip().lower()
+    return ("benchmark" in title) or ("benchmark" in scope)
 
 
 def _roles_from_agent_kit(agent_kit: dict[str, Any] | None) -> list[str]:
@@ -1402,9 +1452,15 @@ def _apply_theme_to_story(story: dict[str, Any], theme: str) -> dict[str, Any]:
     return story
 
 
-def _enforce_required_story_slots(stories: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _enforce_required_story_slots(
+    stories: list[dict[str, Any]],
+    *,
+    enabled: bool = True,
+) -> list[dict[str, Any]]:
     out = list(stories or [])
     if not out:
+        return out
+    if not enabled:
         return out
 
     for slot in REQUIRED_STORY_SLOTS:
@@ -1449,12 +1505,8 @@ def separate_nfr_candidates(
         errors = lint_ba_story(s, allowed_journeys)
 
         if "invalid_journey" in errors:
-            if looks_like_nfr_story(
-                str(s.get("title") or ""),
-                str(s.get("journey") or ""),
-                list(s.get("tags") or []),
-                str(s.get("story") or ""),
-            ):
+            _is_nfr, _ = _looks_like_nfr_story_record(s, allowed_journeys=allowed_journeys)
+            if _is_nfr:
                 derived_nfrs.append(convert_story_to_nfr(s))
                 continue
             s = remap_story_to_allowed_journey(s, allowed_journeys)
@@ -1511,14 +1563,27 @@ def _generate_stories_and_derived_nfrs(
     """Generate user stories spread across ALL core_journeys (round-robin roles).
 
     Coverage contract:
-      - Exactly STORIES_PER_JOURNEY stories per journey.
+      - Benchmark mode: fixed STORIES_PER_JOURNEY per journey with fixed cap.
+      - Non-benchmark mode: derive story budget from context coverage hints.
       - Roles are cycled round-robin so no journey collapses to a single persona.
-      - Total capped at BA_MAX_STORIES (24) with stable deterministic ordering.
+      - Total is capped deterministically for stable ordering.
     """
     domain = str((context_pack or {}).get("domain") or "generic")
     roles = _roles_from_agent_kit(agent_kit) or list((context_pack or {}).get("key_personas") or []) or ["User"]
     role_set = set(roles)
-    journeys = _journeys(context_pack)[:MAX_JOURNEYS]
+    benchmark_mode = _is_benchmark_mode(context_pack)
+    journeys = _journeys(context_pack)[:MAX_JOURNEYS] if benchmark_mode else _journeys(context_pack)
+    if benchmark_mode:
+        stories_per_journey = STORIES_PER_JOURNEY
+        max_story_cap = BA_MAX_STORIES
+        min_story_floor = 12
+    else:
+        stories_per_journey = max(1, int((context_pack or {}).get("stories_per_journey") or STORIES_PER_JOURNEY))
+        requested_cap = int((context_pack or {}).get("max_stories") or 0)
+        computed_cap = max(len(journeys) * stories_per_journey, max(12, len(journeys)))
+        max_story_cap = requested_cap if requested_cap > 0 else computed_cap
+        max_story_cap = max(max_story_cap, len(journeys))
+        min_story_floor = max(len(journeys), 6 if journeys else 0)
     rag_ids = list(rag_hit_ids or (context_pack or {}).get("rag_hit_ids") or [])
     rag_hits_list = list(rag_hits or [])
     rag_flags_by_journey, rag_global_flags = _build_rag_refinement_profiles(rag_hits_list)
@@ -1527,8 +1592,8 @@ def _generate_stories_and_derived_nfrs(
         global_hits = [{"id": rid, "score": 0.0, "journey": "", "persona": "", "title": rid, "source": ""} for rid in rag_ids]
 
     # Step 6: build a deterministic journey coverage budget first.
-    target_story_count = min(max(len(journeys) * STORIES_PER_JOURNEY, 12), BA_MAX_STORIES)
-    story_budget_by_journey: dict[str, int] = {j: STORIES_PER_JOURNEY for j in journeys}
+    target_story_count = min(max(len(journeys) * stories_per_journey, min_story_floor), max_story_cap)
+    story_budget_by_journey: dict[str, int] = {j: stories_per_journey for j in journeys}
     remaining = max(0, target_story_count - sum(story_budget_by_journey.values()))
     _cursor = 0
     while remaining > 0 and journeys:
@@ -1582,7 +1647,7 @@ def _generate_stories_and_derived_nfrs(
             persona_counts[missing] = persona_counts.get(missing, 0) + 1
 
     stories: list[dict[str, Any]] = []
-    for journey, role, slot in planned_pairs[:BA_MAX_STORIES]:
+    for journey, role, slot in planned_pairs[:max_story_cap]:
         selected_hits = select_story_rag_hits(global_hits, journey, role, k=3)
         story_rag_ids = [str(h.get("id") or "").strip() for h in selected_hits if str(h.get("id") or "").strip()]
         candidate = (
@@ -1598,7 +1663,7 @@ def _generate_stories_and_derived_nfrs(
         )
         stories.append(candidate)
 
-    stories = _enforce_required_story_slots(stories)
+    stories = _enforce_required_story_slots(stories, enabled=benchmark_mode)
 
     allowed_journeys = set(journeys)
     constraints = list((context_pack or {}).get("constraints") or [])
@@ -1624,7 +1689,7 @@ def _generate_stories_and_derived_nfrs(
         stories = validated
 
     # Stable ids + dedup; raise max_stories so the clamp never collapses journeys.
-    stories = canonicalize_stories(stories, max_stories=BA_MAX_STORIES)
+    stories = canonicalize_stories(stories, max_stories=max_story_cap)
     return stories, derived_nfrs
 
 

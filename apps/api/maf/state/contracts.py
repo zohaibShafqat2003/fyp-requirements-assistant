@@ -766,6 +766,14 @@ class RunState(BaseModel):
     ba_af_semantic_repair_summary: JsonObj | None = None
     selected_story_count: int | None = None
     selected_derived_nfrs_count: int | None = None
+    gap_nfr_stories_quarantined: int | None = None
+    gap_nfr_quarantined_ids: list[str] | None = None
+    gap_nfrs_added_from_quarantine: int | None = None
+    derived_nfrs_added_from_gap: int | None = None
+    compose_nfr_stories_quarantined: int | None = None
+    compose_nfr_quarantined_ids: list[str] | None = None
+    resume_nfr_stories_quarantined: int | None = None
+    resume_nfr_quarantined_ids: list[str] | None = None
 
     quality_report: JsonObj | None = None
     gap_report: JsonObj | None = None
@@ -853,6 +861,14 @@ class RunStatePatch(BaseModel):
     ba_af_semantic_repair_summary: JsonObj | None = None
     selected_story_count: int | None = None
     selected_derived_nfrs_count: int | None = None
+    gap_nfr_stories_quarantined: int | None = None
+    gap_nfr_quarantined_ids: list[str] | None = None
+    gap_nfrs_added_from_quarantine: int | None = None
+    derived_nfrs_added_from_gap: int | None = None
+    compose_nfr_stories_quarantined: int | None = None
+    compose_nfr_quarantined_ids: list[str] | None = None
+    resume_nfr_stories_quarantined: int | None = None
+    resume_nfr_quarantined_ids: list[str] | None = None
     quality_report: JsonObj | None = None
     gap_report: JsonObj | None = None
     uiux_pack: UIUXPack | None = None

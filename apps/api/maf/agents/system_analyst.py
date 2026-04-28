@@ -154,10 +154,24 @@ _JOURNEY_SYNONYMS: dict[str, str] = {
     "ipd": "patient_monitoring",
     "emergency_intake": "patient_monitoring",
     "triage_prioritization": "patient_monitoring",
-    "admission_approval": "patient_monitoring",
-    "bed_allocation": "patient_monitoring",
-    "ward_transfer": "patient_monitoring",
-    "discharge_processing": "patient_monitoring",
+    "admission_approval": "patient_onboarding",
+    "admission_intake_approval": "patient_onboarding",
+    "bed_allocation": "patient_onboarding",
+    "bed_assignment": "patient_onboarding",
+    "ward_transfer": "surgery_and_inpatient_care",
+    "ward_handoff": "surgery_and_inpatient_care",
+    "discharge_processing": "surgery_and_inpatient_care",
+    "discharge_readiness_review": "surgery_and_inpatient_care",
+    # surgery / perioperative
+    "surgery": "surgery_and_inpatient_care",
+    "surgery_and_inpatient": "surgery_and_inpatient_care",
+    "surgery_and_inpatient_care": "surgery_and_inpatient_care",
+    "operation_theatre_scheduling": "surgery_and_inpatient_care",
+    "operation_theater_scheduling": "surgery_and_inpatient_care",
+    "pre_op_checklist_completion": "surgery_and_inpatient_care",
+    "post_op_monitoring_handoff": "surgery_and_inpatient_care",
+    "consultant_round_notes": "surgery_and_inpatient_care",
+    "inpatient_medication_tracking": "surgery_and_inpatient_care",
     # data retention
     "data_retention": "data_retention_and_archival",
     "archival": "data_retention_and_archival",
@@ -279,6 +293,7 @@ _DOMAIN_JOURNEY_PRIORITY: dict[str, list[str]] = {
         "patient_onboarding",
         "appointment_management",
         "patient_monitoring",
+        "surgery_and_inpatient_care",
         "clinical_recording",
         "lab_management",
         "prescription_management",
@@ -296,6 +311,7 @@ _DOMAIN_JOURNEY_FALLBACKS: dict[str, list[str]] = {
     "hospital": [
         "patient_onboarding",
         "appointment_management",
+        "surgery_and_inpatient_care",
         "clinical_recording",
         "lab_management",
         "prescription_management",
@@ -381,6 +397,19 @@ _JOURNEY_KEYWORDS: dict[str, tuple[str, ...]] = {
         "discharge",
         "monitor",
         "ipd",
+    ),
+    "surgery_and_inpatient_care": (
+        "surgery",
+        "operation theatre",
+        "operation theater",
+        "theatre scheduling",
+        "theater scheduling",
+        "pre-op",
+        "pre op",
+        "post-op",
+        "post op",
+        "perioperative",
+        "consultant round",
     ),
     "clinical_recording": (
         "consultation",
@@ -495,6 +524,7 @@ _JOURNEY_GOAL_TEMPLATES: dict[str, str] = {
     "patient_onboarding": "Support patient onboarding, registration continuity, and profile integrity.",
     "appointment_management": "Enable appointment scheduling and outpatient consultation workflows.",
     "patient_monitoring": "Support emergency intake, inpatient coordination, and discharge readiness.",
+    "surgery_and_inpatient_care": "Support surgery scheduling, perioperative safety checks, and post-operative clinical handoffs.",
     "clinical_recording": "Capture consultations, diagnoses, and treatment notes with clinical traceability.",
     "lab_management": "Support diagnostics ordering, sample tracking, and lab result visibility.",
     "prescription_management": "Support prescription lifecycle controls and safe pharmacy dispensing.",
@@ -677,6 +707,8 @@ def _constraint_cross_cutting(constraints: list[str], scope: str) -> list[str]:
         out.append("localization")
     if "notification" in constraint_text or "communication" in scope_text:
         out.append("notifications_and_alerts")
+    if _has_any_token(constraints + [scope], ["surgery", "operation theatre", "operation theater", "pre-op", "post-op", "perioperative"]):
+        out.append("surgery_and_inpatient_care")
     if "api" in constraint_text or "integration" in constraint_text:
         out.append("third_party_integration")
     if "authenticat" in constraint_text or "authoris" in constraint_text or "authoriz" in constraint_text:
@@ -796,6 +828,21 @@ def build_core_journeys(
         if canon and canon not in selected:
             selected.append(canon)
 
+    if canon_domain == "hospital":
+        surgery_journey = "surgery_and_inpatient_care"
+        if surgery_journey not in selected:
+            if len(selected) < max_journeys:
+                selected.append(surgery_journey)
+            elif selected:
+                drop_idx = max(
+                    range(len(selected)),
+                    key=lambda idx: (
+                        int(priority_rank.get(selected[idx], len(priority) + 100)),
+                        selected[idx],
+                    ),
+                )
+                selected[drop_idx] = surgery_journey
+
     return canonicalize_journeys(selected)
 
 
@@ -901,6 +948,8 @@ def build_risks(
 
     if "patient_monitoring" in journeys or _has_any_token(constraints, ["emergency", "inpatient", "triage"]):
         risks.append("Downtime or latency during emergency and inpatient workflows can delay time-critical decisions.")
+    if "surgery_and_inpatient_care" in journeys or _has_any_token(constraints, ["surgery", "operation theatre", "operation theater", "pre-op", "post-op", "perioperative"]):
+        risks.append("Surgery scheduling, pre-op checklist, or post-op handoff failures can create perioperative safety events.")
 
     if "lab_management" in journeys:
         risks.append("Delayed or incorrect lab result escalation can impact treatment timing and safety.")
@@ -950,6 +999,8 @@ def build_assumptions(
 
     if "notifications_and_alerts" in journeys:
         assumptions.append("Notification channels are available for reminders, escalations, and status updates.")
+    if "surgery_and_inpatient_care" in journeys:
+        assumptions.append("Operation theatre scheduling, pre-op checklist, and post-op handoff records are maintained in structured form.")
 
     if "audit_and_compliance" in journeys or _has_any_token(constraints, ["audit", "compliance", "traceability"]):
         assumptions.append("Audit timestamps and actor identity are captured for sensitive workflow actions.")

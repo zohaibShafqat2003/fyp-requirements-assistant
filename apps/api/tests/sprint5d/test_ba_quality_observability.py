@@ -95,3 +95,11 @@ def test_sprint5d_ba_quality_log_output(caplog):
     assert "af_score=" in logs
     assert "native_score=" in logs
     assert "failed_checks=" in logs
+    assert "hard_gate_errors=" in logs
+    assert "critical_missing_flows=" in logs
+    assert "malformed_story_rate=" in logs
+    assert "nfr_leak_count=" in logs
+    assert "flow_coherence_repaired=" in logs
+    assert "flow_coherence_dropped=" in logs
+    assert "diagnostic_checks=" in logs
+    assert "failed_checks=ac_diversity_below_native" not in logs

@@ -27,7 +27,7 @@
 - Sprint 5C AF/MAF observability parity extension: complete (runner source attribution with `ba_mode`/`ba_source`, explicit fallback reasons, AF/native candidate summaries, normalization diagnostics, and source-selection tracing/logging)
 - Sprint 5D debug instrumentation: complete (BA quality compare/breakdown/error diagnostics, per-story quality samples, AF/native raw previews, quality trace event, and score-aware fallback logs)
 - Sprint 5D.2 control-flow cleanup: complete (AF BA diagnostics-only mode, runner-only source selection, removal of AF `fallback_applied` short-circuit, and Sprint 5D.2 tests)
-- Current implementation status: Sprint 5 complete (Step 1 through Step 20)
+- Current implementation status: Sprint 5 complete (Step 1 through Step 20; generic store still needs to be fixed later)
 
 ## Business_Analyze Refactor, Story Quality, Coverage, and Downstream Stability
 

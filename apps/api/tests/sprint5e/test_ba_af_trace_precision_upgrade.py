@@ -55,7 +55,7 @@ def test_sprint5e_trace_precision_merge_preserves_af_creativity_and_adds_default
             "nfr_hint_ids": [],
         },
     }
-    repaired = _ensure_story_trace_hints(story)
+    repaired = _ensure_story_trace_hints(story, domain="hospital")
     hints = dict(repaired.get("trace_hints") or {})
 
     assert "/custom/appointments/retry" in list(hints.get("api_hints") or [])

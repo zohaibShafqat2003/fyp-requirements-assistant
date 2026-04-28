@@ -175,6 +175,11 @@ from maf.workflow import (
     node_a,
     node_b,
 )
+from maf.utils.nfr_quarantine import (
+    quarantine_nfr_like_stories,
+    quarantine_nfr_like_stories_with_reasons,
+    merge_dedupe_derived_nfrs,
+)
 
 
 _UI_NODE_MESSAGES: dict[str, str] = {
@@ -659,9 +664,9 @@ def _ba_quality_errors(
     }
     error_name = {
         "coverage": ("coverage_below_threshold", "coverage_below_native"),
-        "governance": ("governance_violation_detected", "governance_violation_detected"),
-        "schema": ("af_schema_invalid", "af_schema_invalid"),
-        "nfr_separation": ("nfr_separation_failed", "nfr_separation_failed"),
+        "governance": ("governance_violation_detected", "governance_below_native"),
+        "schema": ("af_schema_invalid", "schema_below_native"),
+        "nfr_separation": ("nfr_separation_failed", "nfr_separation_below_native"),
         "ac_diversity": ("ac_diversity_below_threshold", "ac_diversity_below_native"),
         "story_specificity": ("story_specificity_below_threshold", "story_specificity_below_native"),
         "traceability": ("traceability_below_native", "traceability_below_native"),
@@ -678,6 +683,110 @@ def _ba_quality_errors(
     if (af_score - native_score) < -abs(float(threshold)):
         errors.append("quality_delta_below_threshold")
     return sorted(set(errors))
+
+
+def _ba_malformed_story_rate(*, malformed_dropped_count: int, af_story_count: int) -> float:
+    dropped = max(0, int(malformed_dropped_count or 0))
+    kept = max(0, int(af_story_count or 0))
+    denom = dropped + kept
+    if denom <= 0:
+        return 0.0
+    return round(float(dropped) / float(denom), 4)
+
+
+def _ba_nfr_leak_count_from_status_or_stories(
+    *,
+    af_agent_status: dict[str, Any] | None,
+    stories: list[dict[str, Any]] | None,
+) -> int:
+    status = dict(af_agent_status or {})
+    quality_signals = dict(status.get("quality_signals") or {})
+    if "nfr_leak" in quality_signals:
+        try:
+            return max(0, int(quality_signals.get("nfr_leak") or 0))
+        except Exception:
+            return 0
+
+    from maf.agents.business_analyst import looks_like_nfr_story
+
+    leak_count = 0
+    for story in list(stories or []):
+        if looks_like_nfr_story(
+            str(story.get("title") or ""),
+            str(story.get("journey") or ""),
+            list(story.get("tags") or []),
+            str(story.get("story") or ""),
+        ):
+            leak_count += 1
+    return leak_count
+
+
+def _ba_runner_hard_gate_errors(
+    *,
+    diagnostic_errors: list[str] | None,
+    malformed_dropped_count: int,
+    af_story_count: int,
+    critical_missing_flows: list[str] | None,
+    nfr_leak_count: int,
+) -> tuple[list[str], dict[str, Any]]:
+    # Hard gates are absolute-threshold checks plus explicit BA runner safety gates.
+    hard_error_tokens = {
+        "coverage_below_threshold",
+        "governance_violation_detected",
+        "af_schema_invalid",
+        "nfr_separation_failed",
+        "quality_delta_below_threshold",
+    }
+    hard_errors = [e for e in list(diagnostic_errors or []) if str(e) in hard_error_tokens]
+
+    malformed_rate = _ba_malformed_story_rate(
+        malformed_dropped_count=malformed_dropped_count,
+        af_story_count=af_story_count,
+    )
+    # Hybrid malformed gate: tiny cleanup drops are tolerated.
+    # Escalate only when malformed rate is materially high AND
+    # critical coverage is already failing.
+    if malformed_rate > 0.05 and bool(list(critical_missing_flows or [])):
+        hard_errors.append("malformed_story_rate_exceeded")
+    if list(critical_missing_flows or []):
+        hard_errors.append("critical_flow_missing")
+    if int(nfr_leak_count or 0) > 0:
+        hard_errors.append("nfr_leakage_detected")
+
+    return sorted(set(hard_errors)), {
+        "malformed_story_dropped_count": int(malformed_dropped_count or 0),
+        "af_story_count": int(af_story_count or 0),
+        "malformed_story_rate": float(malformed_rate),
+        "critical_flow_missing_count": len(list(critical_missing_flows or [])),
+        "nfr_leak_count": int(nfr_leak_count or 0),
+    }
+
+
+def _ba_select_winner_with_tolerance(
+    *,
+    native_score: float,
+    af_score: float,
+    threshold: float,
+    hard_gate_errors: list[str] | None,
+) -> str:
+    if list(hard_gate_errors or []):
+        return "native"
+    score_gap_native_over_af = float(native_score or 0.0) - float(af_score or 0.0)
+    return "af" if score_gap_native_over_af <= float(threshold or 0.0) else "native"
+
+
+def _apply_nfr_quarantine_stage(
+    *,
+    stories: list[dict[str, Any]] | None,
+    derived_nfrs: list[dict[str, Any]] | None,
+    allowed_journeys: set[str] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str], list[dict[str, str]]]:
+    clean_stories, routed_nfrs, routed_ids, routed_items = quarantine_nfr_like_stories_with_reasons(
+        stories,
+        allowed_journeys=allowed_journeys,
+    )
+    merged_nfrs = merge_dedupe_derived_nfrs(list(derived_nfrs or []), routed_nfrs)
+    return clean_stories, merged_nfrs, routed_ids, routed_items
 
 
 def _ba_compute_story_quality_samples(
@@ -2135,6 +2244,27 @@ async def run_with_maf(
 
             latest_node_id = latest.node_id
 
+            if latest_node_id in {GAP_APPLY, VALIDATE, COMPOSE}:
+                _resume_clean_stories, _resume_derived_nfrs, _resume_routed_ids, _resume_routed_items = _apply_nfr_quarantine_stage(
+                    stories=list(state.stories or []),
+                    derived_nfrs=list(state.derived_nfrs or []),
+                    allowed_journeys=set(((state.context_pack or {}).get("core_journeys")) or []),
+                )
+                if _resume_routed_ids:
+                    state = state.model_copy(
+                        update={
+                            "stories": _resume_clean_stories,
+                            "derived_nfrs": _resume_derived_nfrs,
+                            "resume_nfr_stories_quarantined": len(_resume_routed_ids),
+                            "resume_nfr_quarantined_ids": list(_resume_routed_ids),
+                        }
+                    )
+                    logger.warning(
+                        "[RESUME][NFR_QUARANTINE] routed=%s items=%s",
+                        len(_resume_routed_ids),
+                        list(_resume_routed_items),
+                    )
+
             # Phase 7: load threads for audit on resume.
             _resumed_threads: dict[str, int] = {}
             try:
@@ -3028,6 +3158,24 @@ async def run_with_maf(
                     _ba_af_story_semantic_repair_summary: dict[str, Any] = dict(_agent_story_semantic_summary) if isinstance(_agent_story_semantic_summary, dict) else {}
                     _agent_story_polish_summary = _af_agent_status.get("story_polish_summary") if isinstance(_af_agent_status, dict) else None
                     _ba_af_story_polish_summary: dict[str, Any] = dict(_agent_story_polish_summary) if isinstance(_agent_story_polish_summary, dict) else {}
+                    _agent_flow_coherence_summary = _af_agent_status.get("flow_coherence_summary") if isinstance(_af_agent_status, dict) else None
+                    _ba_af_flow_coherence_summary: dict[str, Any] = dict(_agent_flow_coherence_summary) if isinstance(_agent_flow_coherence_summary, dict) else {
+                        "checked": 0,
+                        "repaired": 0,
+                        "dropped": 0,
+                        "split_created": 0,
+                    }
+                    _ba_missing_journeys_after_cleanup = list(_af_agent_status.get("missing_journeys_after_cleanup") or []) if isinstance(_af_agent_status, dict) else []
+                    _ba_missing_journeys_after_cleanup_count = int(
+                        (_af_agent_status.get("missing_journeys_after_cleanup_count") or len(_ba_missing_journeys_after_cleanup))
+                    ) if isinstance(_af_agent_status, dict) else 0
+                    _ba_missing_flows_after_cleanup = list(_af_agent_status.get("missing_flows_after_cleanup") or []) if isinstance(_af_agent_status, dict) else []
+                    _ba_missing_flows_after_cleanup_count = int(
+                        (_af_agent_status.get("missing_flows_after_cleanup_count") or len(_ba_missing_flows_after_cleanup))
+                    ) if isinstance(_af_agent_status, dict) else 0
+                    _ba_injected_journeys_count = int((_af_agent_status.get("injected_journeys_count") or 0)) if isinstance(_af_agent_status, dict) else 0
+                    _ba_injected_flows_count = int((_af_agent_status.get("injected_flows_count") or 0)) if isinstance(_af_agent_status, dict) else 0
+                    _ba_force_keep_counts = dict(_af_agent_status.get("force_keep_counts") or {}) if isinstance(_af_agent_status, dict) else {}
                     _agent_duplicate_summary = _af_agent_status.get("ba_af_duplicate_summary") if isinstance(_af_agent_status, dict) else None
                     _ba_af_duplicate_summary: dict[str, Any] = dict(_agent_duplicate_summary) if isinstance(_agent_duplicate_summary, dict) else {
                         "duplicates_found": 0,
@@ -3287,13 +3435,6 @@ async def run_with_maf(
                         _native_quality_score = _ba_quality_aggregate_score(_ba_quality_breakdown["native"])
                         _af_quality_score = _ba_quality_aggregate_score(_ba_quality_breakdown["af"])
                         _quality_delta = round(_af_quality_score - _native_quality_score, 4)
-                        _ba_quality_compare = {
-                            "native_score": _native_quality_score,
-                            "af_score": _af_quality_score,
-                            "delta": _quality_delta,
-                            "winner": "af" if _quality_delta >= 0 else "native",
-                            "threshold": _ba_quality_threshold,
-                        }
                         _ba_af_quality_errors = _ba_quality_errors(
                             native_breakdown=_ba_quality_breakdown["native"],
                             af_breakdown=_ba_quality_breakdown["af"],
@@ -3301,6 +3442,39 @@ async def run_with_maf(
                             af_score=_af_quality_score,
                             threshold=_ba_quality_threshold,
                         )
+                        _malformed_story_dropped_count = int(
+                            (_ba_af_story_polish_summary.get("malformed_story_dropped_count") or 0)
+                        )
+                        _critical_missing_flows = [
+                            str(x).strip()
+                            for x in list(_ba_af_flow_stability_summary.get("critical_missing") or [])
+                            if str(x).strip()
+                        ]
+                        _nfr_leak_count = _ba_nfr_leak_count_from_status_or_stories(
+                            af_agent_status=_af_agent_status if isinstance(_af_agent_status, dict) else None,
+                            stories=stories,
+                        )
+                        _hard_gate_errors, _hard_gate_metrics = _ba_runner_hard_gate_errors(
+                            diagnostic_errors=_ba_af_quality_errors,
+                            malformed_dropped_count=_malformed_story_dropped_count,
+                            af_story_count=len(list(stories or [])),
+                            critical_missing_flows=_critical_missing_flows,
+                            nfr_leak_count=_nfr_leak_count,
+                        )
+                        _ba_selected_winner = _ba_select_winner_with_tolerance(
+                            native_score=_native_quality_score,
+                            af_score=_af_quality_score,
+                            threshold=_ba_quality_threshold,
+                            hard_gate_errors=_hard_gate_errors,
+                        )
+                        _ba_quality_compare = {
+                            "native_score": _native_quality_score,
+                            "af_score": _af_quality_score,
+                            "delta": _quality_delta,
+                            "winner": _ba_selected_winner,
+                            "threshold": _ba_quality_threshold,
+                        }
+                        _ba_af_quality_errors = sorted(set(list(_ba_af_quality_errors or []) + list(_hard_gate_errors or [])))
                         _ba_story_quality_samples = _ba_compute_story_quality_samples(
                             native_stories=_native_cmp_stories,
                             af_stories=stories,
@@ -3317,23 +3491,16 @@ async def run_with_maf(
                                 "native_score": _native_quality_score,
                                 "af_score": _af_quality_score,
                                 "delta": _quality_delta,
-                                "winner": "af" if _quality_delta >= 0 else "native",
+                                "winner": _ba_selected_winner,
                                 "threshold": _ba_quality_threshold,
                                 "errors": list(_ba_af_quality_errors),
+                                "hard_gate_errors": list(_hard_gate_errors),
+                                "hard_gate_metrics": dict(_hard_gate_metrics),
                             },
                             node_id=BUSINESS_ANALYZE,
                         )
                         _ba_quality_compare_emitted = True
-                        _quality_gate_errors = {
-                            "coverage_below_threshold",
-                            "coverage_below_native",
-                            "governance_violation_detected",
-                            "nfr_separation_failed",
-                            "ac_diversity_below_threshold",
-                            "story_specificity_below_threshold",
-                            "quality_delta_below_threshold",
-                        }
-                        _af_quality_passed = not any(e in _quality_gate_errors for e in _ba_af_quality_errors)
+                        _af_quality_passed = len(list(_hard_gate_errors or [])) == 0 and _ba_selected_winner == "af"
                         if not _af_quality_passed:
                             ba_source = "af_fallback_to_native"
                             ba_fallback_reason = "af_quality_failed"
@@ -3563,6 +3730,14 @@ async def run_with_maf(
                         "story_grammar_summary": _ba_af_story_grammar_summary,
                         "story_semantic_repair_summary": _ba_af_story_semantic_repair_summary,
                         "story_polish_summary": _ba_af_story_polish_summary,
+                        "flow_coherence_summary": _ba_af_flow_coherence_summary,
+                        "missing_journeys_after_cleanup": list(_ba_missing_journeys_after_cleanup or []),
+                        "missing_journeys_after_cleanup_count": int(_ba_missing_journeys_after_cleanup_count or 0),
+                        "missing_flows_after_cleanup": list(_ba_missing_flows_after_cleanup or []),
+                        "missing_flows_after_cleanup_count": int(_ba_missing_flows_after_cleanup_count or 0),
+                        "injected_journeys_count": int(_ba_injected_journeys_count or 0),
+                        "injected_flows_count": int(_ba_injected_flows_count or 0),
+                        "force_keep_counts": dict(_ba_force_keep_counts or {}),
                         "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                         "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                         "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
@@ -3614,6 +3789,14 @@ async def run_with_maf(
                             "ba_af_story_grammar_summary": _ba_af_story_grammar_summary,
                             "ba_af_story_semantic_repair_summary": _ba_af_story_semantic_repair_summary,
                             "ba_af_story_polish_summary": _ba_af_story_polish_summary,
+                            "ba_af_flow_coherence_summary": _ba_af_flow_coherence_summary,
+                            "ba_missing_journeys_after_cleanup": list(_ba_missing_journeys_after_cleanup or []),
+                            "ba_missing_journeys_after_cleanup_count": int(_ba_missing_journeys_after_cleanup_count or 0),
+                            "ba_missing_flows_after_cleanup": list(_ba_missing_flows_after_cleanup or []),
+                            "ba_missing_flows_after_cleanup_count": int(_ba_missing_flows_after_cleanup_count or 0),
+                            "ba_injected_journeys_count": int(_ba_injected_journeys_count or 0),
+                            "ba_injected_flows_count": int(_ba_injected_flows_count or 0),
+                            "ba_force_keep_counts": dict(_ba_force_keep_counts or {}),
                             "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                             "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                             "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
@@ -3648,15 +3831,35 @@ async def run_with_maf(
                             )
                     elif ba_source == "af_fallback_to_native":
                         if str(ba_fallback_reason or "") == "af_quality_failed":
+                            _hard_failed_checks = ",".join(list(_hard_gate_errors or [])) or "none"
+                            _diag_failed_checks = ",".join(list(_ba_af_quality_errors or [])) or "none"
+                            _critical_missing_dbg = ",".join(list(_critical_missing_flows or [])) or "none"
+                            _flow_coh_repaired = int(_ba_af_flow_coherence_summary.get("repaired") or 0)
+                            _flow_coh_dropped = int(_ba_af_flow_coherence_summary.get("dropped") or 0)
+                            _missing_after_cleanup_dbg = ",".join(list(_ba_missing_flows_after_cleanup or [])) or "none"
+                            _missing_journeys_after_cleanup_dbg = ",".join(list(_ba_missing_journeys_after_cleanup or [])) or "none"
                             logger.warning(
-                                "[BA][MODE=%s][SOURCE=%s][REASON=%s] af_score=%.4f native_score=%.4f delta=%.4f failed_checks=%s native_stories=%d af_stories=%d",
+                                "[BA][MODE=%s][SOURCE=%s][REASON=%s] af_score=%.4f native_score=%.4f delta=%.4f failed_checks=%s hard_gate_errors=%s critical_missing_flows=%s malformed_story_dropped_count=%d malformed_story_rate=%.4f nfr_leak_count=%d flow_coherence_repaired=%d flow_coherence_dropped=%d missing_journeys_after_cleanup=%s missing_flows_after_cleanup=%s injected_journeys_count=%d injected_flows_count=%d force_keep_counts=%s diagnostic_checks=%s native_stories=%d af_stories=%d",
                                 _mode_up,
                                 _source_up,
                                 str(ba_fallback_reason or "").upper(),
                                 float(_ba_quality_compare.get("af_score") or 0.0),
                                 float(_ba_quality_compare.get("native_score") or 0.0),
                                 float(_ba_quality_compare.get("delta") or 0.0),
-                                ",".join(list(_ba_af_quality_errors or [])) or "none",
+                                _hard_failed_checks,
+                                _hard_failed_checks,
+                                _critical_missing_dbg,
+                                int(_hard_gate_metrics.get("malformed_story_dropped_count") or 0),
+                                float(_hard_gate_metrics.get("malformed_story_rate") or 0.0),
+                                int(_hard_gate_metrics.get("nfr_leak_count") or 0),
+                                _flow_coh_repaired,
+                                _flow_coh_dropped,
+                                _missing_journeys_after_cleanup_dbg,
+                                _missing_after_cleanup_dbg,
+                                int(_ba_injected_journeys_count or 0),
+                                int(_ba_injected_flows_count or 0),
+                                json.dumps(_ba_force_keep_counts or {}, ensure_ascii=True, sort_keys=True),
+                                _diag_failed_checks,
                                 len(native_stories or []),
                                 int(_af_summary.get("story_count") or 0),
                             )
@@ -3723,6 +3926,7 @@ async def run_with_maf(
                         "ba_af_story_grammar_summary": _ba_af_story_grammar_summary,
                         "ba_af_story_semantic_repair_summary": _ba_af_story_semantic_repair_summary,
                         "ba_af_story_polish_summary": _ba_af_story_polish_summary,
+                        "ba_af_flow_coherence_summary": _ba_af_flow_coherence_summary,
                         "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                         "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                         "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
@@ -4264,6 +4468,7 @@ async def run_with_maf(
                         node_id=LEADDEV_PLAN,
 
                         stories=list(state.stories or []),
+                        derived_nfrs=list(state.derived_nfrs or []),
 
                         uiux_pack=(state.uiux_pack.model_dump() if state.uiux_pack is not None else None),
 
@@ -5016,6 +5221,7 @@ async def run_with_maf(
                 elif step == GAP_APPLY:
 
                     _thread_log(agent_name="Gap_Apply", role="system", content="agent_started")
+                    _used_af_gap_output = False
 
                     rag_hits_dicts: list[dict[str, Any]] = []
 
@@ -5160,18 +5366,29 @@ async def run_with_maf(
                         if _drop_count:
                             state = _append_warning(state, f"gap_apply_drop_unresolved_persona_count:{_drop_count}")
 
-
+                    new_stories, _gap_derived_nfrs, _gap_routed_ids, _gap_routed_items = _apply_nfr_quarantine_stage(
+                        stories=new_stories,
+                        derived_nfrs=list(state.derived_nfrs or []),
+                        allowed_journeys=set(((state.context_pack or {}).get("core_journeys")) or []),
+                    )
+                    if _gap_routed_ids:
+                        logger.warning(
+                            "[GAP][NFR_QUARANTINE] routed=%d items=%s",
+                            len(_gap_routed_ids),
+                            list(_gap_routed_items),
+                        )
 
                     state = state.model_copy(
-
                         update={
-
                             "stories": new_stories,
-
+                            "derived_nfrs": _gap_derived_nfrs,
                             "iter_no": int(state.iter_no or 0) + 1,
-
+                            "gap_nfr_stories_quarantined": len(_gap_routed_ids),
+                            "gap_nfr_quarantined_ids": list(_gap_routed_ids),
+                            "gap_nfrs_added_from_quarantine": len(_gap_routed_ids),
+                            # Backward-compatible alias kept for existing state readers.
+                            "derived_nfrs_added_from_gap": len(_gap_routed_ids),
                         }
-
                     )
 
                     _thread_log(
@@ -5189,6 +5406,26 @@ async def run_with_maf(
                 elif step == COMPOSE:
 
                     _thread_log(agent_name="Compose", role="tool", content="tool_started", tool_name="compose_bundle")
+
+                    _compose_clean_stories, _compose_derived_nfrs, _compose_routed_ids, _compose_routed_items = _apply_nfr_quarantine_stage(
+                        stories=list(state.stories or []),
+                        derived_nfrs=list(state.derived_nfrs or []),
+                        allowed_journeys=set(((state.context_pack or {}).get("core_journeys")) or []),
+                    )
+                    if _compose_routed_ids:
+                        state = state.model_copy(
+                            update={
+                                "stories": _compose_clean_stories,
+                                "derived_nfrs": _compose_derived_nfrs,
+                                "compose_nfr_stories_quarantined": len(_compose_routed_ids),
+                                "compose_nfr_quarantined_ids": list(_compose_routed_ids),
+                            }
+                        )
+                        logger.warning(
+                            "[COMPOSE][NFR_QUARANTINE] routed=%s items=%s",
+                            len(_compose_routed_ids),
+                            list(_compose_routed_items),
+                        )
 
                     out = await _tool_compose_bundle(
 
@@ -5425,6 +5662,13 @@ async def run_with_maf(
                 pass  # non-fatal
 
 
+
+            # Clear any invalid transaction state before checkpoint persistence.
+            if hasattr(db, "rollback"):
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
 
             ckpt = save_checkpoint(
 

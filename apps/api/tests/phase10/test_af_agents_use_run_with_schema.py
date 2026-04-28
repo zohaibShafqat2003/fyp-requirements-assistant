@@ -92,7 +92,8 @@ def test_uiux_agent_calls_run_with_schema_in_non_mock_mode():
              patch("af.agents.uiux_agent.emit_trace", new=AsyncMock()):
             return await run_uiux_agent_af(
                 **_RUN_KW,
-                stories=[],
+                stories=[],
+                derived_nfrs=[],
                 context_pack=None,
                 domain_pack=None,
                 rag_hits=[],

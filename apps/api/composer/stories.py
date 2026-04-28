@@ -73,7 +73,7 @@ def export_stories_json(story_set: StorySet) -> bytes:
     return json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
 
 
-def export_stories_md(story_set: StorySet) -> bytes:
+def export_stories_md(story_set: StorySet, *, derived_nfrs: List[Dict[str, Any]] | None = None) -> bytes:
     """
     Export all stories to a human-readable Markdown document.
     Groups stories by journey, sorted deterministically.
@@ -138,5 +138,28 @@ def export_stories_md(story_set: StorySet) -> bytes:
                 lines.append(f"- {ac}")
             lines.append("")
 
-    markdown = "\n".join(lines).strip() + "\n"
+    if list(derived_nfrs or []):
+        lines.append("")
+        lines.append("# Non-Functional Requirements")
+        lines.append("")
+        for nfr in list(derived_nfrs or []):
+            title = str(nfr.get("title") or "(untitled nfr)")
+            category = str(nfr.get("category") or "quality")
+            statement = str(nfr.get("statement") or "")
+            ac_list = list(nfr.get("acceptance_criteria") or [])
+
+            lines.append(f"## {title}")
+            lines.append(f"**Category:** {category}")
+            if statement:
+                lines.append("")
+                lines.append("**Statement:**")
+                lines.append(statement)
+            if ac_list:
+                lines.append("")
+                lines.append("**Acceptance Criteria:**")
+                for i, ac in enumerate(ac_list, 1):
+                    lines.append(f"{i}. {ac}")
+            lines.append("")
+
+    markdown = "\n".join(lines).strip() + "\n"
     return markdown.encode("utf-8")

@@ -151,3 +151,14 @@ def test_sprint5d_runner_source_selected_only_by_runner():
 
     assert state.get("ba_source") == "af_llm"
     assert state.get("ba_fallback_reason") is None
+
+
+def test_sprint5d_runner_keeps_af_within_quality_tolerance():
+    af_contract = {"stories": _stories("af-tolerance"), "derived_nfrs": []}
+    with patch("maf.runner._ba_quality_aggregate_score", side_effect=[0.972, 0.94]):
+        state = asyncio.run(_run_ba_scenario(af_mode="active", af_output=af_contract, af_ok=True))
+
+    compare = dict(state.get("ba_quality_compare") or {})
+    assert state.get("ba_source") == "af_llm"
+    assert state.get("ba_fallback_reason") is None
+    assert compare.get("winner") == "af"
