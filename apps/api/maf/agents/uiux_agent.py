@@ -50,6 +50,161 @@ def _grounding_status(evidence_ids: list[str], explicit: str | None = None) -> s
     return "supported" if evidence_ids else "unverified"
 
 
+def _build_components_from_story(story: dict[str, Any]) -> list[str]:
+    """
+    Infer useful UI components from story text, journey, flow, and ACs.
+
+    This stays deterministic and does not call any LLM.
+    """
+    text = " ".join([
+        str(story.get("title") or ""),
+        str(story.get("journey") or ""),
+        str(story.get("objective") or ""),
+        str(story.get("story") or ""),
+        " ".join(str(x) for x in list(story.get("flow") or [])),
+        " ".join(str(x) for x in list(story.get("ac") or [])),
+    ]).lower()
+
+    components: list[str] = ["Page Header"]
+
+    if any(k in text for k in ["appointment", "schedule", "booking", "queue", "token"]):
+        components += [
+            "Appointment Calendar",
+            "Availability Panel",
+            "Queue Status Badge",
+            "Reschedule Modal",
+        ]
+
+    if any(k in text for k in ["patient", "record", "profile", "history", "consent"]):
+        components += [
+            "Patient Lookup",
+            "Record Summary Card",
+            "History Timeline",
+            "Consent Indicator",
+        ]
+
+    if any(k in text for k in ["doctor", "clinical", "diagnosis", "consultation"]):
+        components += [
+            "Clinical Notes Panel",
+            "Diagnosis Field",
+            "Treatment Plan Section",
+            "Follow-up Recommendation Panel",
+        ]
+
+    if any(k in text for k in ["lab", "test", "result", "specimen", "critical"]):
+        components += [
+            "Lab Order Table",
+            "Specimen Status Badge",
+            "Result Upload Panel",
+            "Critical Result Alert",
+        ]
+
+    if any(k in text for k in ["pharmacy", "prescription", "medicine", "dispense", "stock"]):
+        components += [
+            "Prescription Queue",
+            "Medication Search",
+            "Stock Availability Indicator",
+            "Dispense Confirmation",
+        ]
+
+    if any(k in text for k in ["billing", "invoice", "payment", "claim", "finance"]):
+        components += [
+            "Invoice Line Items",
+            "Payment Status Badge",
+            "Discount or Insurance Panel",
+            "Receipt Export Button",
+        ]
+
+    if any(k in text for k in ["admin", "role", "permission", "access", "rbac"]):
+        components += [
+            "Role Matrix",
+            "Permission Toggle",
+            "Audit Trail Viewer",
+            "Confirmation Modal",
+        ]
+
+    if any(k in text for k in ["search", "lookup", "filter", "find", "list"]):
+        components += [
+            "Search Bar",
+            "Filter Panel",
+            "Data Table",
+            "Pagination Controls",
+        ]
+
+    if any(k in text for k in ["create", "register", "submit", "update", "record", "generate"]):
+        components += [
+            "Form Fields",
+            "Inline Validation Messages",
+            "Submit Button",
+            "Cancel Button",
+        ]
+
+    if any(k in text for k in ["report", "dashboard", "analytics", "summary"]):
+        components += [
+            "Metric Cards",
+            "Chart Panel",
+            "Export Button",
+            "Date Range Filter",
+        ]
+
+    if len(components) == 1:
+        components += [
+            "Summary Card",
+            "Action Panel",
+            "Status Indicator",
+        ]
+
+    return _stable_unique(components)[:8]
+
+
+def _derive_uiux_risks(
+    *,
+    stories: list[dict[str, Any]],
+    screens: list[ScreenSpec],
+    allowed_roles: list[str],
+) -> list[str]:
+    risks: list[str] = [
+        "Navigation may not cover all journeys; ensure IA includes missing flows.",
+        "Accessibility requirements may be under-specified; add measurable ACs.",
+    ]
+
+    story_ids = {
+        str(story.get("id")).strip()
+        for story in stories
+        if str(story.get("id")).strip()
+    }
+
+    mapped_story_ids = {
+        str(story_id).strip()
+        for screen in screens
+        for story_id in list(screen.derived_from_story_ids or [])
+        if str(story_id).strip()
+    }
+
+    unmapped = sorted(story_ids - mapped_story_ids)
+    if unmapped:
+        risks.append(
+            "UIUX mapping gap: some stories are not mapped to screens: "
+            + ", ".join(unmapped[:10])
+        )
+
+    roles_with_screens = {
+        str(role).strip()
+        for screen in screens
+        for role in list(screen.permissions_required or [])
+        if str(role).strip()
+    }
+
+    missing_roles = sorted(set(allowed_roles or []) - roles_with_screens)
+    if missing_roles:
+        risks.append(
+            "UIUX actor coverage gap: no screen was generated for roles: "
+            + ", ".join(missing_roles)
+        )
+
+    return sorted(_stable_unique(risks), key=lambda x: x.lower())
+
+
 def _screens_from_stories(
     stories: list[dict[str, Any]],
     *,
@@ -135,12 +290,14 @@ def _screens_from_stories(
                 priority="medium",
                 evidence_ids=evidence_ids,
                 grounding_status=grounding_status,
-                components=["Header", "Content", "Primary Action"],
+                components=_build_components_from_story(s),
                 ui_acceptance_criteria=ui_acs,
                 states={
                     "loading": f"Skeleton placeholder shown while {jn} data loads.",
                     "empty": f"Informational message displayed when no {jn} records exist.",
-                    "error": f"Error banner with description and retry action shown on failure.",
+                    "validation_error": "Inline field errors are shown beside invalid or missing inputs before submission.",
+                    "permission_denied": f"Access is blocked unless the user has the {persona} role.",
+                    "error": "Error banner with description and retry action shown when the request fails.",
                     "success": f"{jn.title()} action completed; confirmation toast with summary displayed.",
                 },
                 permissions_required=[persona],
@@ -182,6 +339,84 @@ def _build_components(screen: ScreenSpec) -> list[str]:
         comps += ["Content Area", "Primary Action"]
 
     return comps
+
+
+def summarize_uiux_pack(pack: Any) -> dict[str, Any]:
+    """
+    Compact deterministic summary for traces/debug.
+
+    Used by runner to show:
+    - native output summary
+    - AF output summary
+    - selected output summary
+    """
+    if pack is None:
+        return {
+            "present": False,
+            "screen_count": 0,
+            "contract_count": 0,
+            "mapped_story_count": 0,
+            "actors": [],
+            "states_present": [],
+            "generic_component_screen_count": 0,
+        }
+
+    if hasattr(pack, "model_dump"):
+        pack_d = pack.model_dump()
+    elif isinstance(pack, dict):
+        pack_d = dict(pack)
+    else:
+        pack_d = {}
+
+    screens = list(pack_d.get("screens") or [])
+    contracts = list(pack_d.get("ui_contracts") or [])
+
+    mapped_story_ids = sorted({
+        str(story_id).strip()
+        for screen in screens
+        for story_id in list((screen or {}).get("derived_from_story_ids") or [])
+        if str(story_id).strip()
+    })
+
+    actors = sorted({
+        str(role).strip()
+        for screen in screens
+        for role in list((screen or {}).get("permissions_required") or [])
+        if str(role).strip()
+    })
+
+    state_names = sorted({
+        str(state_key).strip()
+        for screen in screens
+        for state_key in dict((screen or {}).get("states") or {}).keys()
+        if str(state_key).strip()
+    })
+
+    generic_component_screens = []
+    generic_set = {"Header", "Content", "Primary Action"}
+
+    for screen in screens:
+        components = {
+            str(item).strip()
+            for item in list((screen or {}).get("components") or [])
+            if str(item).strip()
+        }
+        if components and components <= generic_set:
+            generic_component_screens.append(
+                str((screen or {}).get("screen_id") or (screen or {}).get("name") or "")
+            )
+
+    return {
+        "present": True,
+        "screen_count": len(screens),
+        "contract_count": len(contracts),
+        "mapped_story_count": len(mapped_story_ids),
+        "mapped_story_ids_sample": mapped_story_ids[:10],
+        "actors": actors,
+        "states_present": state_names,
+        "generic_component_screen_count": len(generic_component_screens),
+        "generic_component_screens_sample": generic_component_screens[:5],
+    }
 
 
 def _build_ui_contracts(screens: list[ScreenSpec]) -> list[UIContract]:
@@ -262,10 +497,11 @@ def build_uiux_pack(
             "Error state shows actionable guidance with a retry option.",
         ]
 
-    risks = [
-        "Navigation may not cover all journeys; ensure IA includes missing flows.",
-        "Accessibility requirements may be under-specified; add measurable ACs.",
-    ]
+    risks = _derive_uiux_risks(
+        stories=stories,
+        screens=screens,
+        allowed_roles=_allowed_roles,
+    )
 
     ui_contracts = _build_ui_contracts(screens)
 

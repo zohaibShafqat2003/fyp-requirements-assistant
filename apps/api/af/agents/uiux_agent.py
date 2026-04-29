@@ -74,6 +74,24 @@ class UIUXAFAgent(BaseAFAgent):
         return json.dumps(out, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
+def _ensure_required_screen_states(screen: ScreenSpec) -> ScreenSpec:
+    states = dict(screen.states or {})
+
+    defaults = {
+        "loading": "Skeleton placeholder shown while screen data loads.",
+        "empty": "Empty state explains that no matching records are available.",
+        "error": "Error banner explains the failure and provides a retry action.",
+        "success": "Success confirmation is shown after the action completes.",
+        "validation_error": "Inline validation errors are shown before submission.",
+        "permission_denied": "Access denied message is shown when the role lacks permission.",
+    }
+
+    for key, value in defaults.items():
+        states.setdefault(key, value)
+
+    return screen.model_copy(update={"states": states})
+
+
 async def run_uiux_agent_af(
     *,
     db: Any,
@@ -165,6 +183,13 @@ async def run_uiux_agent_af(
         "You are the UI/UX Agent.\n"
         "Return ONLY valid JSON matching this exact JSON Schema. "
         "No prose, no markdown, no code fences.\n\n"
+        "## SPRINT 6 UIUX QUALITY RULES\n"
+        "Every screen.states MUST include all keys: loading, empty, error, success, validation_error, permission_denied.\n"
+        "Components must be domain-specific and screen-specific. Do NOT return only generic components like Header, Content, Primary Action.\n"
+        "Every derived_from_story_ids value MUST come from the provided stories list.\n"
+        "Every permissions_required value MUST come from the allowed role list only.\n"
+        "If a story cannot be represented safely as UI, include the risk in risks instead of inventing unsupported screens.\n"
+        "Every screen must make clear who can view, create, edit, approve, or retry the action through permissions_required and ui_acceptance_criteria.\n\n"
         "## ROLE GOVERNANCE (MANDATORY)\n"
         f"Allowed roles for this run: [{_allowed_roles_text}]\n"
         "  - Use ONLY Allowed roles in screens[].permissions_required and ui_contracts[].permissions_required.\n"
@@ -195,7 +220,7 @@ async def run_uiux_agent_af(
         "  3. \"ui_acceptance_criteria\" - 4-8 testable criteria per screen. Each MUST include\n"
         "     at least one of: RBAC constraint, validation rule, state description, or audit behaviour.\n"
         "     FORBIDDEN: generic ACs like 'UI works correctly' or 'Data is displayed'.\n"
-        "  4. \"states\" - object with keys: loading, empty, error, success. Each value describes\n"
+        "  4. \"states\" - object with keys: loading, empty, error, success, validation_error, permission_denied. Each value describes\n"
         "     what the user sees in that state (e.g. 'Skeleton placeholder while data loads').\n"
         "  5. \"permissions_required\" - list of roles that can access this screen.\n"
         "  6. \"components\" - list of UI component names present on this screen\n"
@@ -273,6 +298,7 @@ async def run_uiux_agent_af(
                 sc = sc.model_copy(update={"journey": journey_cycle[unmapped_idx % len(journey_cycle)]})
                 unmapped_idx += 1
             fixed_screens.append(sc)
+        fixed_screens = [_ensure_required_screen_states(sc) for sc in fixed_screens]
 
         if unmapped_idx:
             await emit_trace(
@@ -301,7 +327,11 @@ async def run_uiux_agent_af(
             _clean, _mapped, _dropped = _canonicalize_roles(list(sc.permissions_required or []))
             screen_role_maps += _mapped
             screen_role_drops += _dropped
-            fixed_screens_2.append(sc.model_copy(update={"permissions_required": _clean}))
+            fixed_screens_2.append(
+                _ensure_required_screen_states(
+                    sc.model_copy(update={"permissions_required": _clean})
+                )
+            )
 
         fixed_contracts = []
         contract_role_maps = 0
