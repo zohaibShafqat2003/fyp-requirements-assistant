@@ -302,6 +302,32 @@ def validate_story_journey(story: dict[str, Any], allowed_journeys: set[str]) ->
     return journey in allowed_journeys
 
 
+def repair_persona_flow_incoherence(story: dict[str, Any]) -> dict[str, Any]:
+    persona = str(story.get("persona") or "").strip()
+    title = str(story.get("title") or "").lower()
+    flow_text = " ".join(str(x) for x in story.get("flow") or []).lower()
+    if persona == "Nurse" and "identity" in title:
+        if "patient initiates" in flow_text or "patient provides" in flow_text:
+            repaired = dict(story)
+            repaired["title"] = "Nurse Identity Verification"
+            repaired["story"] = (
+                "As a Nurse, I want to verify patient identity, so that patient monitoring "
+                "and care actions are performed against the correct patient record."
+            )
+            repaired["flow"] = [
+                "Nurse opens the patient monitoring or intake workspace.",
+                "Nurse searches for the patient using MRN, CNIC, wristband, or encounter ID.",
+                "System displays matching patient identity details and flags mismatches.",
+                "Nurse confirms the patient identity before continuing care actions.",
+                "System records the verification event with actor ID, patient ID, UTC timestamp, and correlation ID.",
+            ]
+            repaired["primary_action"] = "verify"
+            repaired["selected_flow_refs"] = ["identity verification"]
+            repaired["_repair_key"] = "patient_monitoring|identity verification|nurse"
+            return repaired
+    return story
+
+
 def remap_story_to_allowed_journey(story: dict[str, Any], allowed_journeys: set[str]) -> dict[str, Any]:
     if not allowed_journeys:
         return story
@@ -1501,7 +1527,7 @@ def separate_nfr_candidates(
     constraints = list(constraints or [])
 
     for story in list(stories or []):
-        s = dict(story)
+        s = repair_persona_flow_incoherence(dict(story))
         errors = lint_ba_story(s, allowed_journeys)
 
         if "invalid_journey" in errors:

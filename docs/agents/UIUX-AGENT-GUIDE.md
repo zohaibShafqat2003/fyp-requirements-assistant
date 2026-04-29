@@ -178,3 +178,60 @@ Symptom: Missing ui_contracts.
 3. AF may shadow or replace.
 4. permissions and limits normalized/guarded.
 5. state.uiux_pack checkpointed for LeadDev and Validate.
+
+## 16) Sprint 6 Output Selection Trace
+
+Sprint 6 adds a UIUX-specific runner trace event emitted from `UIUX_Design`:
+
+- trace type: `runner.uiux_output_selected`
+- emitter: `uiux_agent`
+- location: `apps/api/maf/runner.py`
+
+Purpose:
+- make source selection explicit (`native`, `af`, `fallback_native`)
+- show AF validation outcome before active adoption
+- provide compact summaries for native/AF/selected outputs
+
+Trace payload fields:
+- `node_id`
+- `af_mode` (`native` | `shadow` | `active`)
+- `selected_source` (`native` | `af` | `fallback_native`)
+- `fallback_reason` (`af_uiux_validation_failed` | `af_uiux_not_available` | `null`)
+- `native_summary` (from `summarize_uiux_pack`)
+- `af_summary` (from `summarize_uiux_pack`, nullable)
+- `af_validation` (from `validate_uiux_pack`, nullable)
+- `selected_validation` (from `validate_uiux_pack`)
+
+Example shape:
+
+```json
+{
+  "type": "runner.uiux_output_selected",
+  "data": {
+    "node_id": "UIUX_Design",
+    "af_mode": "active",
+    "selected_source": "fallback_native",
+    "fallback_reason": "af_uiux_validation_failed",
+    "native_summary": {
+      "present": true,
+      "screen_count": 11,
+      "contract_count": 11
+    },
+    "af_summary": {
+      "present": true,
+      "screen_count": 10,
+      "contract_count": 10
+    },
+    "af_validation": {
+      "ok": false,
+      "mapping_coverage": 0.83,
+      "problem_count": 4
+    },
+    "selected_validation": {
+      "ok": true,
+      "mapping_coverage": 0.92,
+      "problem_count": 0
+    }
+  }
+}
+```

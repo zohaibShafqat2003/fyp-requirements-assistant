@@ -490,6 +490,7 @@ class UIUXPack(BaseModel):
     design_tokens: DesignTokens = Field(default_factory=DesignTokens)
     ui_acceptance_criteria: dict[str, list[str]] = Field(default_factory=dict)
     ui_contracts: list["UIContract"] = Field(default_factory=list)
+    generation: dict[str, Any] = Field(default_factory=dict, description="UIUX generation/debug metadata")
     risks: list[str] = Field(default_factory=list)
 
 

@@ -120,6 +120,12 @@ from maf.agents import (
     UIUX_UI_AC_HARD_LIMIT,
 
 )
+from maf.agents.uiux_agent import summarize_uiux_pack
+from maf.agents.uiux_repair import (
+    backfill_unmapped_stories_into_existing_screens,
+    repair_uiux_pack_from_stories,
+)
+from maf.agents.uiux_validator import validate_uiux_pack
 
 from af.runner import run_node as _af_run_node
 
@@ -4069,10 +4075,19 @@ async def run_with_maf(
                     # ── Story Selector: select diversity-preserving subset ─────────────────────
 
                     _all_stories_for_uiux = list(state.stories or [])
-
-                    _uiux_stories = select_stories(_all_stories_for_uiux, max_stories=UIUX_MAX_STORIES)
+                    _depth = str(getattr(state, "depth", "") or "").strip().lower()
+                    _output_pack = str(getattr(state, "output_pack", "") or "").strip().lower()
+                    _use_all_stories = (_depth == "detailed") or (_output_pack == "full")
+                    coverage_scope = "all_stories" if _use_all_stories else "selected_stories"
+                    required_mapping_coverage = 1.0
+                    _uiux_stories = (
+                        _all_stories_for_uiux
+                        if _use_all_stories
+                        else select_stories(_all_stories_for_uiux, max_stories=UIUX_MAX_STORIES)
+                    )
 
                     _sel_journeys = sorted({str(s.get("journey") or "") for s in _uiux_stories} - {""})
+                    _allowed_roles = list(state.rich_roles or [])
 
                     _thread_log(
 
@@ -4093,6 +4108,8 @@ async def run_with_maf(
                             "journey_list": _sel_journeys,
 
                             "max_stories": UIUX_MAX_STORIES,
+                            "coverage_scope": coverage_scope,
+                            "required_mapping_coverage": required_mapping_coverage,
 
                         },
 
@@ -4131,40 +4148,100 @@ async def run_with_maf(
                         rag_manifest_hash=state.pins.rag_manifest_hash,
 
                     )
-
-
-
-                    # Run AF UIUX agent with selected-stories state
-
-                    _state_for_uiux = state.model_copy(update={"stories": _uiux_stories})
-
-                    af_res = await _af_run_node(
-
-                        UIUX_DESIGN,
-
-                        db=db,
-
-                        state=_state_for_uiux,
-
-                        brief=dict(state.brief or brief),
-
-                        run_id=run_id,
-
-                        session_id=session_id,
-
+                    native_uiux_pack = repair_uiux_pack_from_stories(
+                        pack=dict(native_uiux_pack or {}),
+                        stories=_uiux_stories,
+                        allowed_roles=_allowed_roles,
+                    )
+                    native_uiux_pack = backfill_unmapped_stories_into_existing_screens(
+                        pack=native_uiux_pack,
+                        stories=_uiux_stories,
+                    )
+                    native_uiux_pack = repair_uiux_pack_from_stories(
+                        pack=native_uiux_pack,
+                        stories=_uiux_stories,
+                        allowed_roles=_allowed_roles,
+                    )
+                    native_validation = validate_uiux_pack(
+                        pack=native_uiux_pack,
+                        stories=_uiux_stories,
+                        allowed_roles=_allowed_roles,
+                        required_mapping_coverage=required_mapping_coverage,
                     )
 
-                    if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
-
-                        await _af_shadow_compare(db, session_id, run_id, UIUX_DESIGN, native_uiux_pack, af_res["output"])
 
 
+                    af_output: dict[str, Any] | None = None
+                    af_validation: dict[str, Any] | None = None
+                    selected_source = "native"
+                    fallback_reason: str | None = None
+                    uiux_pack = dict(native_uiux_pack or {})
+                    af_mode = _af_agents_mode()
 
-                    uiux_pack = native_uiux_pack
+                    # Run AF UIUX only in shadow/active modes.
+                    af_res = None
+                    if af_mode in {"shadow", "active"}:
+                        _state_for_uiux = state.model_copy(update={"stories": _uiux_stories})
+                        af_res = await _af_run_node(
+                            UIUX_DESIGN,
+                            db=db,
+                            state=_state_for_uiux,
+                            brief=dict(state.brief or brief),
+                            run_id=run_id,
+                            session_id=session_id,
+                        )
+                        if af_res and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                            af_output = dict(af_res["output"])
+                            af_output = repair_uiux_pack_from_stories(
+                                pack=af_output,
+                                stories=_uiux_stories,
+                                allowed_roles=_allowed_roles,
+                            )
+                            af_output = backfill_unmapped_stories_into_existing_screens(
+                                pack=af_output,
+                                stories=_uiux_stories,
+                            )
+                            af_output = repair_uiux_pack_from_stories(
+                                pack=af_output,
+                                stories=_uiux_stories,
+                                allowed_roles=_allowed_roles,
+                            )
+                            await _af_shadow_compare(
+                                db,
+                                session_id,
+                                run_id,
+                                UIUX_DESIGN,
+                                native_uiux_pack,
+                                af_output,
+                            )
+                            af_validation = validate_uiux_pack(
+                                pack=af_output,
+                                stories=_uiux_stories,
+                                allowed_roles=_allowed_roles,
+                                required_mapping_coverage=required_mapping_coverage,
+                            )
 
-                    if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
+                        elif af_mode == "active":
+                            fallback_reason = "af_uiux_not_available"
 
-                        uiux_pack = dict(af_res["output"])
+                    if af_output and bool((af_validation or {}).get("ok")):
+                        uiux_pack = dict(af_output)
+                        selected_source = "af"
+                        fallback_reason = None
+                    elif bool((native_validation or {}).get("ok")):
+                        uiux_pack = dict(native_uiux_pack or {})
+                        selected_source = "fallback_native"
+                        if af_mode == "active":
+                            fallback_reason = fallback_reason or "af_uiux_validation_failed"
+                    else:
+                        if af_output:
+                            uiux_pack = dict(af_output)
+                            selected_source = "best_effort_af_invalid"
+                        else:
+                            uiux_pack = dict(native_uiux_pack or {})
+                            selected_source = "best_effort_native_invalid"
+                        fallback_reason = fallback_reason or "no_valid_uiux_output"
+                    _continued_best_effort = str(selected_source).startswith("best_effort_")
 
                     # Canonicalize UI permission roles to brief-governed canonical roles.
                     _allowed_permission_map = {
@@ -4257,6 +4334,91 @@ async def run_with_maf(
 
                     ]
 
+                    selected_validation = validate_uiux_pack(
+                        pack=uiux_pack,
+                        stories=_uiux_stories,
+                        allowed_roles=_allowed_roles,
+                        required_mapping_coverage=required_mapping_coverage,
+                    )
+                    if not bool((selected_validation or {}).get("ok")):
+                        if bool((native_validation or {}).get("ok")):
+                            uiux_pack = dict(native_uiux_pack or {})
+                            selected_source = "fallback_native"
+                            fallback_reason = "selected_uiux_validation_failed_using_native"
+                            selected_validation = dict(native_validation or {})
+                        else:
+                            fallback_reason = fallback_reason or "selected_uiux_validation_failed_best_effort"
+                            logger.error(
+                                "uiux_selected_pack_failed_validation_best_effort: source=%s problems=%s semantic_errors=%s",
+                                selected_source,
+                                int((selected_validation or {}).get("problem_count") or 0),
+                                int((selected_validation or {}).get("semantic_error_count") or 0),
+                            )
+                    _risks = [
+                        r for r in list(uiux_pack.get("risks") or [])
+                        if "UIUX mapping gap" not in str(r) and "UIUX semantic warnings remain" not in str(r)
+                    ]
+                    if int(selected_validation.get("unmapped_story_count") or 0) > 0:
+                        _risks.append(
+                            "UIUX mapping gap: some stories are not mapped to screens: "
+                            + ", ".join(list(selected_validation.get("unmapped_story_ids") or []))
+                        )
+                    if int(selected_validation.get("semantic_warning_count") or 0) > 0:
+                        _risks.append(
+                            f"UIUX semantic warnings remain: {int(selected_validation.get('semantic_warning_count') or 0)} warning(s)."
+                        )
+                    uiux_pack["risks"] = _risks
+                    _native_summary = summarize_uiux_pack(native_uiux_pack)
+                    _af_summary = summarize_uiux_pack(af_output) if af_output else None
+                    _native_validation_compact = {
+                        "ok": bool(native_validation.get("ok")),
+                        "problem_count": int(native_validation.get("problem_count") or 0),
+                        "story_mapping_coverage": native_validation.get("story_mapping_coverage"),
+                        "problems": list(native_validation.get("problems") or [])[:8],
+                        "semantic_warning_count": int(native_validation.get("semantic_warning_count") or 0),
+                        "semantic_warnings": list(native_validation.get("semantic_warnings") or [])[:8],
+                    }
+                    _af_validation_compact = None
+                    if isinstance(af_validation, dict):
+                        _af_validation_compact = {
+                            "ok": bool(af_validation.get("ok")),
+                            "problem_count": int(af_validation.get("problem_count") or 0),
+                            "story_mapping_coverage": af_validation.get("story_mapping_coverage"),
+                            "problems": list(af_validation.get("problems") or [])[:8],
+                            "semantic_warning_count": int(af_validation.get("semantic_warning_count") or 0),
+                            "semantic_warnings": list(af_validation.get("semantic_warnings") or [])[:8],
+                        }
+                    _selected_validation_compact = {
+                        "ok": bool(selected_validation.get("ok")),
+                        "problem_count": int(selected_validation.get("problem_count") or 0),
+                        "story_mapping_coverage": selected_validation.get("story_mapping_coverage"),
+                        "problems": list(selected_validation.get("problems") or [])[:8],
+                        "semantic_warning_count": int(selected_validation.get("semantic_warning_count") or 0),
+                        "semantic_warnings": list(selected_validation.get("semantic_warnings") or [])[:8],
+                    }
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="uiux_agent",
+                        type="runner.uiux_output_selected",
+                        data={
+                            "node_id": UIUX_DESIGN,
+                            "af_mode": af_mode,
+                            "selected_source": selected_source,
+                            "fallback_reason": fallback_reason,
+                            "continued_best_effort": _continued_best_effort,
+                            "coverage_scope": coverage_scope,
+                            "required_mapping_coverage": required_mapping_coverage,
+                            "native_summary": _native_summary,
+                            "af_summary": _af_summary,
+                            "native_validation": native_validation,
+                            "af_validation": af_validation,
+                            "selected_validation": selected_validation,
+                        },
+                        node_id=UIUX_DESIGN,
+                    )
+
 
 
                     if len(_screens_list) > UIUX_SCREEN_HARD_LIMIT:
@@ -4321,7 +4483,37 @@ async def run_with_maf(
 
 
 
+                    uiux_pack["generation"] = {
+                        "selected_source": selected_source,
+                        "fallback_reason": fallback_reason,
+                        "continued_best_effort": _continued_best_effort,
+                        "coverage_scope": coverage_scope,
+                        "total_stories": len(_all_stories_for_uiux),
+                        "selected_stories": len(_uiux_stories),
+                        "mapped_story_count": selected_validation.get("mapped_story_count"),
+                        "unmapped_story_count": selected_validation.get("unmapped_story_count"),
+                        "story_mapping_coverage": selected_validation.get("story_mapping_coverage"),
+                        "validation_ok": bool(selected_validation.get("ok")),
+                        "semantic_error_count": int(selected_validation.get("semantic_error_count") or 0),
+                        "semantic_warning_count": int(selected_validation.get("semantic_warning_count") or 0),
+                    }
                     state = state.model_copy(update={"uiux_pack": UIUXPack.model_validate(uiux_pack)})
+                    _uiux_mode_up = str(af_mode or "native").upper()
+                    _uiux_source_up = str(selected_source or "native").upper()
+                    _uiux_validation_ok = bool((selected_validation or {}).get("ok"))
+                    logger.info(
+                        "[UIUX][MODE=%s][SOURCE=%s] screens=%d journeys=%d ui_contracts=%d selected_stories=%d coverage_scope=%s mapping_coverage=%s validation_ok=%s fallback_reason=%s",
+                        _uiux_mode_up,
+                        _uiux_source_up,
+                        len(_screens_list),
+                        len(_sel_journeys),
+                        len(list(uiux_pack.get("ui_contracts") or [])) if isinstance(uiux_pack, dict) else 0,
+                        len(_uiux_stories),
+                        coverage_scope,
+                        str((selected_validation or {}).get("story_mapping_coverage")),
+                        str(_uiux_validation_ok).lower(),
+                        str(fallback_reason or "none").upper(),
+                    )
 
                     _thread_log(
 
@@ -4339,9 +4531,34 @@ async def run_with_maf(
 
                             "screens_without_journey": len(_screens_without_journey),
 
+                            "total_stories": len(_all_stories_for_uiux),
                             "selected_stories": len(_uiux_stories),
 
                             "selected_journeys": len(_sel_journeys),
+                            "coverage_scope": coverage_scope,
+                            "required_mapping_coverage": required_mapping_coverage,
+
+                            "selected_source": selected_source,
+
+                            "fallback_reason": fallback_reason,
+                            "continued_best_effort": _continued_best_effort,
+
+                            "uiux_validation_ok": bool((selected_validation or {}).get("ok")),
+                            "semantic_error_count": int(selected_validation.get("semantic_error_count") or 0),
+                            "semantic_warning_count": int(selected_validation.get("semantic_warning_count") or 0),
+                            "story_mapping_coverage": selected_validation.get("story_mapping_coverage"),
+                            "mapped_story_count": selected_validation.get("mapped_story_count"),
+                            "unmapped_story_count": selected_validation.get("unmapped_story_count"),
+                            "unmapped_story_ids": list(selected_validation.get("unmapped_story_ids") or [])[:20],
+
+                            "native_validation": _native_validation_compact,
+                            "af_validation": _af_validation_compact,
+
+                            "native_summary": _native_summary,
+
+                            "af_summary": _af_summary,
+
+                            "selected_validation": _selected_validation_compact,
 
                         },
 
