@@ -141,11 +141,66 @@ def _reason_code(error_text: str) -> str:
     return "reject_invalid_action"
 
 
+def _is_nfr_candidate_story(story: dict[str, Any]) -> bool:
+    tags = {
+        str(t).strip().lower()
+        for t in list(story.get("tags") or [])
+        if str(t).strip()
+    }
+    title = str(story.get("title") or "").lower()
+    text = str(story.get("story") or "").lower()
+    objective = str(story.get("objective") or "").lower()
+    nfr_terms = {
+        "nfr",
+        "performance",
+        "reliability",
+        "availability",
+        "scalability",
+        "security",
+        "usability",
+        "latency",
+        "uptime",
+        "throughput",
+        "response time",
+        "error rate",
+    }
+    return bool(tags & nfr_terms) or any(
+        term in title or term in text or term in objective
+        for term in nfr_terms
+    )
+
+
+def _has_nfr_patch_targets(repair_advice: dict[str, Any] | None) -> bool:
+    advice = dict(repair_advice or {})
+    for item in list(advice.get("gap_fix_plan") or []):
+        if not isinstance(item, dict):
+            continue
+        gap_type = str(item.get("gap_type") or "").strip().lower()
+        action = str(item.get("recommended_action") or "").strip().lower()
+        targets = [str(x).strip() for x in list(item.get("target_story_ids") or []) if str(x).strip()]
+        if gap_type == "nfr_category" and action == "patch_existing_story" and targets:
+            return True
+    return False
+
+
+def _build_patch_summary(meta: dict[str, Any]) -> str:
+    requested = int(meta.get("actions_requested") or 0)
+    applied = int(meta.get("actions_applied") or 0)
+    rejected = int(meta.get("actions_rejected") or 0)
+    applied_ops = dict(meta.get("op_counts_applied") or {})
+    rejected_ops = dict(meta.get("op_counts_rejected") or {})
+    return (
+        f"Requested {requested} actions; applied {applied}; rejected {rejected}. "
+        f"Applied ops: {applied_ops}. Rejected ops: {rejected_ops}."
+    )
+
+
 def _apply_af_gap_actions(
     stories: list[dict[str, Any]],
     actions: list[dict[str, Any]],
     *,
     max_stories: int = 50,
+    repair_advice: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Apply LLM-generated patch actions to the existing story list.
 
@@ -175,6 +230,7 @@ def _apply_af_gap_actions(
     requested_count = 0
     applied_count = 0
     rejected_count = 0
+    _nfr_targets_available = _has_nfr_patch_targets(repair_advice)
 
     def _inc(counter: dict[str, int], op_name: str) -> None:
         counter[op_name] = int(counter.get(op_name, 0)) + 1
@@ -197,6 +253,13 @@ def _apply_af_gap_actions(
         if op == "add_story":
             new_story = action.get("story")
             if isinstance(new_story, dict) and new_story:
+                if _nfr_targets_available and _is_nfr_candidate_story(new_story):
+                    guard_error = "reject_nfr_add_story_with_targets:add_story rejected: nfr gap must patch target_story_ids first"
+                    rejected_actions.append({"op": op, "reason": guard_error})
+                    rejected_count += 1
+                    _inc(per_op_rejected, op)
+                    logger.warning("AF gap add_story skipped: %s", guard_error)
+                    continue
                 guard_error = _validate_add_story_guard(new_story)
                 if guard_error:
                     rejected_actions.append({"op": op, "reason": guard_error})
@@ -277,6 +340,36 @@ def _apply_af_gap_actions(
                 ac.append(crit)
             target["ac"] = ac
             target.pop("acceptance_criteria", None)
+
+            category = str(
+                action.get("category")
+                or action.get("tag")
+                or action.get("nfr_category")
+                or ""
+            ).strip().lower()
+            nfr_id = str(action.get("nfr_id") or "").strip()
+
+            if category:
+                tags = list(target.get("tags") or [])
+                if category not in tags:
+                    tags.append(category)
+                target["tags"] = sorted(set(str(t).strip() for t in tags if str(t).strip()))
+
+            if nfr_id:
+                linked = list(target.get("linked_nfr_ids") or [])
+                if nfr_id not in linked:
+                    linked.append(nfr_id)
+                target["linked_nfr_ids"] = sorted(
+                    set(str(x).strip() for x in linked if str(x).strip())
+                )
+
+                trace_hints = dict(target.get("trace_hints") or {})
+                nfr_hints = list(trace_hints.get("nfr_hint_ids") or [])
+                if nfr_id not in nfr_hints:
+                    nfr_hints.append(nfr_id)
+                trace_hints["nfr_hint_ids"] = sorted(set(str(x).strip() for x in nfr_hints if str(x).strip()))
+                target["trace_hints"] = trace_hints
+
             applied_count += 1
             _inc(per_op_applied, op)
 
@@ -551,13 +644,14 @@ async def run_gap_agent_af(
         mock_actions_raw = list(mock_output.get("actions") or [])
         mock_actions, mock_mapped, mock_dropped = _canonicalize_action_personas(mock_actions_raw)
         mock_patched, mock_meta = _apply_af_gap_actions(
-            _stories_d, mock_actions, max_stories=max_stories
+            _stories_d, mock_actions, max_stories=max_stories, repair_advice=_repair_advice
         )
         mock_patch_meta = dict(mock_output.get("patch") or {})
         mock_patch_meta.setdefault("af_actions_count", len(mock_actions))
         mock_patch_meta["repair_persona_alias"] = int(mock_mapped)
         mock_patch_meta["drop_unresolved_persona"] = int(mock_dropped)
         mock_patch_meta.update(mock_meta)
+        mock_patch_meta["summary"] = _build_patch_summary(mock_patch_meta)
         return AgentResult(
             output={"stories": mock_patched, "patch": mock_patch_meta},
             usage=mock_result.usage,
@@ -604,6 +698,13 @@ async def run_gap_agent_af(
         "3) add derived NFR linkage\n"
         "4) add NFR control\n"
         "5) add_story only if it passes full quality checks (persona, journey, flow>=3, AC>=3).\n\n"
+        "## REPAIR ADVICE PRIORITY (MANDATORY)\n"
+        "When repair_advice.gap_fix_plan is present, treat it as the primary plan.\n"
+        "For each gap_fix_plan item:\n"
+        "  - Use target_story_ids first when provided.\n"
+        "  - Follow preferred_ops order.\n"
+        "  - For nfr_category + patch_existing_story, do not use add_story unless no target_story_ids are usable.\n"
+        "  - Prefer add_tag + add_acceptance_criterion + add_derived_nfr for NFR coverage repairs.\n\n"
         "## EXAMPLE OUTPUT\n"
         "{\n"
         '  "actions": [\n'
@@ -672,13 +773,14 @@ async def run_gap_agent_af(
         actions_raw = list(result.value.actions or [])
         actions, action_persona_mapped, action_persona_dropped = _canonicalize_action_personas(actions_raw)
         patched_stories, action_meta = _apply_af_gap_actions(
-            _stories_d, actions, max_stories=max_stories
+            _stories_d, actions, max_stories=max_stories, repair_advice=_repair_advice
         )
         patch_meta = dict(result.value.patch or {})
         patch_meta.setdefault("af_actions_count", len(actions))
         patch_meta["repair_persona_alias"] = int(action_persona_mapped)
         patch_meta["drop_unresolved_persona"] = int(action_persona_dropped)
         patch_meta.update(action_meta)
+        patch_meta["summary"] = _build_patch_summary(patch_meta)
         output = {"stories": patched_stories, "patch": patch_meta}
 
         if action_persona_mapped or action_persona_dropped:

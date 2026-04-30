@@ -18,7 +18,7 @@ export default async function RunPage({ params, searchParams }: Props) {
   // ?view=trace → legacy trace view (RunClient)
   // default     → new Blueprint dashboard (BlueprintClient)
   if (view === "trace") {
-    return <RunClient sessionId={id} apiBase={apiBase} />;
+    return <RunClient runId={id} apiBase={apiBase} />;
   }
 
   return (

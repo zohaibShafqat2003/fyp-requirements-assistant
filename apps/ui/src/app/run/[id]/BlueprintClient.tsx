@@ -157,7 +157,7 @@ export function BlueprintClient({ runId, apiBase }: Props) {
               />
             )}
             {activeModule === "artifacts" && (
-              <ArtifactGrid artifacts={data.artifacts} runId={runId} />
+              <ArtifactGrid artifacts={data.artifacts} runId={runId} apiBase={apiBase} />
             )}
             {activeModule === "prototype" && <PrototypePanel data={data} apiBase={apiBase} />}
           </motion.main>

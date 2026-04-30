@@ -55,6 +55,8 @@ from composer.leaddev_engineering_spec import compose_leaddev_engineering_spec
 from composer.gap_report import compose_gap_report
 
 from composer.trace_log import build_trace_jsonl
+from composer.document_export import export_document_variants
+from composer.artifact_audit import audit_required_artifact_formats
 
 from composer.models import Artifact
 
@@ -110,6 +112,73 @@ def _canonical_json_bytes(obj: Any) -> bytes:
 def _sha256_hex(data: bytes) -> str:
 
     return hashlib.sha256(data).hexdigest()
+
+
+
+def _artifact_kind_from_name(name: str) -> str:
+
+    kind = str(name or "").strip().lower().replace(".", "_").replace("-", "_")
+    while "__" in kind:
+        kind = kind.replace("__", "_")
+    return kind or "artifact"
+
+
+
+def _add_artifact_bytes(
+    artifacts_bytes: dict[str, tuple[str, str, bytes]],
+    *,
+    name: str,
+    content_type: str,
+    data: bytes,
+    kind: str | None = None,
+) -> None:
+
+    artifact_kind = kind if kind else _artifact_kind_from_name(name)
+    artifacts_bytes[name] = (artifact_kind, content_type, data)
+
+
+
+def _add_document_variants(
+    artifacts_bytes: dict[str, tuple[str, str, bytes]],
+    *,
+    base_name: str,
+    markdown_bytes: bytes,
+    title: str,
+    include_markdown: bool = False,
+) -> None:
+
+    variants = export_document_variants(
+        base_name=base_name,
+        markdown_bytes=markdown_bytes,
+        title=title,
+        include_markdown=include_markdown,
+    )
+    for filename, (data, content_type) in variants.items():
+        _add_artifact_bytes(
+            artifacts_bytes,
+            name=filename,
+            content_type=content_type,
+            data=data,
+        )
+
+
+
+def _is_strict_artifact_format_audit_enabled() -> bool:
+
+    return os.getenv("MAF_STRICT_ARTIFACT_FORMAT_AUDIT", "0").strip() == "1"
+
+
+
+def _enforce_artifact_format_audit(
+    *,
+    audit_result: dict[str, Any],
+    strict_enabled: bool,
+) -> None:
+
+    if strict_enabled and audit_result.get("status") != "pass":
+        raise RuntimeError(
+            f"Sprint10 artifact format audit failed: {audit_result}"
+        )
 
 
 
@@ -1298,6 +1367,13 @@ async def _compose_bundle_impl(
 
 
 
+    _global_summary = ((state.get("quality_report") or {}).get("global_summary") or {})
+    _official_quality_score = (
+        _global_summary.get("official_quality_score")
+        if isinstance(_global_summary, dict)
+        else None
+    )
+
     maf_meta = {
 
         "best_effort": bool(state.get("best_effort") or False),
@@ -1309,12 +1385,28 @@ async def _compose_bundle_impl(
             state.get("quality_score") if state.get("quality_score") is not None else None
 
         ),
+        "coverage_adjusted_score": (
+            state.get("coverage_adjusted_score")
+            if state.get("coverage_adjusted_score") is not None
+            else (state.get("quality_score") if state.get("quality_score") is not None else None)
+        ),
+        "official_quality_score": _official_quality_score,
 
         "quality_score_prev": (
 
             state.get("quality_score_prev") if state.get("quality_score_prev") is not None else None
 
         ),
+        "score_semantics": (
+            state.get("score_semantics")
+            if isinstance(state.get("score_semantics"), dict)
+            else {
+                "official_quality_score": "base_deterministic_story_quality",
+                "coverage_adjusted_score": "base_score_adjusted_by_gap/severity logic",
+                "legacy_quality_score_alias": "coverage_adjusted_score",
+            }
+        ),
+        "quality_score_legacy": True,
 
         "quality_score_scale": "normalized_0_1",
 
@@ -1551,6 +1643,20 @@ async def _compose_bundle_impl(
     artifacts_bytes["stories.md"] = ("stories_md", "text/markdown; charset=utf-8", stories_md)
 
     artifacts_bytes["srs.md"] = ("srs_md", "text/markdown; charset=utf-8", srs_md)
+    _add_document_variants(
+        artifacts_bytes,
+        base_name="stories",
+        markdown_bytes=stories_md,
+        title="User Stories",
+        include_markdown=False,
+    )
+    _add_document_variants(
+        artifacts_bytes,
+        base_name="srs",
+        markdown_bytes=srs_md,
+        title="Software Requirements Specification",
+        include_markdown=False,
+    )
 
     artifacts_bytes["traceability.csv"] = (
 
@@ -1596,6 +1702,13 @@ async def _compose_bundle_impl(
         api_spec_md,
 
     )
+    _add_document_variants(
+        artifacts_bytes,
+        base_name="api_spec",
+        markdown_bytes=api_spec_md,
+        title="API Specification",
+        include_markdown=False,
+    )
 
 
 
@@ -1611,6 +1724,13 @@ async def _compose_bundle_impl(
 
         uiux_spec_md,
 
+    )
+    _add_document_variants(
+        artifacts_bytes,
+        base_name="uiux_spec",
+        markdown_bytes=uiux_spec_md,
+        title="UI/UX Specification",
+        include_markdown=False,
     )
 
 
@@ -1628,6 +1748,13 @@ async def _compose_bundle_impl(
         devplan_spec_md,
 
     )
+    _add_document_variants(
+        artifacts_bytes,
+        base_name="devplan_spec",
+        markdown_bytes=devplan_spec_md,
+        title="Development Plan Specification",
+        include_markdown=False,
+    )
 
     # Combined LeadDev engineering spec (Sprint 7)
     _leaddev_stories_for_spec = leaddev_story_snapshot if leaddev_story_snapshot else stories
@@ -1640,6 +1767,13 @@ async def _compose_bundle_impl(
         "leaddev_engineering_spec",
         "text/markdown; charset=utf-8",
         leaddev_engineering_spec_md,
+    )
+    _add_document_variants(
+        artifacts_bytes,
+        base_name="leaddev_engineering_spec",
+        markdown_bytes=leaddev_engineering_spec_md,
+        title="Lead Developer Engineering Specification",
+        include_markdown=False,
     )
 
 
@@ -1754,7 +1888,16 @@ async def _compose_bundle_impl(
 
         )
 
-
+    strict_artifact_format_audit = _is_strict_artifact_format_audit_enabled()
+    artifact_format_audit = audit_required_artifact_formats(composer_artifacts)
+    maf_meta["artifact_format_audit"] = {
+        **artifact_format_audit,
+        "strict_mode": strict_artifact_format_audit,
+    }
+    _enforce_artifact_format_audit(
+        audit_result=artifact_format_audit,
+        strict_enabled=strict_artifact_format_audit,
+    )
 
     zip_bytes = build_zip_bundle(artifacts=composer_artifacts, manifest_bytes=b"")
 
@@ -2135,6 +2278,8 @@ async def _compose_bundle_impl(
         "pins": pins,
 
         "storage_errors": storage_errors,
+
+        "artifact_format_audit": maf_meta.get("artifact_format_audit"),
 
     }
 

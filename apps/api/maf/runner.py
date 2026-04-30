@@ -130,6 +130,7 @@ from maf.agents.leaddev_readiness import (
     add_missing_endpoints_from_ui_contracts,
     add_patch_delete_endpoints,
     canonicalize_dev_plan_endpoints,
+    check_leaddev_source_alignment,
     enforce_system_internal_role_scope,
     ensure_model_relations,
     ensure_required_models,
@@ -139,6 +140,7 @@ from maf.agents.leaddev_readiness import (
     repair_ui_contract_call_aliases,
     repair_nfr_controls_categories,
     recategorize_system_settings_tasks,
+    repair_devplan_story_refs,
     repair_ui_contract_permissions,
     repair_task_dependencies,
     repair_missing_response_schemas,
@@ -1640,12 +1642,83 @@ def _extract_official_quality_score(quality_report: dict[str, Any] | None) -> fl
     return round(float(_normalize_quality_score_0_1(avg_invest + avg_iso) or 0.0), 6)
 
 
+def _story_metadata_score(stories: list[dict[str, Any]]) -> float:
+    if not stories:
+        return 1.0
+
+    total = len(stories)
+    score = 0.0
+    for s in stories:
+        points = 0
+        if str(s.get("capability_name") or "").strip():
+            points += 1
+        if list(s.get("selected_flow_refs") or []):
+            points += 1
+        if list(s.get("evidence_ids") or []):
+            points += 1
+
+        trace = dict(s.get("trace_hints") or {})
+        if list(trace.get("api_hints") or []):
+            points += 1
+        if list(trace.get("screen_hints") or []):
+            points += 1
+        if list(trace.get("entity_hints") or []):
+            points += 1
+
+        score += points / 6.0
+
+    return round(score / total, 6)
+
+
+def _story_fail_count_from_quality(quality_report: dict[str, Any] | None) -> int:
+    count = 0
+    for sq in list((quality_report or {}).get("story_scores") or []):
+        status = str((sq or {}).get("status") or "").strip().lower()
+        blocker = bool((sq or {}).get("blocker"))
+        if status == "fail" or blocker:
+            count += 1
+    return count
+
+
+def _should_route_to_gap_apply(
+    *,
+    gaps_count: int,
+    high_gap_count: int,
+    story_fail_count: int,
+    governance_high_count: int = 0,
+) -> bool:
+    return bool(
+        gaps_count > 0
+        or high_gap_count > 0
+        or story_fail_count > 0
+        or governance_high_count > 0
+    )
+
+
+def _has_gap_work(
+    *,
+    gap_report: dict[str, Any] | None,
+    quality_report: dict[str, Any] | None,
+) -> bool:
+    coverage = ((gap_report or {}).get("coverage") or {})
+    gaps = list(coverage.get("gaps") or [])
+    if gaps:
+        return True
+    return _story_fail_count_from_quality(quality_report) > 0
+
+
+QUALITY_DIP_TOLERANCE_WHEN_CLOSING_ALL_GAPS = -0.025
+MIN_METADATA_DELTA_WHEN_CLOSING_ALL_GAPS = 0.0
+
+
 def _evaluate_gap_patch(
     *,
     pre_quality: dict[str, Any] | None,
     post_quality: dict[str, Any] | None,
     pre_gap_report: dict[str, Any] | None,
     post_gap_report: dict[str, Any] | None,
+    pre_stories: list[dict[str, Any]] | None = None,
+    post_stories: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     pre_score = _extract_official_quality_score(pre_quality)
     post_score = _extract_official_quality_score(post_quality)
@@ -1653,6 +1726,9 @@ def _evaluate_gap_patch(
     post_gaps = _gaps_count_from_report(post_gap_report)
     post_high = _high_severity_gap_count(post_gap_report)
     delta = round(float(post_score) - float(pre_score), 6)
+    pre_meta = _story_metadata_score(list(pre_stories or []))
+    post_meta = _story_metadata_score(list(post_stories or []))
+    metadata_delta = round(post_meta - pre_meta, 6)
     rejected: list[str] = []
 
     if delta < -0.02:
@@ -1661,15 +1737,36 @@ def _evaluate_gap_patch(
         rejected.append("gap_count_increased")
     if post_high > 0:
         rejected.append("remaining_high_severity_gaps")
+    if metadata_delta < -0.05:
+        rejected.append(f"metadata_regression:{metadata_delta}")
+    if pre_gaps > 0 and post_gaps >= pre_gaps and delta <= 0:
+        rejected.append("gap_patch_no_effect")
+
+    closed_all_gaps = bool(pre_gaps > 0 and post_gaps == 0)
+    quality_dip_within_tolerance = bool(delta >= QUALITY_DIP_TOLERANCE_WHEN_CLOSING_ALL_GAPS)
+    metadata_safe_for_tolerance = bool(metadata_delta >= MIN_METADATA_DELTA_WHEN_CLOSING_ALL_GAPS)
+    quality_dip_tolerance_applied = False
+    if closed_all_gaps and quality_dip_within_tolerance and metadata_safe_for_tolerance and post_high == 0:
+        before = len(rejected)
+        rejected = [r for r in rejected if not str(r).startswith("quality_regression:")]
+        quality_dip_tolerance_applied = len(rejected) != before
+    patch_accepted = len(rejected) == 0
 
     return {
-        "patch_accepted": len(rejected) == 0,
+        "patch_accepted": patch_accepted,
         "previous_quality_score": pre_score,
         "new_quality_score": post_score,
         "quality_delta": delta,
         "previous_gaps_count": pre_gaps,
         "new_gaps_count": post_gaps,
         "remaining_high_gaps": post_high,
+        "pre_metadata_score": pre_meta,
+        "post_metadata_score": post_meta,
+        "metadata_delta": metadata_delta,
+        "closed_all_gaps": closed_all_gaps,
+        "quality_dip_tolerance_applied": quality_dip_tolerance_applied,
+        "quality_dip_within_tolerance": quality_dip_within_tolerance,
+        "metadata_safe_for_tolerance": metadata_safe_for_tolerance,
         "rejected_reasons": rejected,
     }
 
@@ -1707,6 +1804,12 @@ def _build_validate_reason_summary(
     _story_fix_count = len(list(repair_advice.get("story_fix_plan") or []))
     _gap_fix_count = len(list(repair_advice.get("gap_fix_plan") or []))
     score = _extract_official_quality_score(quality_report)
+    semantic_reason_codes = {
+        "persona_objective_role_drift",
+        "persona_flow_role_drift",
+        "persona_subject_domain_drift",
+    }
+    semantic_drift_count = sum(int(reason_counts.get(code) or 0) for code in semantic_reason_codes)
     return {
         "story_fail_count": fail_count,
         "story_warn_count": warn_count,
@@ -1715,6 +1818,7 @@ def _build_validate_reason_summary(
         "official_quality_score": score,
         "quality_delta": (round(float(quality_delta), 6) if quality_delta is not None else None),
         "high_gap_count": _high_severity_gap_count(gap_report),
+        "semantic_drift_count": int(semantic_drift_count),
     }
 
 
@@ -1794,6 +1898,14 @@ def _normalize_quality_score_0_1(score: float | None) -> float | None:
         return 1.0
 
     return s
+
+
+def _score_semantics_payload() -> dict[str, str]:
+    return {
+        "official_quality_score": "base_deterministic_story_quality",
+        "coverage_adjusted_score": "base_score_adjusted_by_gap/severity logic",
+        "legacy_quality_score_alias": "coverage_adjusted_score",
+    }
 
 
 
@@ -1966,7 +2078,14 @@ def _apply_dedupe_merges(
 
 def _count_governance_high_violations(state: RunState) -> int:
 
-    """Phase 7A: count high-severity governance violations in state.run_warnings."""
+    """Phase 7A: count high-severity governance violations."""
+
+    gs = dict(state.governance_summary or {})
+    if gs:
+        try:
+            return int(gs.get("high_count") or 0)
+        except Exception:
+            pass
 
     count = 0
 
@@ -1985,6 +2104,58 @@ def _count_governance_high_violations(state: RunState) -> int:
             count += 1
 
     return count
+
+
+def _build_governance_summary(violations: list[dict[str, Any]]) -> dict[str, Any]:
+    items = list(violations or [])
+    high = [v for v in items if str(v.get("severity") or "").lower() == "high"]
+    codes: dict[str, int] = {}
+    for v in items:
+        rule = str(v.get("rule") or "").strip()
+        if not rule:
+            continue
+        codes[rule] = int(codes.get(rule, 0)) + 1
+
+    internal_allowed = sum(
+        1
+        for v in items
+        if str(v.get("rule") or "") == "internal_authz_role_allowed"
+    )
+    system_internal_rejected = sum(
+        1
+        for v in items
+        if str(v.get("rule") or "") == "endpoint_authz_role_not_allowed"
+        and str(v.get("role") or "").strip().lower() == "system_internal"
+    )
+
+    return {
+        "policy": {"system_internal_internal_only": True},
+        "total_count": len(items),
+        "high_count": len(high),
+        "blocking": bool(len(high) > 0),
+        "governance_violation_codes": sorted(codes.keys()),
+        "code_counts": dict(sorted(codes.items(), key=lambda item: item[0].lower())),
+        "system_internal_internal_allowed_count": int(internal_allowed),
+        "system_internal_public_rejected_count": int(system_internal_rejected),
+    }
+
+
+def _sync_governance_warning_tags(
+    *,
+    existing_warnings: list[str] | None,
+    violations: list[dict[str, Any]],
+) -> list[str]:
+    base = [
+        str(w)
+        for w in list(existing_warnings or [])
+        if not str(w).startswith("7a_")
+    ]
+    tags = {
+        f"7a_{str(v.get('rule') or '').strip()}"
+        for v in list(violations or [])
+        if str(v.get("severity") or "").lower() == "high" and str(v.get("rule") or "").strip()
+    }
+    return base + sorted(tags)
 
 
 
@@ -2019,16 +2190,15 @@ def _decide_after_validate(*, state: RunState, settings: Any) -> tuple[str, str 
 
 
     gaps_count = _gaps_count_from_report(state.gap_report)
-
     high_gaps = _high_severity_gap_count(state.gap_report)
-
+    story_fail_count = _story_fail_count_from_quality(state.quality_report)
     pass_quality = _quality_thresholds_met(state.quality_report)
 
 
 
     # ── Coverage gate: high-severity gaps block compose regardless of score ───
 
-    coverage_ok = high_gaps == 0
+    coverage_ok = high_gaps == 0 and story_fail_count == 0
 
     # Phase 7A: governance gate — high persona/domain violations block clean pass
 
@@ -2048,9 +2218,17 @@ def _decide_after_validate(*, state: RunState, settings: Any) -> tuple[str, str 
 
 
 
-    if pass_quality and gaps_count == 0 and coverage_ok:
+    _should_gap = _should_route_to_gap_apply(
+        gaps_count=gaps_count,
+        high_gap_count=high_gaps,
+        story_fail_count=story_fail_count,
+        governance_high_count=_gov_high,
+    )
 
-        return "compose", "pass", "quality_pass_and_no_gaps", delta
+    if not _should_gap:
+        if pass_quality:
+            return "compose", "pass", "quality_pass_and_no_gaps", delta
+        return "compose", "warn_only", "warnings_non_blocking_no_gap_loop", delta
 
 
 
@@ -2082,7 +2260,7 @@ def _decide_after_validate(*, state: RunState, settings: Any) -> tuple[str, str 
 
     # Otherwise, loop if gaps exist or quality failed.
 
-    if gaps_count > 0 or not pass_quality or not coverage_ok:
+    if _should_gap or not coverage_ok:
 
         return "gap_apply", None, "attempt_gap_patch", delta
 
@@ -2143,6 +2321,12 @@ async def _emit_guard_decision(
             "min_quality_delta": float(getattr(settings, "MAF_MIN_QUALITY_DELTA", 0.05)),
 
             "quality_score": state.quality_score,
+            "coverage_adjusted_score": (
+                state.coverage_adjusted_score
+                if state.coverage_adjusted_score is not None
+                else state.quality_score
+            ),
+            "score_semantics": dict(state.score_semantics or _score_semantics_payload()),
 
             "quality_score_prev": state.quality_score_prev,
 
@@ -2310,6 +2494,11 @@ async def run_with_maf(
         _tool_rag_search = tool_rag_search
 
         _tool_compose_bundle = tool_compose_bundle
+        _pipeline_started_mono = time.monotonic()
+        _trace_emit_ms_total = 0
+        _thread_write_ms_total = 0
+        _checkpoint_save_ms_total = 0
+        _step_timings_ms: dict[str, int] = {}
 
 
 
@@ -2330,6 +2519,7 @@ async def run_with_maf(
             tool_call_id: str | None = None,
 
         ) -> None:
+            nonlocal _thread_write_ms_total
 
             # Best-effort so unit tests using FakeSession (no execute) keep working.
 
@@ -2338,6 +2528,7 @@ async def run_with_maf(
                 return
 
             try:
+                _t0 = time.monotonic()
 
                 append_message(
 
@@ -2358,6 +2549,7 @@ async def run_with_maf(
                     tool_call_id=tool_call_id,
 
                 )
+                _thread_write_ms_total += max(0, int((time.monotonic() - _t0) * 1000))
 
             except Exception:
 
@@ -2590,6 +2782,7 @@ async def run_with_maf(
 
             _node_started_at = _now_iso()
             _node_started_mono = time.monotonic()
+            _gap_no_op_this_step = False
             _state_before_step = state.model_dump()
             _warnings_before = len(state.run_warnings or [])
             _rag_hits = list(state.rag_hits.hits) if state.rag_hits else []
@@ -2624,6 +2817,7 @@ async def run_with_maf(
                     rag_refs=_step_rag_refs,
                 )
                 await emit_debug_state_event(run_id, str(step), _node_started_event)
+                _trace_t0 = time.monotonic()
                 await emit_trace(
                     db=db,
                     session_id=session_id,
@@ -2633,6 +2827,7 @@ async def run_with_maf(
                     data=_node_started_event,
                     node_id=str(step),
                 )
+                _trace_emit_ms_total += max(0, int((time.monotonic() - _trace_t0) * 1000))
             except Exception:
                 pass
 
@@ -2714,6 +2909,7 @@ async def run_with_maf(
 
                 _ui_next = _STEP_SEQUENCE[_ui_idx + 1] if _ui_idx + 1 < _TOTAL_STEPS else None
 
+                _trace_t0 = time.monotonic()
                 await emit_trace(
 
                     db=db,
@@ -2743,6 +2939,7 @@ async def run_with_maf(
                     node_id=str(step),
 
                 )
+                _trace_emit_ms_total += max(0, int((time.monotonic() - _trace_t0) * 1000))
 
             except Exception:
 
@@ -5263,6 +5460,12 @@ async def run_with_maf(
 
 
 
+                    _valid_story_ids = {
+                        str(story.get("id") or story.get("story_id") or "").strip()
+                        for story in list(_leaddev_story_snapshot or [])
+                        if str(story.get("id") or story.get("story_id") or "").strip()
+                    }
+
                     dev_plan, _canonicalize_summary = canonicalize_dev_plan_endpoints(dict(dev_plan or {}))
                     dev_plan, _ui_paths_summary = normalize_ui_contract_api_paths(dev_plan)
                     dev_plan, _ui_alias_summary = repair_ui_contract_call_aliases(dev_plan)
@@ -5283,10 +5486,18 @@ async def run_with_maf(
                     dev_plan, _soft_delete_summary = repair_soft_delete_fields(dev_plan)
                     dev_plan, _audit_hardening_summary = harden_audit_endpoints_system_internal(dev_plan)
                     dev_plan, _internal_scope_summary = enforce_system_internal_role_scope(dev_plan)
+                    dev_plan, _source_ref_repair = repair_devplan_story_refs(
+                        dev_plan=dev_plan,
+                        valid_story_ids=_valid_story_ids,
+                    )
                     _leaddev_trace_summary = build_traceability_summary(
                         stories=_leaddev_story_snapshot,
                         dev_plan=dev_plan,
                         uiux_pack=(state.uiux_pack.model_dump() if state.uiux_pack is not None else None),
+                    )
+                    _source_check = check_leaddev_source_alignment(
+                        dev_plan=dev_plan,
+                        valid_story_ids=_valid_story_ids,
                     )
                     _leaddev_readiness_summary = summarize_leaddev_readiness(
                         dev_plan,
@@ -5309,13 +5520,14 @@ async def run_with_maf(
                         **dict(_soft_delete_summary or {}),
                         **dict(_audit_hardening_summary or {}),
                         **dict(_internal_scope_summary or {}),
-                        "traceability_source_check": dict(_leaddev_trace_summary.get("source_check") or {}),
+                        "traceability_source_check": dict(_source_check or {}),
                         "model_mapping_coverage": _leaddev_trace_summary.get("model_mapping_coverage"),
                         "trace_blank_persona_count": _leaddev_trace_summary.get("blank_persona_count"),
                         "trace_blank_journey_count": _leaddev_trace_summary.get("blank_journey_count"),
                         "trace_unresolved_ui_calls": list(_leaddev_trace_summary.get("unresolved_ui_calls") or []),
                         "trace_unresolved_ui_call_count": _leaddev_trace_summary.get("unresolved_ui_call_count"),
                         "traceability_summary": dict(_leaddev_trace_summary or {}),
+                        "source_ref_repair": dict(_source_ref_repair or {}),
                         **dict(_leaddev_readiness_summary or {}),
                     }
 
@@ -5323,10 +5535,15 @@ async def run_with_maf(
                     _allow_invalid_best_effort = bool(state.best_effort) or str(
                         os.getenv("MAF_ALLOW_BEST_EFFORT_INVALID", "0")
                     ).strip() == "1"
-                    _source_aligned = bool(
-                        ((_leaddev_trace_summary.get("source_check") or {}).get("story_id_source_aligned"))
-                    )
+                    _source_aligned = bool(_source_check.get("story_id_source_aligned"))
+                    _source_input_count = int(_source_check.get("input_story_count") or 0)
+                    _source_devplan_count = int(_source_check.get("devplan_story_ref_count") or 0)
+                    _source_missing = list(_source_check.get("missing_from_input") or [])
+                    _source_alignment_ratio = float(_source_check.get("source_alignment_ratio") or 0.0)
+                    _source_alignment_min = float(os.getenv("MAF_LEADDEV_SOURCE_ALIGNMENT_MIN", "0.90"))
+                    _source_alignment_ok = bool(_source_alignment_ratio >= _source_alignment_min)
                     _model_mapping_coverage = float(_leaddev_trace_summary.get("model_mapping_coverage") or 0.0)
+                    _model_mapping_min = float(os.getenv("MAF_LEADDEV_MODEL_MAPPING_MIN", "0.90"))
                     _strict_ui_call_closure = str(
                         os.getenv("MAF_STRICT_LEADDEV_UI_CALL_CLOSURE", "0")
                     ).strip() == "1"
@@ -5339,15 +5556,18 @@ async def run_with_maf(
                         if not _source_aligned:
                             raise RuntimeError(
                                 {
-                                    "message": "LeadDev traceability source alignment failed.",
-                                    "source_check": _leaddev_trace_summary.get("source_check"),
+                                    "message": "LeadDev traceability source alignment failed after repair.",
+                                    "source_check": _source_check,
+                                    "source_ref_repair": _source_ref_repair,
+                                    "source_alignment_ratio": _source_alignment_ratio,
+                                    "required_source_alignment_ratio": _source_alignment_min,
                                 }
                             )
-                        if _model_mapping_coverage < 0.9:
+                        if _model_mapping_coverage < _model_mapping_min:
                             raise RuntimeError(
                                 {
                                     "message": "LeadDev model mapping coverage below threshold.",
-                                    "required_model_mapping_coverage": 0.9,
+                                    "required_model_mapping_coverage": _model_mapping_min,
                                     "actual_model_mapping_coverage": _model_mapping_coverage,
                                 }
                             )
@@ -5358,6 +5578,48 @@ async def run_with_maf(
                                     "unresolved_ui_call_count": _unresolved_ui_call_count,
                                 }
                             )
+                    elif not _strict_leaddev_gates:
+                        if not _source_alignment_ok:
+                            raise RuntimeError(
+                                {
+                                    "message": "LeadDev traceability source alignment below threshold.",
+                                    "source_check": _source_check,
+                                    "source_ref_repair": _source_ref_repair,
+                                    "source_alignment_ratio": _source_alignment_ratio,
+                                    "required_source_alignment_ratio": _source_alignment_min,
+                                }
+                            )
+                    _leaddev_readiness_warnings = list((_leaddev_readiness_summary.get("warnings") or []))
+                    if _source_ref_repair.get("repaired"):
+                        _leaddev_readiness_warnings.append(
+                            "leaddev_invalid_story_refs_removed"
+                        )
+                    if (not _strict_leaddev_gates) and (not _source_alignment_ok):
+                        _leaddev_readiness_warnings.append(
+                            f"LeadDev traceability source alignment ratio below threshold: "
+                            f"{_source_alignment_ratio:.4f} < {_source_alignment_min:.4f} "
+                            f"(input={_source_input_count}, devplan={_source_devplan_count}, missing={len(_source_missing)})."
+                        )
+                    elif (not _strict_leaddev_gates) and (not _source_aligned):
+                        _leaddev_readiness_warnings.append(
+                            f"LeadDev traceability source IDs not exact-match but within threshold: "
+                            f"ratio={_source_alignment_ratio:.4f} (missing={len(_source_missing)})."
+                        )
+                    if _model_mapping_coverage < _model_mapping_min:
+                        _leaddev_readiness_warnings.append(
+                            f"LeadDev model mapping coverage below threshold: "
+                            f"{_model_mapping_coverage:.4f} < {_model_mapping_min:.4f}."
+                        )
+                    _leaddev_readiness_summary["warnings"] = _leaddev_readiness_warnings
+                    _leaddev_readiness_summary["warning_count"] = len(_leaddev_readiness_warnings)
+                    _leaddev_readiness_summary["story_id_source_aligned"] = _source_aligned
+                    _leaddev_readiness_summary["missing_story_ref_count"] = int(
+                        _source_check.get("missing_from_input_count") or len(_source_missing)
+                    )
+                    _leaddev_readiness_summary["source_alignment_ratio"] = _source_alignment_ratio
+                    _leaddev_readiness_summary["strict_leaddev_gates"] = _strict_leaddev_gates
+                    _leaddev_readiness_summary["required_source_alignment_ratio"] = _source_alignment_min
+                    _leaddev_readiness_summary["required_model_mapping_coverage"] = _model_mapping_min
                     _native_warning_count = len(list(summarize_leaddev_readiness(dict(native_dev_plan or {})).get("warnings") or []))
                     _selected_warning_count = len(list((_leaddev_readiness_summary or {}).get("warnings") or []))
                     leaddev_candidate_compare = {
@@ -5443,6 +5705,9 @@ async def run_with_maf(
                             "native_summary": leaddev_native_output_summary,
                             "af_summary": leaddev_af_output_summary,
                             "candidate_compare": leaddev_candidate_compare,
+                            "story_id_source_aligned": (_leaddev_readiness_summary or {}).get("story_id_source_aligned"),
+                            "source_alignment_ratio": (_leaddev_readiness_summary or {}).get("source_alignment_ratio"),
+                            "source_ref_repair": (_leaddev_readiness_summary or {}).get("source_ref_repair"),
                         },
                         node_id=LEADDEV_PLAN,
                     )
@@ -5524,6 +5789,9 @@ async def run_with_maf(
                             "candidate_compare": leaddev_candidate_compare,
                             "traceability_source_check": (_leaddev_readiness_summary or {}).get("traceability_source_check"),
                             "model_mapping_coverage": (_leaddev_readiness_summary or {}).get("model_mapping_coverage"),
+                            "story_id_source_aligned": (_leaddev_readiness_summary or {}).get("story_id_source_aligned"),
+                            "source_alignment_ratio": (_leaddev_readiness_summary or {}).get("source_alignment_ratio"),
+                            "source_ref_repair": (_leaddev_readiness_summary or {}).get("source_ref_repair"),
                         },
                     )
 
@@ -5913,11 +6181,14 @@ async def run_with_maf(
                             "gap_report": gap_report,
                             "quality_score_prev": prev_score,
                             "quality_score": score,
+                            "coverage_adjusted_score": score,
+                            "score_semantics": _score_semantics_payload(),
                             "routing": (state.routing or None),
                         }
                     )
 
                     _allowed_set = set(state.allowed_roles or [])
+                    _gov: list[dict[str, Any]] = []
                     if _allowed_set:
                         from validate.cross_checks import run_governance_checks
 
@@ -5928,10 +6199,22 @@ async def run_with_maf(
                             dev_plan=(state.dev_plan.model_dump() if state.dev_plan else None),
                             allowed_roles=_allowed_set,
                         )
-                        if _gov:
-                            _high = [v for v in _gov if (v.get("severity") == "high")]
-                            if _high:
-                                logger.warning("governance_hard_gate: %d high violations", len(_high))
+                    _gov_summary = _build_governance_summary(_gov)
+                    if bool(_gov_summary.get("blocking")):
+                        logger.warning(
+                            "governance_hard_gate: %d high violations",
+                            int(_gov_summary.get("high_count") or 0),
+                        )
+                    _new_warnings = _sync_governance_warning_tags(
+                        existing_warnings=state.run_warnings,
+                        violations=_gov,
+                    )
+                    state = state.model_copy(
+                        update={
+                            "governance_summary": _gov_summary,
+                            "run_warnings": _new_warnings,
+                        }
+                    )
 
 
 
@@ -5952,6 +6235,8 @@ async def run_with_maf(
                             post_quality=quality_report,
                             pre_gap_report=_gap_eval_ctx.get("pre_gap_gap_report"),
                             post_gap_report=gap_report,
+                            pre_stories=list(_gap_eval_ctx.get("pre_gap_stories") or []),
+                            post_stories=list(deduped_stories or []),
                         )
                         _patch_eval_payload = _eval
                         state = state.model_copy(update={"gap_patch_evaluation": GapPatchEvaluation.model_validate(_eval)})
@@ -5972,6 +6257,8 @@ async def run_with_maf(
                                     "quality_report": _pre_quality,
                                     "gap_report": _pre_gap,
                                     "quality_score": _extract_official_quality_score(_pre_quality),
+                                    "coverage_adjusted_score": _extract_official_quality_score(_pre_quality),
+                                    "score_semantics": _score_semantics_payload(),
                                     "best_effort": True,
                                 }
                             )
@@ -5979,7 +6266,11 @@ async def run_with_maf(
                     _pending_gap_eval = None
 
                     state = state.model_copy(
-                        update={"quality_score": _quality_score_from_report(state.quality_report, gap_report=state.gap_report)}
+                        update={
+                            "quality_score": _quality_score_from_report(state.quality_report, gap_report=state.gap_report),
+                            "coverage_adjusted_score": _quality_score_from_report(state.quality_report, gap_report=state.gap_report),
+                            "score_semantics": _score_semantics_payload(),
+                        }
                     )
                     decision, guard, reason, delta = _decide_after_validate(state=state, settings=settings)
                     if _patch_eval_payload is not None and not bool(_patch_eval_payload.get("patch_accepted")):
@@ -5987,6 +6278,27 @@ async def run_with_maf(
                         guard = "gap_patch_rejected"
                         reason = "; ".join(list(_patch_eval_payload.get("rejected_reasons") or [])) or "gap patch rejected"
                         delta = float(_patch_eval_payload.get("quality_delta") or 0.0)
+                    _final_gaps_count = _gaps_count_from_report(state.gap_report)
+                    _final_story_fail_count = _story_fail_count_from_quality(state.quality_report)
+                    _final_governance_high_count = _count_governance_high_violations(state)
+                    if decision == "compose" and (
+                        _final_gaps_count > 0
+                        or _final_story_fail_count > 0
+                        or _final_governance_high_count > 0
+                    ):
+                        _prev_guard = str(guard or "none")
+                        _prev_reason = str(reason or "none")
+                        decision = "compose"
+                        guard = "compose_best_effort_unresolved_gaps"
+                        reason = (
+                            f"unresolved_gaps:{_final_gaps_count}; "
+                            f"story_failures:{_final_story_fail_count}; "
+                            f"governance_high:{_final_governance_high_count}; "
+                            f"previous_guard:{_prev_guard}; "
+                            f"previous_reason:{_prev_reason}"
+                        )
+                        state = state.model_copy(update={"best_effort": True})
+                        state = _append_warning(state, "best_effort_stop:compose_best_effort_unresolved_gaps")
 
 
 
@@ -6025,6 +6337,11 @@ async def run_with_maf(
                                 "reason": reason,
 
                                 "quality_score": state.quality_score,
+                                "coverage_adjusted_score": (
+                                    state.coverage_adjusted_score
+                                    if state.coverage_adjusted_score is not None
+                                    else state.quality_score
+                                ),
 
                                 "quality_score_prev": state.quality_score_prev,
 
@@ -6125,6 +6442,7 @@ async def run_with_maf(
                     state = state.model_copy(update={"validate_reason_summary": _validate_reason_summary})
                     _native_validate_summary = {
                         "quality_score": _quality_score_from_report(native_quality_report, gap_report=native_gap_report),
+                        "coverage_adjusted_score": _quality_score_from_report(native_quality_report, gap_report=native_gap_report),
                         "gaps_count": _gaps_count_from_report(native_gap_report),
                         "story_scores_count": len(list((native_quality_report or {}).get("story_scores") or [])),
                     }
@@ -6134,6 +6452,11 @@ async def run_with_maf(
                         _af_validate_summary = {
                             "has_quality_report": isinstance(_af_qr, dict),
                             "quality_score": (
+                                _quality_score_from_report(_af_qr, gap_report=native_gap_report)
+                                if isinstance(_af_qr, dict)
+                                else None
+                            ),
+                            "coverage_adjusted_score": (
                                 _quality_score_from_report(_af_qr, gap_report=native_gap_report)
                                 if isinstance(_af_qr, dict)
                                 else None
@@ -6154,9 +6477,17 @@ async def run_with_maf(
                     )
                     _selected_validate_summary = {
                         "quality_score": state.quality_score,
+                        "coverage_adjusted_score": (
+                            state.coverage_adjusted_score
+                            if state.coverage_adjusted_score is not None
+                            else state.quality_score
+                        ),
+                        "score_semantics": dict(state.score_semantics or _score_semantics_payload()),
                         "gaps_count": _gaps_count_from_report(state.gap_report),
                         "decision": (state.routing.last_decision if state.routing is not None else None),
                         "guard": (state.routing.last_guard if state.routing is not None else None),
+                        "governance_high_count": int((state.governance_summary or {}).get("high_count") or 0),
+                        "governance_blocking": bool((state.governance_summary or {}).get("blocking")),
                     }
                     _validate_mode_up = str(validate_mode or "native").upper()
                     _validate_source_up = str(validate_source or "native_only").upper()
@@ -6226,6 +6557,13 @@ async def run_with_maf(
                         content_json={
 
                             "quality_score": state.quality_score,
+                            "coverage_adjusted_score": (
+                                state.coverage_adjusted_score
+                                if state.coverage_adjusted_score is not None
+                                else state.quality_score
+                            ),
+                            "score_semantics": dict(state.score_semantics or _score_semantics_payload()),
+                            "official_quality_score": _extract_official_quality_score(state.quality_report),
 
                             "gaps_count": _gaps_count_from_report(state.gap_report),
 
@@ -6254,6 +6592,28 @@ async def run_with_maf(
                             "persona_mismatch_count": _persona_mismatches,
 
                             "duplicate_pair_count": len(_dup_merges),
+                            "governance_policy": {
+                                "system_internal_internal_only": bool(
+                                    ((state.governance_summary or {}).get("policy") or {}).get("system_internal_internal_only", True)
+                                ),
+                            },
+                            "governance_high_count": int((state.governance_summary or {}).get("high_count") or 0),
+                            "governance_blocking": bool((state.governance_summary or {}).get("blocking")),
+                            "governance_violation_codes": list((state.governance_summary or {}).get("governance_violation_codes") or []),
+                            "system_internal_internal_allowed_count": int((state.governance_summary or {}).get("system_internal_internal_allowed_count") or 0),
+                            "system_internal_public_rejected_count": int((state.governance_summary or {}).get("system_internal_public_rejected_count") or 0),
+                            "patch_accepted": bool((_patch_eval_payload or {}).get("patch_accepted")) if _patch_eval_payload is not None else None,
+                            "patch_rejected_reasons": list((_patch_eval_payload or {}).get("rejected_reasons") or []) if _patch_eval_payload is not None else [],
+                            "quality_dip_tolerance_applied": bool((_patch_eval_payload or {}).get("quality_dip_tolerance_applied")) if _patch_eval_payload is not None else False,
+                            "final_blockers": {
+                                "gaps_count": int(_final_gaps_count),
+                                "story_fail_count": int(_final_story_fail_count),
+                                "governance_high_count": int(_final_governance_high_count),
+                            },
+                            "perf_summary": dict(state.perf_summary or {}),
+                            "validate_iterations": int(state.validate_iterations or 0),
+                            "gap_apply_iterations": int(state.gap_apply_iterations or 0),
+                            "no_op_gap_apply_count": int(state.no_op_gap_apply_count or 0),
                             **_validate_reason_summary,
 
                         },
@@ -6305,53 +6665,54 @@ async def run_with_maf(
 
 
 
-                    # Apply deterministic patch suggestions based on gap report.
-
-                    native_new_stories, _native_patch = await run_gap_agent(
-
-                        db=db,
-
-                        session_id=session_id,
-
-                        run_id=run_id,
-
-                        node_id=GAP_APPLY,
-
+                    _gap_has_work = _has_gap_work(
                         gap_report=(state.gap_report or None),
-
                         quality_report=(state.quality_report or None),
-
-                        stories=list(state.stories or []),
-
-                        domain_pack=(state.domain_pack or None),
-
-                        max_patches=5,
-
-                        max_stories=_gap_max_stories,
-
-                        rag_hits=rag_hits_dicts,
-
-                        rag_manifest_hash=state.pins.rag_manifest_hash,
-
                     )
 
+                    native_new_stories = list(state.stories or [])
+                    _native_patch: dict[str, Any] = {
+                        "summary": "No-op: no blocking gaps or failed stories to repair.",
+                        "actions_requested": 0,
+                        "actions_applied": 0,
+                        "actions_rejected": 0,
+                        "requested_action_count": 0,
+                        "applied_action_count": 0,
+                        "rejected_action_count": 0,
+                        "outcome": "no_op",
+                        "op_counts_requested": {},
+                        "op_counts_applied": {},
+                        "op_counts_rejected": {},
+                        "rejected_reasons": [],
+                        "rejected_action_reasons": [],
+                    }
+                    af_res = None
 
+                    if _gap_has_work:
+                        # Apply deterministic patch suggestions based on gap report.
+                        native_new_stories, _native_patch = await run_gap_agent(
+                            db=db,
+                            session_id=session_id,
+                            run_id=run_id,
+                            node_id=GAP_APPLY,
+                            gap_report=(state.gap_report or None),
+                            quality_report=(state.quality_report or None),
+                            stories=list(state.stories or []),
+                            domain_pack=(state.domain_pack or None),
+                            max_patches=5,
+                            max_stories=_gap_max_stories,
+                            rag_hits=rag_hits_dicts,
+                            rag_manifest_hash=state.pins.rag_manifest_hash,
+                        )
 
-                    af_res = await _af_run_node(
-
-                        GAP_APPLY,
-
-                        db=db,
-
-                        state=state,
-
-                        brief=dict(state.brief or brief),
-
-                        run_id=run_id,
-
-                        session_id=session_id,
-
-                    )
+                        af_res = await _af_run_node(
+                            GAP_APPLY,
+                            db=db,
+                            state=state,
+                            brief=dict(state.brief or brief),
+                            run_id=run_id,
+                            session_id=session_id,
+                        )
                     gap_mode = _ba_mode_from_af_mode((af_res or {}).get("mode"))
                     gap_source = "native_only"
                     gap_fallback_reason: str | None = "af_not_called"
@@ -6364,7 +6725,12 @@ async def run_with_maf(
                         "parse_errors": _gap_af_parse_errors,
                         "parse_error_count": len(_gap_af_parse_errors),
                         "story_floor": int(_AF_STORY_FLOOR),
+                        "no_op_due_to_no_gap_work": bool(not _gap_has_work),
                     }
+                    if not _gap_has_work:
+                        _gap_no_op_this_step = True
+                        gap_fallback_reason = "no_gap_work"
+                        gap_selection_reason = "no_gap_work_noop"
 
                     if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
 
@@ -6660,6 +7026,10 @@ async def run_with_maf(
                             "actions_rejected": _actions_rejected,
                             "rejected_reasons": _rejected_reasons[:50],
                             "used_af_gap_output": bool(_used_af_gap_output),
+                            "perf_summary": dict(state.perf_summary or {}),
+                            "validate_iterations": int(state.validate_iterations or 0),
+                            "gap_apply_iterations": int(state.gap_apply_iterations or 0),
+                            "no_op_gap_apply_count": int(state.no_op_gap_apply_count or 0),
                         },
 
                     )
@@ -6860,6 +7230,28 @@ async def run_with_maf(
 
 
 
+            _latency_ms = max(0, int((time.monotonic() - _node_started_mono) * 1000))
+            _step_timings_ms[str(step)] = _latency_ms
+            _perf_summary = {
+                "pipeline_elapsed_ms": max(0, int((time.monotonic() - _pipeline_started_mono) * 1000)),
+                "step_timings_ms": dict(_step_timings_ms),
+                "trace_emit_ms": int(_trace_emit_ms_total),
+                "thread_write_ms": int(_thread_write_ms_total),
+                "checkpoint_save_ms": int(_checkpoint_save_ms_total),
+                "top_slowest_nodes": sorted(
+                    [{"node_id": k, "latency_ms": int(v)} for k, v in _step_timings_ms.items()],
+                    key=lambda x: int(x["latency_ms"]),
+                    reverse=True,
+                )[:3],
+            }
+            state = state.model_copy(
+                update={
+                    "perf_summary": _perf_summary,
+                    "validate_iterations": int(state.validate_iterations or 0) + (1 if step == VALIDATE else 0),
+                    "gap_apply_iterations": int(state.gap_apply_iterations or 0) + (1 if step == GAP_APPLY else 0),
+                    "no_op_gap_apply_count": int(state.no_op_gap_apply_count or 0) + (1 if _gap_no_op_this_step else 0),
+                }
+            )
             state_json = state.model_dump()
 
             state_sha = compute_state_sha256(state_json)
@@ -6931,6 +7323,7 @@ async def run_with_maf(
                 except Exception:
                     pass
 
+            _ckpt_t0 = time.monotonic()
             ckpt = save_checkpoint(
 
                 db,
@@ -6944,6 +7337,7 @@ async def run_with_maf(
                 state=state_json,
 
             )
+            _checkpoint_save_ms_total += max(0, int((time.monotonic() - _ckpt_t0) * 1000))
 
             latest_node_id = ckpt.node_id
 
@@ -6958,6 +7352,12 @@ async def run_with_maf(
                     "state_sha256": state_sha,
                     "warnings": len(state.run_warnings or []),
                     "latency_ms": _latency_ms,
+                    "node_started_at": _node_started_at,
+                    "node_finished_at": _now_iso(),
+                    "node_latency_ms": _latency_ms,
+                    "checkpoint_save_ms": int(_checkpoint_save_ms_total),
+                    "thread_write_ms": int(_thread_write_ms_total),
+                    "trace_emit_ms": int(_trace_emit_ms_total),
                     "prompt_tokens_estimate": None,
                     "output_tokens_estimate": None,
                 }
@@ -6983,6 +7383,7 @@ async def run_with_maf(
                     },
                 )
                 await emit_debug_state_event(run_id, str(step), _node_completed_event)
+                _trace_t0 = time.monotonic()
                 await emit_trace(
                     db=db,
                     session_id=session_id,
@@ -6992,6 +7393,7 @@ async def run_with_maf(
                     data=_node_completed_event,
                     node_id=str(step),
                 )
+                _trace_emit_ms_total += max(0, int((time.monotonic() - _trace_t0) * 1000))
             except Exception:
                 pass
 

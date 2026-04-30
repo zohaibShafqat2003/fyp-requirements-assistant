@@ -238,7 +238,7 @@ def test_phase7_gap_patch_summary_and_patch_evaluation_are_emitted() -> None:
 
     final_state = asyncio.run(_run())
     assert final_state.get("best_effort") is True
-    assert ((final_state.get("routing") or {}).get("last_guard")) == "gap_patch_rejected"
+    assert ((final_state.get("routing") or {}).get("last_guard")) == "compose_best_effort_unresolved_gaps"
 
     gap_completed = [
         m for m in captured_messages
@@ -264,5 +264,16 @@ def test_phase7_gap_patch_summary_and_patch_evaluation_are_emitted() -> None:
     ]
     assert validate_completed, "Validate agent_completed thread event missing"
     validate_payload = dict(validate_completed[-1].get("content_json") or {})
-    for required in ("story_fail_count", "story_warn_count", "top_reason_codes", "repair_advice_count", "official_quality_score", "quality_delta", "high_gap_count"):
+    for required in (
+        "story_fail_count",
+        "story_warn_count",
+        "top_reason_codes",
+        "repair_advice_count",
+        "official_quality_score",
+        "coverage_adjusted_score",
+        "score_semantics",
+        "quality_delta",
+        "high_gap_count",
+    ):
         assert required in validate_payload
+    assert validate_payload.get("coverage_adjusted_score") == validate_payload.get("quality_score")

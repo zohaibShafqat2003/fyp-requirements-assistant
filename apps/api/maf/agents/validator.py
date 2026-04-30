@@ -86,23 +86,47 @@ def _story_blob(story: dict[str, Any]) -> str:
 
 
 def _looks_like_nfr_only_story(story: dict[str, Any]) -> bool:
-    tags = {str(t).strip().lower() for t in list(story.get("tags") or []) if str(t).strip()}
     title = str(story.get("title") or "").lower()
-    text = str(story.get("story") or "").lower()
+    story_text = str(story.get("story") or "").lower()
+    objective = str(story.get("objective") or "").lower()
+
+    flow = [
+        str(x).strip()
+        for x in list(story.get("flow") or [])
+        if str(x).strip()
+    ]
+    selected_flows = [
+        str(x).strip()
+        for x in list(story.get("selected_flow_refs") or [])
+        if str(x).strip()
+    ]
+    primary_action = str(story.get("primary_action") or "").strip()
+
     nfr_terms = {
         "performance",
         "reliability",
         "availability",
         "scalability",
-        "security",
-        "usability",
-        "response time",
+        "latency",
         "uptime",
-        "peak load",
-        "data integrity",
         "throughput",
+        "response time",
+        "peak load",
+        "fault tolerance",
+        "error rate",
     }
-    return ("nfr" in tags) or bool(tags & nfr_terms) or any(term in title or term in text for term in nfr_terms)
+
+    has_nfr_text = any(
+        term in title or term in story_text or term in objective
+        for term in nfr_terms
+    )
+    has_functional_shape = (
+        len(flow) >= 3
+        or bool(selected_flows)
+        or bool(primary_action)
+    )
+
+    return has_nfr_text and not has_functional_shape
 
 
 def _detect_role_drift_in_story(story: dict[str, Any], allowed_roles: list[str]) -> list[ValidationReason]:
@@ -159,6 +183,105 @@ def _traceability_reasons(story: dict[str, Any]) -> list[ValidationReason]:
             evidence=[sid],
             suggested_fix="Add api_hints, screen_hints, and entities for downstream UIUX/LeadDev mapping.",
         )
+    return findings
+
+
+def _semantic_drift_reasons(story: dict[str, Any], allowed_roles: list[str]) -> list[ValidationReason]:
+    persona = str(story.get("persona") or "").strip()
+    if not persona:
+        return []
+
+    persona_low = persona.lower()
+    role_map = {
+        str(r).strip().lower(): str(r).strip()
+        for r in list(allowed_roles or [])
+        if str(r).strip()
+    }
+    findings: list[ValidationReason] = []
+
+    objective_blob = " ".join(
+        [
+            str(story.get("objective") or ""),
+            str(story.get("business_value") or ""),
+        ]
+    ).lower()
+    flow_blob = " ".join(str(x) for x in list(story.get("flow") or [])).lower()
+    ac_blob = " ".join(str(x) for x in list(story.get("ac") or [])).lower()
+    flow_ac_blob = " ".join([flow_blob, ac_blob]).strip()
+
+    drift_roles_in_objective: list[str] = []
+    drift_roles_in_flow: list[str] = []
+    for role_low, role_orig in role_map.items():
+        if not role_low or role_low == persona_low:
+            continue
+        if role_low in objective_blob:
+            drift_roles_in_objective.append(role_orig)
+        if role_low in flow_ac_blob:
+            drift_roles_in_flow.append(role_orig)
+
+    if drift_roles_in_objective:
+        _add_reason(
+            findings,
+            code="persona_objective_role_drift",
+            severity="warn",
+            message=(
+                f"Story persona is '{persona}' but objective/business value appears to assign ownership to "
+                f"{', '.join(sorted(set(drift_roles_in_objective)))}."
+            ),
+            evidence=sorted(set(drift_roles_in_objective))[:3],
+            suggested_fix="Rewrite objective/business value so ownership matches persona, or split into persona-specific stories.",
+        )
+
+    if drift_roles_in_flow:
+        _add_reason(
+            findings,
+            code="persona_flow_role_drift",
+            severity="warn",
+            message=(
+                f"Story persona is '{persona}' but flow/acceptance criteria include actions for "
+                f"{', '.join(sorted(set(drift_roles_in_flow)))}."
+            ),
+            evidence=sorted(set(drift_roles_in_flow))[:3],
+            suggested_fix="Move other-role actions into separate stories or rewrite flow/AC so the story persona performs the actions.",
+        )
+
+    staff_personas = {
+        "doctor",
+        "nurse",
+        "receptionist",
+        "hospital admin",
+        "pharmacist",
+        "lab technician",
+    }
+    profile_self_terms = {
+        "update my personal",
+        "update personal and medical information",
+        "update my medical information",
+        "edit my profile",
+        "my personal profile",
+        "my medical profile",
+    }
+    subject_blob = " ".join(
+        [
+            str(story.get("title") or ""),
+            str(story.get("story") or ""),
+            str(story.get("objective") or ""),
+            flow_blob,
+            ac_blob,
+        ]
+    ).lower()
+    if persona_low in staff_personas and any(term in subject_blob for term in profile_self_terms):
+        _add_reason(
+            findings,
+            code="persona_subject_domain_drift",
+            severity="warn",
+            message=(
+                f"Story persona '{persona}' appears to describe patient self-profile maintenance behavior."
+            ),
+            evidence=[persona],
+            suggested_fix="Either change persona to Patient for self-profile behavior, or rewrite to a staff-owned workflow.",
+        )
+
     return findings
 
 
@@ -529,6 +652,7 @@ def validate_outputs(
             )
 
         reasons.extend(_detect_role_drift_in_story(raw_story, _allowed_roles))
+        reasons.extend(_semantic_drift_reasons(raw_story, _allowed_roles))
         reasons.extend(_traceability_reasons(raw_story))
 
         _s_avg_invest, _s_avg_iso, _s_status, _s_thresh = aggregate_scores(inv, iso)

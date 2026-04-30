@@ -1,4 +1,5 @@
 import type { ArtifactRef } from "@/types/blueprint";
+import { API_ROUTES, withApiBase } from "@/lib/api/routes";
 import { motion } from "framer-motion";
 import { 
   FileText, Layout, Plug, Palette, Search, ShieldCheck, Database, GitMerge, Package, Download 
@@ -7,6 +8,7 @@ import {
 interface Props {
   artifact: ArtifactRef;
   runId: string;
+  apiBase: string;
 }
 
 function formatBytes(n: number): string {
@@ -17,12 +19,26 @@ function formatBytes(n: number): string {
 
 const KIND_META: Record<string, { icon: React.ReactNode; label: string; colorClass: string }> = {
   srs_md:              { icon: <FileText className="w-5 h-5" />, label: "SRS Document", colorClass: "text-blue-400" },
+  srs_docx:            { icon: <FileText className="w-5 h-5" />, label: "SRS (Word)", colorClass: "text-blue-400" },
+  srs_pdf:             { icon: <FileText className="w-5 h-5" />, label: "SRS (PDF)", colorClass: "text-blue-400" },
   stories_md:          { icon: <Layout className="w-5 h-5" />, label: "User Stories (MD)", colorClass: "text-blue-400" },
+  stories_docx:        { icon: <Layout className="w-5 h-5" />, label: "User Stories (Word)", colorClass: "text-blue-400" },
+  stories_pdf:         { icon: <Layout className="w-5 h-5" />, label: "User Stories (PDF)", colorClass: "text-blue-400" },
   stories_json:        { icon: <Database className="w-5 h-5" />, label: "User Stories (JSON)", colorClass: "text-emerald-400" },
   api_spec_md:         { icon: <Plug className="w-5 h-5" />, label: "API Specification", colorClass: "text-blue-400" },
+  api_spec_docx:       { icon: <Plug className="w-5 h-5" />, label: "API Spec (Word)", colorClass: "text-blue-400" },
+  api_spec_pdf:        { icon: <Plug className="w-5 h-5" />, label: "API Spec (PDF)", colorClass: "text-blue-400" },
   uiux_spec_md:        { icon: <Palette className="w-5 h-5" />, label: "UI/UX Spec", colorClass: "text-blue-400" },
+  uiux_spec_docx:      { icon: <Palette className="w-5 h-5" />, label: "UI/UX Spec (Word)", colorClass: "text-blue-400" },
+  uiux_spec_pdf:       { icon: <Palette className="w-5 h-5" />, label: "UI/UX Spec (PDF)", colorClass: "text-blue-400" },
   uiux_pack_json:      { icon: <Database className="w-5 h-5" />, label: "UI/UX Pack (JSON)", colorClass: "text-emerald-400" },
   devplan_spec_md:     { icon: <FileText className="w-5 h-5" />, label: "Dev Plan (MD)", colorClass: "text-blue-400" },
+  devplan_spec_docx:   { icon: <FileText className="w-5 h-5" />, label: "Dev Plan (Word)", colorClass: "text-blue-400" },
+  devplan_spec_pdf:    { icon: <FileText className="w-5 h-5" />, label: "Dev Plan (PDF)", colorClass: "text-blue-400" },
+  leaddev_engineering_spec: { icon: <FileText className="w-5 h-5" />, label: "LeadDev Engineering Spec (MD)", colorClass: "text-blue-400" },
+  leaddev_engineering_spec_md: { icon: <FileText className="w-5 h-5" />, label: "LeadDev Engineering Spec (MD)", colorClass: "text-blue-400" },
+  leaddev_engineering_spec_docx: { icon: <FileText className="w-5 h-5" />, label: "LeadDev Engineering Spec (Word)", colorClass: "text-blue-400" },
+  leaddev_engineering_spec_pdf: { icon: <FileText className="w-5 h-5" />, label: "LeadDev Engineering Spec (PDF)", colorClass: "text-blue-400" },
   dev_plan_json:       { icon: <Database className="w-5 h-5" />, label: "Dev Plan (JSON)", colorClass: "text-emerald-400" },
   gap_report_md:       { icon: <Search className="w-5 h-5" />, label: "Gap Report (MD)", colorClass: "text-blue-400" },
   gap_report_json:     { icon: <Database className="w-5 h-5" />, label: "Gap Report (JSON)", colorClass: "text-emerald-400" },
@@ -40,11 +56,17 @@ const KIND_META: Record<string, { icon: React.ReactNode; label: string; colorCla
   bundle_zip:          { icon: <Package className="w-5 h-5" />, label: "Bundle ZIP", colorClass: "text-blue-400" },
 };
 
-export function ArtifactCard({ artifact, runId }: Props) {
+export function buildArtifactHref(apiBase: string, runId: string, artifact: ArtifactRef): string {
+  return (
+    artifact.url ??
+    withApiBase(apiBase, API_ROUTES.maf.artifact(runId, artifact.filename))
+  );
+}
+
+export function ArtifactCard({ artifact, runId, apiBase }: Props) {
   const meta = KIND_META[artifact.kind] ?? { icon: <FileText className="w-5 h-5" />, label: artifact.filename, colorClass: "text-zinc-400" };
   const sha = artifact.sha256 ? artifact.sha256.slice(0, 8) : null;
-  // Use pre-fetched signed URL; fall back to redirect endpoint
-  const href = artifact.url ?? `/api/maf/artifacts/${runId}/${artifact.filename}`;
+  const href = buildArtifactHref(apiBase, runId, artifact);
 
   return (
     <motion.div

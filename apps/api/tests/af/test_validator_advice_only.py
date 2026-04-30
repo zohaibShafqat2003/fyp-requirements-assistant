@@ -113,3 +113,41 @@ def test_af_validator_mock_path_keeps_deterministic_reports_and_includes_advice_
     assert dict(qr.get("global_summary") or {}) == dict(det_quality.get("global_summary") or {})
     assert "repair_advice" in qr
     assert isinstance(qr.get("repair_advice"), dict)
+
+
+def test_af_validator_parse_error_list_advice_is_coerced_from_raw_json() -> None:
+    stories = _stories()
+    det_quality, _det_gap = validate_outputs(stories=stories, domain="hospital", ontology_ref="hospital-v1")
+    det_advice = dict((det_quality or {}).get("repair_advice") or {})
+    det_story_len = len(list(det_advice.get("story_fix_plan") or []))
+    det_gap_len = len(list(det_advice.get("gap_fix_plan") or []))
+
+    async def _run() -> dict:
+        fake = AgentRunResult(
+            value=None,
+            usage={},
+            raw_text='{"repair_advice":[{"story_id":"story_1","recommended_action":"update_story"},{"action":"add_story","target_story_ids":["story_1"]}]}',
+            parse_errors=["attempt=0: ValidationError: repair_advice should be dict"],
+        )
+        with patch("af.agents.validator_agent.run_with_schema", new=AsyncMock(return_value=fake)), patch(
+            "af.agents.validator_agent.emit_trace", new=AsyncMock()
+        ):
+            result = await run_validator_agent_af(
+                db=object(),
+                session_id="s1",
+                run_id="r1",
+                node_id="Validate",
+                brief={"title": "t"},
+                stories=stories,
+                domain="hospital",
+                ontology_ref="hospital-v1",
+                rag_hits=[],
+                rag_manifest_hash=None,
+            )
+            return dict(result.output or {})
+
+    out = asyncio.run(_run())
+    qr = dict(out.get("quality_report") or {})
+    advice = dict(qr.get("repair_advice") or {})
+    assert len(list(advice.get("story_fix_plan") or [])) >= det_story_len
+    assert len(list(advice.get("gap_fix_plan") or [])) >= det_gap_len

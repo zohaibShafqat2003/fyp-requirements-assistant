@@ -93,7 +93,7 @@ export function LoopTimeline({ records }: { records: LoopRecord[] }) {
               <DecisionBadge decision={rec.decision} />
               <ScoreArrow
                 prev={rec.quality_score_prev}
-                curr={rec.quality_score}
+                curr={rec.coverage_adjusted_score ?? rec.quality_score}
                 delta={rec.delta}
               />
             </div>

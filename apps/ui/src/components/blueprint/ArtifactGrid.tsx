@@ -1,4 +1,6 @@
 // apps/ui/src/components/blueprint/ArtifactGrid.tsx
+import type { ComponentType } from "react";
+
 import type { ArtifactRef } from "@/types/blueprint";
 import { ArtifactCard } from "./ArtifactCard";
 import { BundleDownload } from "./BundleDownload";
@@ -11,10 +13,24 @@ type GroupKey = "documents" | "data" | "system";
 // Grouping — maps each kind to a display group
 const GROUP_MAP: Record<string, GroupKey> = {
   srs_md:              "documents",
+  srs_docx:            "documents",
+  srs_pdf:             "documents",
   stories_md:          "documents",
+  stories_docx:        "documents",
+  stories_pdf:         "documents",
   api_spec_md:         "documents",
+  api_spec_docx:       "documents",
+  api_spec_pdf:        "documents",
   uiux_spec_md:        "documents",
+  uiux_spec_docx:      "documents",
+  uiux_spec_pdf:       "documents",
   devplan_spec_md:     "documents",
+  devplan_spec_docx:   "documents",
+  devplan_spec_pdf:    "documents",
+  leaddev_engineering_spec: "documents",
+  leaddev_engineering_spec_md: "documents",
+  leaddev_engineering_spec_docx: "documents",
+  leaddev_engineering_spec_pdf: "documents",
   gap_report_md:       "documents",
   traceability_csv:    "documents",
 
@@ -35,7 +51,11 @@ const GROUP_MAP: Record<string, GroupKey> = {
   checksums_txt:       "system",
 };
 
-const GROUP_META: Record<GroupKey, { label: string; description: string; Icon: React.ElementType; colorClass: string }> = {
+type GroupIconProps = {
+  className?: string;
+};
+
+const GROUP_META: Record<GroupKey, { label: string; description: string; Icon: ComponentType<GroupIconProps>; colorClass: string }> = {
   documents: {
     label: "Deliverables",
     description: "Human-readable output files",
@@ -59,9 +79,10 @@ const GROUP_META: Record<GroupKey, { label: string; description: string; Icon: R
 interface Props {
   artifacts: ArtifactRef[];
   runId: string;
+  apiBase: string;
 }
 
-export function ArtifactGrid({ artifacts, runId }: Props) {
+export function ArtifactGrid({ artifacts, runId, apiBase }: Props) {
   // Separate bundle.zip — it gets its own prominent CTA
   const bundleArtifact = artifacts.find((a) => a.kind === "bundle_zip") ?? null;
   const displayArtifacts = artifacts.filter((a) => a.kind !== "bundle_zip");
@@ -93,7 +114,12 @@ export function ArtifactGrid({ artifacts, runId }: Props) {
       </div>
 
       {/* ─── Bundle Download CTA ───────────────────────────────────── */}
-      <BundleDownload runId={runId} bundleArtifact={bundleArtifact} />
+      <BundleDownload runId={runId} apiBase={apiBase} bundleArtifact={bundleArtifact} />
+      {displayArtifacts.length > 0 && displayArtifacts.every((artifact) => !artifact.url) && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[11px] font-semibold text-amber-300">
+          Artifact metadata loaded, but no downloadable URLs returned.
+        </div>
+      )}
 
       {/* ─── Artifact Groups ──────────────────────────────────────── */}
       {(["documents", "data", "system"] as const).map((groupKey) => {
@@ -131,6 +157,7 @@ export function ArtifactGrid({ artifacts, runId }: Props) {
                   <ArtifactCard
                     artifact={artifact}
                     runId={runId}
+                    apiBase={apiBase}
                   />
                 </motion.div>
               ))}

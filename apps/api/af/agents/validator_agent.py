@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -36,6 +37,51 @@ _FORBIDDEN_ADVICE_KEYS = {
 }
 
 
+def _coerce_repair_advice_shape(value: Any) -> dict[str, Any]:
+    """Coerce common AF drift shapes into a repair_advice object."""
+    if isinstance(value, dict):
+        return value
+
+    if isinstance(value, list):
+        # AF sometimes emits a top-level list of fix items. Convert deterministically.
+        story_items: list[dict[str, Any]] = []
+        gap_items: list[dict[str, Any]] = []
+        for item in value:
+            if not isinstance(item, dict):
+                continue
+            if item.get("story_id"):
+                story_items.append(item)
+                continue
+            if item.get("gap_type") or item.get("gap_id") or item.get("recommended_action"):
+                gap_items.append(item)
+                continue
+            # Action-shaped items usually belong to gap plan guidance.
+            if item.get("action") or item.get("op"):
+                gap_items.append(item)
+        out: dict[str, Any] = {}
+        if story_items:
+            out["story_fix_plan"] = story_items
+        if gap_items:
+            out["gap_fix_plan"] = gap_items
+        if not out:
+            out["gap_fix_plan"] = [x for x in value if isinstance(x, dict)]
+        return out
+
+    return {}
+
+
+def _coerce_repair_advice_from_raw_text(raw_text: str | None) -> dict[str, Any]:
+    if not str(raw_text or "").strip():
+        return {}
+    try:
+        payload = json.loads(str(raw_text))
+    except Exception:
+        return {}
+    if isinstance(payload, dict):
+        return _coerce_repair_advice_shape(payload.get("repair_advice"))
+    return _coerce_repair_advice_shape(payload)
+
+
 def _sanitize_repair_advice(value: Any) -> dict[str, Any]:
     """Drop forbidden override-like keys from AF advice payload."""
 
@@ -51,7 +97,7 @@ def _sanitize_repair_advice(value: Any) -> dict[str, Any]:
             return [_clean(x) for x in obj]
         return obj
 
-    cleaned = _clean(value)
+    cleaned = _clean(_coerce_repair_advice_shape(value))
     return cleaned if isinstance(cleaned, dict) else {}
 
 
@@ -162,6 +208,8 @@ async def run_validator_agent_af(
         )
 
     advice_raw = (result.value.repair_advice if result.value is not None else {})
+    if not advice_raw and result.value is None and result.parse_errors:
+        advice_raw = _coerce_repair_advice_from_raw_text(getattr(result, "raw_text", None))
     llm_advice = _sanitize_repair_advice(advice_raw)
     merged = _merge_repair_advice(
         deterministic_advice=deterministic_advice,

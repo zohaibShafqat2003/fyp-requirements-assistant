@@ -7,6 +7,7 @@ import type { RunMeta } from "@/types/blueprint";
 import type { CheckpointSummary } from "@/types/pipeline";
 import type { DebugStateEvent } from "@/hooks/useDebugStateSSE";
 import { NODE_META, NODE_TASK_HINT } from "@/types/pipeline";
+import { API_ROUTES, withApiBase } from "@/lib/api/routes";
 
 export interface QualitySnapshot {
   avgInvest: number;
@@ -22,9 +23,20 @@ export interface FallbackStats {
   ragHits: number;
   screens: number;
   endpoints: number;
+  models?: number;
+  tasks?: number;
   nfrs: number;
   iterNo: number;
   domain?: string | null;
+  officialQualityScore?: number | null;
+  coverageAdjustedScore?: number | null;
+  repairAdviceCount?: number;
+  patchAccepted?: boolean | null;
+  gapsBefore?: number | null;
+  gapsAfter?: number | null;
+  finalDecision?: string | null;
+  finalGuard?: string | null;
+  bestEffort?: boolean;
 }
 
 interface RunIntelligenceProps {
@@ -105,7 +117,18 @@ export function RunIntelligence({
   const iterNo    = live?.iter_no   ?? fallbackStats?.iterNo    ?? 0;
   const screens   = live?.screens   ?? fallbackStats?.screens   ?? 0;
   const endpoints = live?.endpoints ?? fallbackStats?.endpoints ?? 0;
+  const models    = fallbackStats?.models ?? 0;
+  const tasks     = fallbackStats?.tasks ?? 0;
   const nfrs      = live?.nfrs      ?? fallbackStats?.nfrs      ?? 0;
+  const officialQuality = fallbackStats?.officialQualityScore ?? null;
+  const coverageAdjustedQuality = fallbackStats?.coverageAdjustedScore ?? null;
+  const repairAdviceCount = fallbackStats?.repairAdviceCount ?? 0;
+  const patchAccepted = fallbackStats?.patchAccepted ?? null;
+  const gapsBefore = fallbackStats?.gapsBefore ?? null;
+  const gapsAfter = fallbackStats?.gapsAfter ?? null;
+  const finalDecision = fallbackStats?.finalDecision ?? null;
+  const finalGuard = fallbackStats?.finalGuard ?? null;
+  const bestEffort = Boolean(fallbackStats?.bestEffort);
 
   const activeMeta = activeNodeId ? NODE_META.find(m => m.id === activeNodeId) : null;
   const agentLabel = activeMeta?.label ?? activeNodeId?.replace(/_/g, " ") ?? null;
@@ -222,9 +245,45 @@ export function RunIntelligence({
               {stories   > 0 && <CounterCard icon={BookOpen}    label="Stories"   value={stories}   color="text-accent"    />}
               {screens   > 0 && <CounterCard icon={Layers}      label="Screens"   value={screens}   color="text-pink-400"  />}
               {endpoints > 0 && <CounterCard icon={Cpu}         label="Endpoints" value={endpoints} color="text-emerald-400" />}
+              {models    > 0 && <CounterCard icon={Database}    label="Models"    value={models}    color="text-violet-400" />}
+              {tasks     > 0 && <CounterCard icon={Activity}    label="Tasks"     value={tasks}     color="text-rose-400" />}
               {nfrs      > 0 && <CounterCard icon={ShieldCheck} label="NFRs"      value={nfrs}      color="text-amber-400" />}
               {ragHits   > 0 && <CounterCard icon={Database}    label="RAG Hits"  value={ragHits}   color="text-violet-400" />}
               {iterNo    > 0 && <CounterCard icon={RotateCcw}   label="Iteration" value={`#${iterNo}`} color="text-orange-400" />}
+            </div>
+          </div>
+        )}
+
+        {(officialQuality != null || coverageAdjustedQuality != null || finalDecision || repairAdviceCount > 0) && (
+          <div>
+            <SectionLabel>Governance Outcome</SectionLabel>
+            <div className="rounded-lg border px-3 py-3 space-y-1.5"
+              style={{ backgroundColor: "rgba(255,255,255,0.025)", borderColor: "rgba(255,255,255,0.06)" }}>
+              <StatRow
+                label="Coverage-Adjusted Score"
+                value={coverageAdjustedQuality != null ? `${Math.round(coverageAdjustedQuality * 100)}%` : "-"}
+                mono
+              />
+              <StatRow
+                label="Official Score"
+                value={officialQuality != null ? `${Math.round(officialQuality * 100)}%` : "-"}
+                mono
+              />
+              <StatRow label="Repair Advice" value={repairAdviceCount} mono />
+              <StatRow
+                label="Patch"
+                value={patchAccepted == null ? "-" : patchAccepted ? "accepted" : "rejected"}
+              />
+              <StatRow
+                label="Gaps"
+                value={(gapsBefore != null || gapsAfter != null) ? `${gapsBefore ?? "-"} → ${gapsAfter ?? "-"}` : "-"}
+                mono
+              />
+              <StatRow
+                label="Decision"
+                value={`${finalDecision ?? "-"}${bestEffort ? " (best-effort)" : ""}`}
+              />
+              {finalGuard && <p className="text-[10px] text-text-5">guard: {finalGuard}</p>}
             </div>
           </div>
         )}
@@ -294,7 +353,7 @@ export function RunIntelligence({
         style={{ borderTop: "1px solid rgba(255,255,255,0.07)", backgroundColor: "rgba(0,0,0,0.2)" }}>
         {meta?.status === "complete" && (
           <a
-            href={`${apiBase}/maf/bundle/${runId}`}
+            href={withApiBase(apiBase, API_ROUTES.maf.bundle(runId))}
             target="_blank"
             rel="noopener noreferrer"
             className="flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold text-success hover:bg-success/10 transition-colors"

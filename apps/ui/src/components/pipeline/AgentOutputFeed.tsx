@@ -12,6 +12,7 @@ import {
 import type { NodeState, UiProgressEvent } from "@/types/pipeline";
 import type { DebugStateEvent } from "@/hooks/useDebugStateSSE";
 import { NODE_META, NODE_TASK_HINT } from "@/types/pipeline";
+import { extractGovernanceMetrics, getCheckpointFingerprint } from "@/lib/pipeline/governance";
 
 // ── Safe state accessors ──────────────────────────────────────────────────────
 type RS = Record<string, unknown>;
@@ -60,6 +61,18 @@ function MiniBar({ value, max, color = "bg-indigo-500" }: { value: number; max: 
 
 function Lbl({ children }: { children: React.ReactNode }) {
   return <p className="text-[9px] font-bold uppercase tracking-widest text-slate-600 mb-1.5">{children}</p>;
+}
+
+function SourceProof({ sourceLabel, state }: { sourceLabel: string; state: RS }) {
+  const fp = getCheckpointFingerprint(state);
+  return (
+    <div className="rounded-lg border border-slate-700/40 bg-slate-900/30 px-3 py-2">
+      <p className="text-[10px] text-slate-400">Source: {sourceLabel} checkpoint</p>
+      <p className="text-[9px] font-mono text-slate-600">
+        idx={fp.idx ?? "-"} · sha={fp.sha ? fp.sha.slice(0, 8) : "-"}
+      </p>
+    </div>
+  );
 }
 
 // ── Per-agent content components ──────────────────────────────────────────────
@@ -193,7 +206,14 @@ function ContextCard({ state }: { state: RS }) {
 function StoriesCard({ state }: { state: RS }) {
   type Story = { id: string; journey: string; persona: string; title?: string; story: string };
   const stories = ga<Story>(state, "stories");
-  if (stories.length === 0) return <p className="text-xs text-slate-500 italic">Stories not available.</p>;
+  if (stories.length === 0) {
+    return (
+      <div className="space-y-2">
+        <SourceProof sourceLabel="Business_Analyze" state={state} />
+        <p className="text-xs text-amber-400 italic">No checkpoint content yet: missing Business_Analyze.stories</p>
+      </div>
+    );
+  }
 
   const byJourney = stories.reduce<Record<string, Story[]>>((acc, s) => {
     const j = s.journey || "General";
@@ -207,6 +227,7 @@ function StoriesCard({ state }: { state: RS }) {
 
   return (
     <div className="space-y-3">
+      <SourceProof sourceLabel="Business_Analyze" state={state} />
       <div className="flex items-center gap-2">
         <span className="text-2xl font-bold text-fuchsia-300 tabular-nums">{stories.length}</span>
         <span className="text-sm text-slate-300 font-medium">user stories generated</span>
@@ -245,8 +266,18 @@ function UIUXCard({ state }: { state: RS }) {
   const colors = ga<string>(dt, "colors");
   const risks = ga<string>(uiux, "risks");
 
+  if (screens.length === 0) {
+    return (
+      <div className="space-y-2">
+        <SourceProof sourceLabel="UIUX_Design" state={state} />
+        <p className="text-xs text-amber-400 italic">No checkpoint content yet: missing UIUX_Design.uiux_pack.screens</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
+      <SourceProof sourceLabel="UIUX_Design" state={state} />
       {screens.length > 0 && (
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold text-pink-300 tabular-nums">{screens.length}</span>
@@ -322,8 +353,18 @@ function DevPlanCard({ state }: { state: RS }) {
     return acc;
   }, {});
 
+  if (apis.length === 0 && models.length === 0 && nfrs.length === 0) {
+    return (
+      <div className="space-y-2">
+        <SourceProof sourceLabel="LeadDev_Plan" state={state} />
+        <p className="text-xs text-amber-400 italic">No checkpoint content yet: missing LeadDev_Plan.dev_plan</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
+      <SourceProof sourceLabel="LeadDev_Plan" state={state} />
       {/* Summary row */}
       <div className="grid grid-cols-3 gap-2">
         {apis.length > 0 && (
@@ -407,7 +448,8 @@ function DevPlanCard({ state }: { state: RS }) {
 function ValidateCard({ state }: { state: RS }) {
   const qr = go(state, "quality_report");
   const globalSummary = go(qr, "global_summary");
-  const rawQs = gn(state, "quality_score");
+  const metrics = extractGovernanceMetrics(state);
+  const rawQs = metrics.coverageAdjustedScore ?? gn(state, "quality_score");
   const invest = gn(globalSummary, "avg_invest");
   const iso = gn(globalSummary, "avg_iso");
   const status = gs(globalSummary, "status") as "pass" | "warn" | "fail" | "";
@@ -433,10 +475,23 @@ function ValidateCard({ state }: { state: RS }) {
 
   return (
     <div className="space-y-3">
+      <div className="rounded-lg border border-slate-700/40 bg-slate-900/30 px-3 py-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] text-slate-400">Official Quality Score</span>
+          <span className="text-[11px] font-mono text-emerald-300">
+            {metrics.officialQualityScore != null ? `${Math.round(metrics.officialQualityScore * 100)}%` : "-"}
+          </span>
+        </div>
+        <div className="flex items-center justify-between mt-1">
+          <span className="text-[10px] text-slate-500">Repair Advice Count</span>
+          <span className="text-[11px] font-mono text-slate-300">{metrics.repairAdviceCount}</span>
+        </div>
+      </div>
+
       <div className="flex items-center gap-4">
         <div>
           <p className="text-4xl font-bold text-slate-100 tabular-nums leading-none">{pct}%</p>
-          <p className="text-[10px] text-slate-500 mt-1">Overall Quality Score</p>
+          <p className="text-[10px] text-slate-500 mt-1">Coverage-Adjusted Score</p>
         </div>
         <div className="space-y-1">
           {status && (
@@ -506,23 +561,65 @@ function ValidateCard({ state }: { state: RS }) {
           ⚠️ {ambiguities.length} ambiguit{ambiguities.length !== 1 ? "ies" : "y"} flagged for review
         </p>
       )}
+
+      <div className="rounded-lg border border-slate-700/40 bg-slate-900/30 px-3 py-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] text-slate-400">Final Decision</span>
+          <span className={`text-[10px] font-semibold ${metrics.bestEffort ? "text-amber-300" : "text-emerald-300"}`}>
+            {metrics.finalDecision ?? "-"}{metrics.bestEffort ? " (best-effort)" : ""}
+          </span>
+        </div>
+        <div className="text-[9px] text-slate-500 mt-1">
+          guard={metrics.finalGuard ?? "-"} · blockers: gaps={metrics.blockerGaps}, fail={metrics.blockerFails}, governance={metrics.blockerGovernance}
+        </div>
+      </div>
     </div>
   );
 }
 
 function GapApplyCard({ state }: { state: RS }) {
-  const loops = ga<{ iter_no: number; decision: string; reason?: string | null; quality_score?: number | null; quality_score_prev?: number | null }>(state, "loop_history");
+  const metrics = extractGovernanceMetrics(state);
+  const loops = ga<{ iter_no: number; decision: string; reason?: string | null; quality_score?: number | null; coverage_adjusted_score?: number | null; quality_score_prev?: number | null }>(state, "loop_history");
   const gapReport = go(state, "gap_report");
   const gaps = ga<unknown>(gapReport, "gaps");
   const dups = ga<unknown>(gapReport, "duplicates");
   const lastLoop = loops.at(-1);
-  const prevScore = loops.length > 1 ? loops[loops.length - 2].quality_score : null;
+  const prevScore = loops.length > 1
+    ? (loops[loops.length - 2].coverage_adjusted_score ?? loops[loops.length - 2].quality_score ?? null)
+    : null;
   const prevPct = prevScore != null ? Math.round(prevScore * 100) : null;
-  const curPct = lastLoop?.quality_score != null ? Math.round(lastLoop.quality_score * 100) : null;
+  const currentScore = (lastLoop?.coverage_adjusted_score ?? lastLoop?.quality_score ?? null);
+  const curPct = currentScore != null ? Math.round(currentScore * 100) : null;
   const delta = prevPct != null && curPct != null ? curPct - prevPct : null;
 
   return (
     <div className="space-y-3">
+      <div className="rounded-lg border border-slate-700/40 bg-slate-900/30 px-3 py-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] text-slate-400">Patch Evaluation</span>
+          <span className={`text-[10px] font-semibold ${metrics.patchAccepted ? "text-emerald-300" : "text-amber-300"}`}>
+            {metrics.patchAccepted == null ? "-" : metrics.patchAccepted ? "accepted" : "rejected"}
+          </span>
+        </div>
+        <div className="text-[9px] text-slate-500 mt-1">
+          gaps {metrics.gapsBefore ?? "-"} → {metrics.gapsAfter ?? metrics.gapsCurrent}
+          {" · "}
+          actions applied={metrics.actionsApplied}, rejected={metrics.actionsRejected}
+        </div>
+        {metrics.qualityDipToleranceApplied && (
+          <p className="text-[9px] text-emerald-300 mt-1">quality dip tolerance applied</p>
+        )}
+        {metrics.patchRejectedReasons.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {metrics.patchRejectedReasons.slice(0, 4).map((r, i) => (
+              <Chip key={`${r}-${i}`} color="amber">{r}</Chip>
+            ))}
+          </div>
+        )}
+        {(metrics.actionsApplied === 0 && metrics.actionsRejected === 0) && (
+          <p className="text-[9px] text-slate-500 mt-1">No-op: no blocking gaps or failed stories.</p>
+        )}
+      </div>
       {loops.length > 0 && (
         <div>
           <Lbl>Validation Loop History</Lbl>
@@ -533,8 +630,10 @@ function GapApplyCard({ state }: { state: RS }) {
                 <span className={`font-semibold shrink-0 ${loop.decision === "pass" ? "text-emerald-400" : "text-amber-400"}`}>
                   {loop.decision.toUpperCase()}
                 </span>
-                {loop.quality_score != null && (
-                  <span className="ml-auto font-mono text-slate-400">{Math.round(loop.quality_score * 100)}%</span>
+                {(loop.coverage_adjusted_score != null || loop.quality_score != null) && (
+                  <span className="ml-auto font-mono text-slate-400">
+                    {Math.round(((loop.coverage_adjusted_score ?? loop.quality_score) as number) * 100)}%
+                  </span>
                 )}
               </div>
             ))}

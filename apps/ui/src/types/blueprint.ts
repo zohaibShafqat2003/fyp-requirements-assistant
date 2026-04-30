@@ -199,6 +199,7 @@ export interface LoopRecord {
   guard: string | null;           // guard expression that triggered decision
   reason: string | null;          // human-readable reason
   quality_score: number | null;   // score AFTER this iteration
+  coverage_adjusted_score?: number | null; // alias for quality_score (preferred display name)
   quality_score_prev: number | null; // score BEFORE this iteration
   delta: number | null;           // quality_score - quality_score_prev
 }
@@ -215,6 +216,7 @@ export interface BlueprintData {
   artifacts: ArtifactRef[];
   loopHistory: LoopRecord[];
   qualityScore: number | null;
+  coverageAdjustedScore?: number | null;
   iterNo: number;
   brief: Record<string, unknown> | null;
 }

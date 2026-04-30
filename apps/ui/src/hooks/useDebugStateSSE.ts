@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { API_ROUTES, withApiBase } from "@/lib/api/routes";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -89,7 +90,8 @@ export function useDebugStateSSE(
     setIsConnected(false);
     close(); // close any previous connection
 
-    const url = new URL(`${apiBase}/maf/debug/stream/${encodeURIComponent(runId)}`);
+    const base = withApiBase(apiBase, API_ROUTES.maf.debugStream(encodeURIComponent(runId)));
+    const url = new URL(base);
     if (nodeId) {
       url.searchParams.set("agent", nodeId);
     }

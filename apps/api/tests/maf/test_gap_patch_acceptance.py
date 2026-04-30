@@ -44,6 +44,42 @@ def test_evaluate_gap_patch_rejects_regression_increased_gaps_or_high_remaining(
     assert "remaining_high_severity_gaps" in list(eval_result.get("rejected_reasons") or [])
 
 
+def test_gap_patch_accepted_when_all_gaps_closed_with_small_quality_dip() -> None:
+    pre_quality = {"global_summary": {"official_quality_score": 0.818165}}
+    post_quality = {"global_summary": {"official_quality_score": 0.797955}}
+    pre_gap = {"coverage": {"gaps": [{"severity": "medium"}, {"severity": "medium"}]}}
+    post_gap = {"coverage": {"gaps": []}}
+    eval_result = _evaluate_gap_patch(
+        pre_quality=pre_quality,
+        post_quality=post_quality,
+        pre_gap_report=pre_gap,
+        post_gap_report=post_gap,
+        pre_stories=[{"id": "s1", "capability_name": "Appointments", "selected_flow_refs": ["x"], "evidence_ids": ["e"], "trace_hints": {"api_hints": ["a"], "screen_hints": ["b"], "entity_hints": ["c"]}}],
+        post_stories=[{"id": "s1", "capability_name": "Appointments", "selected_flow_refs": ["x"], "evidence_ids": ["e"], "trace_hints": {"api_hints": ["a"], "screen_hints": ["b"], "entity_hints": ["c"]}}],
+    )
+    assert eval_result["patch_accepted"] is True
+    assert all(not str(r).startswith("quality_regression:") for r in list(eval_result.get("rejected_reasons") or []))
+    assert bool(eval_result.get("closed_all_gaps")) is True
+    assert bool(eval_result.get("quality_dip_tolerance_applied")) is True
+
+
+def test_gap_patch_quality_tolerance_not_applied_when_dip_too_large() -> None:
+    pre_quality = {"global_summary": {"official_quality_score": 0.83}}
+    post_quality = {"global_summary": {"official_quality_score": 0.79}}
+    pre_gap = {"coverage": {"gaps": [{"severity": "medium"}]}}
+    post_gap = {"coverage": {"gaps": []}}
+    eval_result = _evaluate_gap_patch(
+        pre_quality=pre_quality,
+        post_quality=post_quality,
+        pre_gap_report=pre_gap,
+        post_gap_report=post_gap,
+        pre_stories=[{"id": "s1", "capability_name": "Appointments", "selected_flow_refs": ["x"], "evidence_ids": ["e"], "trace_hints": {"api_hints": ["a"], "screen_hints": ["b"], "entity_hints": ["c"]}}],
+        post_stories=[{"id": "s1", "capability_name": "Appointments", "selected_flow_refs": ["x"], "evidence_ids": ["e"], "trace_hints": {"api_hints": ["a"], "screen_hints": ["b"], "entity_hints": ["c"]}}],
+    )
+    assert eval_result["patch_accepted"] is False
+    assert any(str(r).startswith("quality_regression:") for r in list(eval_result.get("rejected_reasons") or []))
+
+
 def test_decision_domain_compatibility_is_compose_or_gap_apply() -> None:
     quality_report = {
         "global_summary": {
@@ -255,6 +291,6 @@ def test_runner_rolls_back_on_harmful_gap_patch_and_marks_best_effort() -> None:
     final_state = asyncio.run(_run())
     assert final_state.get("best_effort") is True
     routing = dict(final_state.get("routing") or {})
-    assert routing.get("last_guard") == "gap_patch_rejected"
+    assert routing.get("last_guard") == "compose_best_effort_unresolved_gaps"
     warnings = list(final_state.get("run_warnings") or [])
-    assert "best_effort_stop:gap_patch_rejected" in warnings
+    assert "best_effort_stop:compose_best_effort_unresolved_gaps" in warnings

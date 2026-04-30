@@ -1553,3 +1553,146 @@ This will directly fix the current failure pattern: GapApply improves coverage b
 - Verification:
   - `apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests/sprint8/test_validator_repair_advice.py apps/api/tests/sprint8/test_phase3_4_validator_gap.py apps/api/tests/sprint8/test_validator_governance_phase0_2.py -q` -> `11 passed`
   - `apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests/sprint8 -q` -> `18 passed`
+
+### Completed in this pass (Next Step Plan: Validator + Gap Loop Stabilization)
+- Phase 1 complete (`maf/agents/validator.py`):
+  - `_looks_like_nfr_only_story(...)` now requires NFR text + missing functional shape; tag-only signals no longer classify a story as NFR-only.
+- Phase 2 complete (`maf/runner.py`):
+  - added `_should_route_to_gap_apply(...)`.
+  - routing no longer uses warning-only state as a blocker; zero-gap/zero-fail path composes.
+- Phase 3 complete (`maf/runner.py`):
+  - added `_has_gap_work(...)`.
+  - GAP_APPLY now short-circuits to deterministic no-op patch metadata when no blocking gaps/failed stories exist.
+- Phase 4-6 complete (`af/agents/gap_agent.py`):
+  - prompt strengthened to prioritize `repair_advice.gap_fix_plan`, `target_story_ids`, and `preferred_ops`.
+  - deterministic guard added: reject NFR `add_story` when repair advice provides usable patch targets.
+  - `add_acceptance_criterion` now also updates NFR tags, `linked_nfr_ids`, and `trace_hints.nfr_hint_ids`.
+  - telemetry-driven `_build_patch_summary(...)` added and enforced in AF patch output.
+- Phase 7 complete (`maf/runner.py` + `maf/state/contracts.py`):
+  - added `_story_metadata_score(...)`.
+  - `_evaluate_gap_patch(...)` now includes metadata regression and no-effect rejection rules.
+  - `GapPatchEvaluation` extended with optional metadata fields: `pre_metadata_score`, `post_metadata_score`, `metadata_delta`.
+- Phase 8 tests added:
+  - `apps/api/tests/sprint8/test_nfr_only_detector_precision.py`
+  - `apps/api/tests/sprint8/test_validator_routing_no_unneeded_gap.py`
+  - `apps/api/tests/sprint8/test_gapagent_repair_advice_consumption.py`
+  - `apps/api/tests/sprint8/test_gap_patch_metadata_regression.py`
+- Verification (completed):
+  - `apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests/sprint8 -q` -> `24 passed in 6.84s`
+  - `apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests/test_af_gap_actions.py apps/api/tests/sprint5d/test_gap_apply_nfr_quarantine.py -q` -> `14 passed in 2.88s`
+- Remaining manual verification (Phase 9):
+  - run hospital benchmark and verify Validate->GapApply->Validate loop behavior via threads/debug endpoints.
+
+### Completed in this pass (Sprint 8/9 Closure: Governance Gate + Semantic Drift)
+- Governance gate consistency implemented:
+  - `validate/cross_checks.py` now treats `system_internal` as allowed only on internal endpoints.
+  - Internal use emits informational rule `internal_authz_role_allowed`.
+  - Public use of `system_internal` emits high violation `endpoint_authz_role_not_allowed` with explicit reason `system_internal_on_public_endpoint`.
+- Runner governance behavior is now state-backed and deterministic:
+  - Added `governance_summary` to run state contracts (additive).
+  - Validate step now persists governance summary each cycle and syncs high-governance tags into `run_warnings`.
+  - `_count_governance_high_violations(...)` now reads `state.governance_summary.high_count` as source of truth.
+  - Validate payload now includes:
+    - `governance_policy.system_internal_internal_only=true`
+    - `governance_high_count`
+    - `governance_blocking`
+    - `governance_violation_codes`
+    - `system_internal_internal_allowed_count`
+    - `system_internal_public_rejected_count`
+- Semantic drift detection added in deterministic validator (warn-level):
+  - `persona_objective_role_drift`
+  - `persona_flow_role_drift`
+  - `persona_subject_domain_drift`
+  - New codes are emitted in `story_scores[].reasons` and counted in validate summary via `semantic_drift_count`.
+- Verification:
+  - `apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests/sprint8/test_governance_gate_consistency.py apps/api/tests/sprint8/test_validator_semantic_drift.py -q` -> `6 passed in 3.00s`
+  - `apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests/sprint8 -q` -> `30 passed in 3.16s`
+- Remaining runtime check:
+  - Re-run hospital benchmark to confirm final thread/debug behavior end-to-end in live pipeline logs.
+
+### Completed in this pass (Final Patch: Gap Acceptance Tolerance + Best-Effort Compose Guard)
+- Patch acceptance tolerance added in `apps/api/maf/runner.py`:
+  - constants introduced:
+    - `QUALITY_DIP_TOLERANCE_WHEN_CLOSING_ALL_GAPS = -0.025`
+    - `MIN_METADATA_DELTA_WHEN_CLOSING_ALL_GAPS = 0.0`
+  - `_evaluate_gap_patch(...)` now allows small quality dips when:
+    - all remaining gaps close (`pre_gaps > 0` and `post_gaps == 0`)
+    - metadata is safe (`metadata_delta >= 0.0`)
+    - no high gaps remain (`remaining_high_gaps == 0`)
+  - additive diagnostics emitted:
+    - `closed_all_gaps`
+    - `quality_dip_tolerance_applied`
+    - `quality_dip_within_tolerance`
+    - `metadata_safe_for_tolerance`
+- Final compose guard semantics hardened in Validate step:
+  - after decision + patch-eval override, unresolved blockers are re-checked from state:
+    - `gaps_count`, `story_fail_count`, `governance_high_count`
+  - if compose is reached with blockers, guard is forced to:
+    - `compose_best_effort_unresolved_gaps`
+  - `stop_reason` now records unresolved blocker counts + previous guard/reason.
+  - warning tag `best_effort_stop:compose_best_effort_unresolved_gaps` is persisted.
+- `GapPatchEvaluation` schema extended (additive) in `apps/api/maf/state/contracts.py`:
+  - `closed_all_gaps`
+  - `quality_dip_tolerance_applied`
+  - `quality_dip_within_tolerance`
+  - `metadata_safe_for_tolerance`
+- Tests added/updated:
+  - `apps/api/tests/maf/test_gap_patch_acceptance.py`
+    - tolerance acceptance case (2→0 gaps with small dip)
+    - too-large dip rejection case
+    - unresolved compose guard assertion updated
+  - `apps/api/tests/sprint8/test_phase7_thread_observability.py`
+    - final guard assertion updated to `compose_best_effort_unresolved_gaps`
+- Verification:
+  - `apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests/maf/test_gap_patch_acceptance.py apps/api/tests/sprint8/test_phase7_thread_observability.py -q` -> `7 passed in 4.22s`
+  - `apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests/sprint8 -q` -> `30 passed in 4.31s`
+  - `apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests/maf/test_gap_patch_acceptance.py -q` -> `6 passed in 4.06s`
+
+### Completed in this pass (UI Visibility: Real BA/UIUX/LeadDev + Governance Outcomes)
+- Pipeline cards now include source-of-truth proof for node checkpoints:
+  - `Business_Analyze` card: source badge + checkpoint fingerprint (`idx`, short `state_sha256`)
+  - `UIUX_Design` card: source badge + checkpoint fingerprint
+  - `LeadDev_Plan` card: source badge + checkpoint fingerprint
+- Added integrity guards on BA/UIUX/LeadDev cards:
+  - explicit warning when expected payload is missing (`stories`, `uiux_pack.screens`, `dev_plan`)
+  - cards show checkpoint-missing guidance instead of implying merged/fallback output.
+- Validate card now surfaces governance metrics:
+  - `official_quality_score`
+  - `repair_advice_count`
+  - final decision, guard, and blocker counts.
+- GapApply card now surfaces:
+  - patch accepted/rejected state
+  - gaps before/after
+  - actions applied/rejected
+  - rejected reasons
+  - no-op indicator.
+- Run Intelligence panel extended with Governance Outcome + DevPlan visibility:
+  - official score, repair advice count, patch status, decision/guard, gaps before/after
+  - `models` and `tasks` counts alongside stories/screens/endpoints.
+- Added shared UI normalizer for governance metrics:
+  - `apps/ui/src/lib/pipeline/governance.ts`
+  - used by pipeline cards and right-panel summary to avoid metric drift.
+
+### Completed in this pass (Sprint 10 Document Formats + Trust Audit)
+- Added deterministic document exporter:
+  - `apps/api/composer/document_export.py`
+  - outputs DOCX/PDF variants from canonical markdown (`markdown_to_docx`, `markdown_to_pdf`, `export_document_variants`).
+- Added artifact trust audit module:
+  - `apps/api/composer/artifact_audit.py`
+  - validates required Sprint-10 artifacts and reports missing/empty files.
+- Wired compose flow to generate DOCX/PDF variants for:
+  - `srs`, `stories`, `uiux_spec`, `api_spec`, `devplan_spec`, `leaddev_engineering_spec`.
+- Added strict-by-flag audit gate in compose:
+  - env flag `MAF_STRICT_ARTIFACT_FORMAT_AUDIT` (default `0`).
+  - strict mode raises runtime error when required variants are missing/empty.
+  - audit result is persisted in `maf_meta.artifact_format_audit`.
+- Updated frontend artifact visibility for new formats:
+  - added kind labels/grouping for `*_docx` and `*_pdf` artifacts in pipeline artifact cards.
+- Added/updated tests:
+  - `apps/api/tests/composer/test_document_export.py`
+  - `apps/api/tests/composer/test_sprint10_artifact_formats.py`
+  - `apps/api/tests/composer/test_sprint10_bundle_contains_formats.py`
+  - `apps/api/tests/composer/test_sprint10_manifest_formats.py`
+  - `apps/api/tests/composer/test_sprint10_compose_audit_gate.py`
+- Verification:
+  - `cd apps/api && .venv/Scripts/python.exe -m pytest tests/composer -q` -> `8 passed`

@@ -1218,6 +1218,15 @@ async def maf_download_bundle(run_id: str):
         db.close()
 
 
+@router.get("/runs/{run_id}/bundle")
+async def maf_download_bundle_legacy(run_id: str):
+    """Legacy compatibility route for old frontend links.
+
+    Redirects `/maf/runs/{run_id}/bundle` -> `/maf/bundle/{run_id}`.
+    """
+    return RedirectResponse(url=f"/maf/bundle/{run_id}", status_code=307)
+
+
 
 
 

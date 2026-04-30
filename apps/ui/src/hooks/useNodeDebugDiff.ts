@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { API_ROUTES, withApiBase } from "@/lib/api/routes";
 
 export interface NodeDebugDiffState {
   loading: boolean;
@@ -21,7 +22,7 @@ export function useNodeDebugDiff(runId: string, apiBase: string) {
     async (nodeId: string) => {
       setState({ loading: true, data: null, error: null, nodeId });
       try {
-        const res = await fetch(`${apiBase}/maf/debug/diff/${runId}/${nodeId}`);
+        const res = await fetch(withApiBase(apiBase, API_ROUTES.maf.debugDiff(runId, nodeId)));
         const json = await res.json();
         if (json.ok) {
           setState({ loading: false, data: json.data, error: null, nodeId });

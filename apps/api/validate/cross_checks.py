@@ -36,6 +36,26 @@ def _devplan_endpoints(dev_plan: dict[str, Any] | None) -> list[dict[str, Any]]:
     return (dp.get("api_endpoints") or dp.get("endpoints") or [])
 
 
+def _is_internal_endpoint(ep: dict[str, Any]) -> bool:
+    path = str(ep.get("path") or "").strip().lower()
+    resource = str(ep.get("resource") or "").strip().lower()
+    purpose = str(ep.get("purpose") or "").strip().lower()
+    endpoint_id = str(ep.get("endpoint_id") or "").strip().lower()
+    if bool(ep.get("internal_only")):
+        return True
+    if path.endswith("/internal") or "/internal/" in path:
+        return True
+    if path in {"/v1/audit-events/internal", "/v1/system/internal"}:
+        return True
+    if resource in {"audit-events", "audit-logs-internal"}:
+        return True
+    if "internal" in endpoint_id:
+        return True
+    if "system-only" in purpose or "internal ingestion" in purpose:
+        return True
+    return False
+
+
 # ── 1. Tasks with empty story_ids ────────────────────────────────────────────
 
 # Categories that represent NFR-driven cross-cutting infrastructure.
@@ -420,6 +440,33 @@ def check_endpoint_roles(
     for ep in _devplan_endpoints(dev_plan):
         for role in (ep.get("authz") or ep.get("authz_roles") or []):
             role_l = str(role or "").strip().lower()
+            if role_l == "system_internal":
+                if _is_internal_endpoint(ep):
+                    violations.append({
+                        "rule": "internal_authz_role_allowed",
+                        "severity": "info",
+                        "endpoint_id": ep.get("endpoint_id"),
+                        "role": "system_internal",
+                        "reason": "internal_endpoint_allowed",
+                    })
+                    logger.info(
+                        "internal_authz_role_allowed: endpoint=%s role=system_internal",
+                        ep.get("endpoint_id"),
+                    )
+                    continue
+                violations.append({
+                    "rule": "endpoint_authz_role_not_allowed",
+                    "severity": "high",
+                    "endpoint_id": ep.get("endpoint_id"),
+                    "role": role,
+                    "resolved": "system_internal",
+                    "reason": "system_internal_on_public_endpoint",
+                })
+                logger.warning(
+                    "7a_endpoint_authz_role_not_allowed: endpoint=%s role=%s resolved=%s reason=%s",
+                    ep.get("endpoint_id"), role, "system_internal", "system_internal_on_public_endpoint",
+                )
+                continue
             if role_l in system_auth_scopes:
                 continue
             resolved, _mapped, reason = _resolve_role(
