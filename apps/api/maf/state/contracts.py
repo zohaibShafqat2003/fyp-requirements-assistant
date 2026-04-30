@@ -523,6 +523,22 @@ class ApiEndpoint(BaseModel):
         "unverified",
         description="Grounding status for this endpoint: supported | unverified | unsupported",
     )
+    generated_by: str = Field(
+        "",
+        description="Provenance marker for endpoint generation source (e.g. leaddev_readiness_repair)",
+    )
+    repair_reason: str = Field(
+        "",
+        description="Deterministic reason code when endpoint is repaired/added",
+    )
+    query_only: bool = Field(
+        False,
+        description="True when endpoint is derived/query-only and not backed by persistent storage",
+    )
+    internal_only: bool = Field(
+        False,
+        description="True when endpoint is internal-only and not publicly callable",
+    )
 
 
 class DataModelField(BaseModel):
@@ -547,6 +563,10 @@ class DataModelEntity(BaseModel):
     model_config = {"extra": "forbid"}
 
     name: str
+    query_only: bool = Field(
+        False,
+        description="True when model is query/config-only and intentionally relationless",
+    )
     key_fields: list[str] = Field(default_factory=list)
     fields: list[DataModelField] = Field(
         default_factory=list,
@@ -742,6 +762,7 @@ class RunState(BaseModel):
     ba_mode: str | None = None
     ba_source: str | None = None
     ba_fallback_reason: str | None = None
+    ba_selection_reason: str | None = None
     ba_af_status: JsonObj | None = None
     ba_af_raw_output_summary: JsonObj | None = None
     ba_native_output_summary: JsonObj | None = None
@@ -782,6 +803,17 @@ class RunState(BaseModel):
     # Phase 6: additional deterministic packs + routing
     uiux_pack: UIUXPack | None = None
     dev_plan: DevPlan | None = None
+    leaddev_readiness_summary: JsonObj | None = None
+    leaddev_mode: str | None = None
+    leaddev_source: str | None = None
+    leaddev_fallback_reason: str | None = None
+    leaddev_selection_reason: str | None = None
+    leaddev_af_status: JsonObj | None = None
+    leaddev_native_output_summary: JsonObj | None = None
+    leaddev_af_output_summary: JsonObj | None = None
+    leaddev_candidate_compare: JsonObj | None = None
+    leaddev_story_snapshot: list[JsonObj] | None = None
+    leaddev_story_ids: list[str] | None = None
 
     quality_score: float | None = None
     quality_score_prev: float | None = None
@@ -837,6 +869,7 @@ class RunStatePatch(BaseModel):
     ba_mode: str | None = None
     ba_source: str | None = None
     ba_fallback_reason: str | None = None
+    ba_selection_reason: str | None = None
     ba_af_status: JsonObj | None = None
     ba_af_raw_output_summary: JsonObj | None = None
     ba_native_output_summary: JsonObj | None = None
@@ -874,6 +907,17 @@ class RunStatePatch(BaseModel):
     gap_report: JsonObj | None = None
     uiux_pack: UIUXPack | None = None
     dev_plan: DevPlan | None = None
+    leaddev_readiness_summary: JsonObj | None = None
+    leaddev_mode: str | None = None
+    leaddev_source: str | None = None
+    leaddev_fallback_reason: str | None = None
+    leaddev_selection_reason: str | None = None
+    leaddev_af_status: JsonObj | None = None
+    leaddev_native_output_summary: JsonObj | None = None
+    leaddev_af_output_summary: JsonObj | None = None
+    leaddev_candidate_compare: JsonObj | None = None
+    leaddev_story_snapshot: list[JsonObj] | None = None
+    leaddev_story_ids: list[str] | None = None
     quality_score: float | None = None
     quality_score_prev: float | None = None
     iter_no: int | None = None

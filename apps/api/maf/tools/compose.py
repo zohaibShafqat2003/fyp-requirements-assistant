@@ -50,6 +50,7 @@ from composer.api_spec import compose_api_spec
 from composer.uiux_spec import compose_uiux_spec
 
 from composer.devplan_spec import compose_devplan_spec
+from composer.leaddev_engineering_spec import compose_leaddev_engineering_spec
 
 from composer.gap_report import compose_gap_report
 
@@ -1257,6 +1258,7 @@ async def _compose_bundle_impl(
     context_pack_dict = state.get("context_pack") or {}
 
     stories = list(state.get("stories") or [])
+    leaddev_story_snapshot = list(state.get("leaddev_story_snapshot") or [])
     derived_nfrs = list(state.get("derived_nfrs") or [])
     _clean_stories, _routed_nfrs, _routed_ids = quarantine_nfr_like_stories(stories)
     if _routed_nfrs:
@@ -1625,6 +1627,19 @@ async def _compose_bundle_impl(
 
         devplan_spec_md,
 
+    )
+
+    # Combined LeadDev engineering spec (Sprint 7)
+    _leaddev_stories_for_spec = leaddev_story_snapshot if leaddev_story_snapshot else stories
+    leaddev_engineering_spec_md = compose_leaddev_engineering_spec(
+        dev_plan=dev_plan,
+        stories=_leaddev_stories_for_spec,
+        uiux_pack=uiux_pack,
+    )
+    artifacts_bytes["leaddev_engineering_spec.md"] = (
+        "leaddev_engineering_spec",
+        "text/markdown; charset=utf-8",
+        leaddev_engineering_spec_md,
     )
 
 

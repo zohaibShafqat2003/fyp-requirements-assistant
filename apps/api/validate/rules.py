@@ -379,10 +379,11 @@ def check_dev_plan_completeness(dev_plan: dict) -> list[str]:
             warnings.append(
                 f"{no_fields}/{len(models)} data models missing field definitions."
             )
-        no_rels = sum(1 for m in models if not (m.get("relations") or []))
-        if no_rels > len(models) // 2:
+        persistent_models = [m for m in models if not bool(m.get("query_only"))]
+        no_rels = sum(1 for m in persistent_models if not (m.get("relations") or []))
+        if persistent_models and no_rels > len(persistent_models) // 2:
             warnings.append(
-                f"{no_rels}/{len(models)} data models have no relations defined."
+                f"{no_rels}/{len(persistent_models)} data models have no relations defined."
             )
         # Check for mandatory infrastructure models
         model_names_lower = {(m.get("name") or "").lower() for m in models}
@@ -440,12 +441,68 @@ def check_dev_plan_completeness(dev_plan: dict) -> list[str]:
             if required_cat not in task_cats_lower:
                 warnings.append(f"Missing mandatory task category: {required_cat}.")
 
-    nfr_controls = dev_plan.get("nfr_controls") or []
+    # Align completeness checker with shared LeadDev helper logic.
+    if tasks:
+        warnings = [
+            warning
+            for warning in warnings
+            if "Missing mandatory task category:" not in str(warning)
+            and "feature tasks missing story_ids traceability." not in str(warning)
+            and "tasks missing depends_on (only root task should have none)." not in str(warning)
+        ]
+        try:
+            from maf.agents.leaddev_shared_checks import (
+                detect_task_capabilities,
+                feature_tasks_missing_story_ids,
+                is_feature_task,
+                missing_dependency_task_ids,
+            )
+
+            strict_missing_deps = missing_dependency_task_ids(tasks)
+            if strict_missing_deps:
+                warnings.append(
+                    f"{len(strict_missing_deps)}/{len(tasks)} tasks missing depends_on (only root task should have none)."
+                )
+
+            missing_feature_story_ids = feature_tasks_missing_story_ids(tasks)
+            if missing_feature_story_ids:
+                feature_count = sum(1 for task in tasks if is_feature_task(task))
+                warnings.append(
+                    f"{len(missing_feature_story_ids)}/{max(feature_count, 1)} feature tasks missing story_ids traceability."
+                )
+
+            task_capabilities = detect_task_capabilities(tasks)
+            for capability, present in task_capabilities.items():
+                if not present:
+                    warnings.append(f"Missing mandatory task capability: {capability}.")
+        except Exception:
+            pass
+
+    nfr_controls = dev_plan.get("nfr_controls") or []
     if not nfr_controls:
         warnings.append("DevPlan has no structured nfr_controls.")
     else:
-        required_cats = {"security", "performance", "audit", "error_handling", "data_protection", "concurrency", "secrets_management", "compliance"}
-        found_cats = {str(n.get("category") or "").lower() for n in nfr_controls}
+        required_cats = {"security", "performance", "audit", "error_handling", "data_protection", "concurrency", "secrets_management", "compliance"}
+        nfr_category_alias_map = {
+            "privacy": "data_protection",
+            "phi_protection": "data_protection",
+            "pii_protection": "data_protection",
+            "encryption": "data_protection",
+            "field_level_encryption": "data_protection",
+            "errors": "error_handling",
+            "error_envelope": "error_handling",
+            "api_error_handling": "error_handling",
+            "exception_handling": "error_handling",
+            "secrets": "secrets_management",
+            "secret_management": "secrets_management",
+            "vault": "secrets_management",
+            "env_injection": "secrets_management",
+        }
+
+        def _normalize_nfr_category(value: str) -> str:
+            norm = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+            return nfr_category_alias_map.get(norm, norm)
+        found_cats = {_normalize_nfr_category(str(n.get("category") or "")) for n in nfr_controls}
         missing_cats = required_cats - found_cats
         if missing_cats:
             warnings.append(

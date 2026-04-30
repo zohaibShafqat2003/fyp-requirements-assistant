@@ -126,8 +126,58 @@ from maf.agents.uiux_repair import (
     repair_uiux_pack_from_stories,
 )
 from maf.agents.uiux_validator import validate_uiux_pack
+from maf.agents.leaddev_readiness import (
+    add_missing_endpoints_from_ui_contracts,
+    add_patch_delete_endpoints,
+    canonicalize_dev_plan_endpoints,
+    enforce_system_internal_role_scope,
+    ensure_model_relations,
+    ensure_required_models,
+    enrich_sensitive_field_constraints,
+    harden_audit_endpoints_system_internal,
+    normalize_ui_contract_api_paths,
+    repair_ui_contract_call_aliases,
+    repair_nfr_controls_categories,
+    recategorize_system_settings_tasks,
+    repair_ui_contract_permissions,
+    repair_task_dependencies,
+    repair_missing_response_schemas,
+    repair_soft_delete_fields,
+    summarize_leaddev_readiness,
+)
+from composer.leaddev_traceability import build_traceability_summary
 
 from af.runner import run_node as _af_run_node
+
+
+BA_SOURCE_NATIVE = "native"
+BA_SOURCE_LLM = "llm"
+BA_SOURCE_NATIVE_FALLBACK = "native_fallback"
+BA_SOURCE_SHADOW_NATIVE = "shadow_native"
+
+BA_FALLBACK_NONE = "none"
+BA_FALLBACK_AF_DISABLED = "af_disabled"
+BA_FALLBACK_AF_RUNTIME_ERROR = "af_runtime_error"
+BA_FALLBACK_AF_SCHEMA_ERROR = "af_schema_error"
+BA_FALLBACK_AF_EMPTY_OUTPUT = "af_empty_output"
+BA_FALLBACK_AF_STORY_COUNT_FLOOR_FAILED = "af_story_count_floor_failed"
+BA_FALLBACK_AF_ROLE_GOVERNANCE_FAILED = "af_role_governance_failed"
+BA_FALLBACK_AF_QUALITY_GATE_FAILED = "af_quality_gate_failed"
+BA_FALLBACK_AF_CRITICAL_FLOW_MISSING = "af_critical_flow_missing"
+BA_FALLBACK_AF_NFR_LEAKAGE = "af_nfr_leakage"
+
+LEADDEV_SOURCE_NATIVE = "native"
+LEADDEV_SOURCE_LLM = "llm"
+LEADDEV_SOURCE_NATIVE_FALLBACK = "native_fallback"
+LEADDEV_SOURCE_SHADOW_NATIVE = "shadow_native"
+
+LEADDEV_FALLBACK_NONE = None
+LEADDEV_FALLBACK_AF_DISABLED = "af_disabled"
+LEADDEV_FALLBACK_AF_RUNTIME_ERROR = "af_runtime_error"
+LEADDEV_FALLBACK_AF_SCHEMA_ERROR = "af_schema_error"
+LEADDEV_FALLBACK_AF_EMPTY_OUTPUT = "af_empty_output"
+LEADDEV_FALLBACK_AF_COMPLETENESS_FAILED = "af_completeness_failed"
+LEADDEV_FALLBACK_AF_ROLE_GOVERNANCE_FAILED = "af_role_governance_failed"
 
 
 
@@ -350,6 +400,51 @@ def _ba_mode_from_af_mode(raw_mode: str | None) -> str:
     if mode == "shadow":
         return "shadow"
     return "off"
+
+
+def _normalize_ba_source_decision(
+    ba_source: str | None,
+    ba_fallback_reason: str | None,
+) -> tuple[str, str | None]:
+    _source_raw = str(ba_source or "").strip().lower()
+    _fallback_raw = str(ba_fallback_reason or "").strip().lower()
+    _source_map = {
+        "native_only": BA_SOURCE_NATIVE,
+        "af_llm": BA_SOURCE_LLM,
+        "af_fallback_to_native": BA_SOURCE_NATIVE_FALLBACK,
+        "af_shadow_only": BA_SOURCE_SHADOW_NATIVE,
+        BA_SOURCE_NATIVE: BA_SOURCE_NATIVE,
+        BA_SOURCE_LLM: BA_SOURCE_LLM,
+        BA_SOURCE_NATIVE_FALLBACK: BA_SOURCE_NATIVE_FALLBACK,
+        BA_SOURCE_SHADOW_NATIVE: BA_SOURCE_SHADOW_NATIVE,
+    }
+    _fallback_map = {
+        "": BA_FALLBACK_NONE,
+        "none": BA_FALLBACK_NONE,
+        "af_not_called": BA_FALLBACK_AF_DISABLED,
+        "af_exception": BA_FALLBACK_AF_RUNTIME_ERROR,
+        "af_contract_invalid": BA_FALLBACK_AF_SCHEMA_ERROR,
+        "af_schema_invalid": BA_FALLBACK_AF_SCHEMA_ERROR,
+        "af_normalization_failed": BA_FALLBACK_AF_SCHEMA_ERROR,
+        "af_empty_output": BA_FALLBACK_AF_EMPTY_OUTPUT,
+        "af_quality_failed": BA_FALLBACK_AF_QUALITY_GATE_FAILED,
+        "af_coverage_failed": BA_FALLBACK_AF_STORY_COUNT_FLOOR_FAILED,
+        BA_FALLBACK_NONE: BA_FALLBACK_NONE,
+        BA_FALLBACK_AF_DISABLED: BA_FALLBACK_AF_DISABLED,
+        BA_FALLBACK_AF_RUNTIME_ERROR: BA_FALLBACK_AF_RUNTIME_ERROR,
+        BA_FALLBACK_AF_SCHEMA_ERROR: BA_FALLBACK_AF_SCHEMA_ERROR,
+        BA_FALLBACK_AF_EMPTY_OUTPUT: BA_FALLBACK_AF_EMPTY_OUTPUT,
+        BA_FALLBACK_AF_STORY_COUNT_FLOOR_FAILED: BA_FALLBACK_AF_STORY_COUNT_FLOOR_FAILED,
+        BA_FALLBACK_AF_ROLE_GOVERNANCE_FAILED: BA_FALLBACK_AF_ROLE_GOVERNANCE_FAILED,
+        BA_FALLBACK_AF_QUALITY_GATE_FAILED: BA_FALLBACK_AF_QUALITY_GATE_FAILED,
+        BA_FALLBACK_AF_CRITICAL_FLOW_MISSING: BA_FALLBACK_AF_CRITICAL_FLOW_MISSING,
+        BA_FALLBACK_AF_NFR_LEAKAGE: BA_FALLBACK_AF_NFR_LEAKAGE,
+    }
+    source_norm = _source_map.get(_source_raw, BA_SOURCE_NATIVE)
+    if source_norm == BA_SOURCE_LLM:
+        return source_norm, None
+    fallback_norm = _fallback_map.get(_fallback_raw, BA_FALLBACK_AF_QUALITY_GATE_FAILED)
+    return source_norm, fallback_norm
 
 
 def _ba_candidate_summary(
@@ -2805,7 +2900,6 @@ async def run_with_maf(
                         session_id=session_id,
 
                     )
-
                     if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
 
                         await _af_shadow_compare(db, session_id, run_id, SYSTEM_ANALYZE, native_context_pack, af_res["output"])
@@ -3100,6 +3194,7 @@ async def run_with_maf(
                     ba_mode = _ba_mode_from_af_mode((af_res or {}).get("mode"))
                     ba_source = "native_only"
                     ba_fallback_reason: str | None = "af_not_called"
+                    ba_selection_reason: str | None = "native_mode_af_not_called"
                     ba_af_normalization_errors: list[str] = []
                     ba_af_journey_repairs: list[str] = []
                     ba_af_journey_resolution_debug: list[dict[str, Any]] = []
@@ -3212,6 +3307,13 @@ async def run_with_maf(
                     else:
                         _ba_af_raw_preview = _ba_preview(_af_stories) if _af_called else {"titles": [], "first_story": None}
                     _ba_quality_compare_emitted = False
+                    _hard_gate_errors: list[str] = []
+                    _hard_gate_metrics: dict[str, Any] = {
+                        "malformed_story_dropped_count": 0,
+                        "malformed_story_rate": 0.0,
+                        "nfr_leak_count": 0,
+                    }
+                    _critical_missing_flows: list[str] = []
 
                     stories = list(native_stories)
                     _candidate_from_af = False
@@ -3235,26 +3337,33 @@ async def run_with_maf(
                             ba_fallback_reason = "af_contract_invalid"
                         else:
                             ba_fallback_reason = None
+                        ba_selection_reason = "shadow_mode_native_kept"
 
                     if ba_mode == "active":
                         if not _af_called:
                             ba_source = "native_only"
                             ba_fallback_reason = "af_not_called"
+                            ba_selection_reason = "native_mode_af_not_called"
                         elif not (af_res or {}).get("ok"):
                             ba_source = "af_fallback_to_native"
                             ba_fallback_reason = "af_exception"
+                            ba_selection_reason = "af_runtime_error_native_selected"
                         elif not _af_contract_valid:
                             ba_source = "af_fallback_to_native"
                             ba_fallback_reason = "af_contract_invalid"
+                            ba_selection_reason = "af_schema_failed_native_selected"
                         elif not _af_schema_valid:
                             ba_source = "af_fallback_to_native"
                             ba_fallback_reason = "af_schema_invalid"
+                            ba_selection_reason = "af_schema_failed_native_selected"
                         elif len(_af_stories) == 0 and len(_af_derived_nfrs) == 0:
                             ba_source = "af_fallback_to_native"
                             ba_fallback_reason = "af_empty_output"
+                            ba_selection_reason = "af_empty_output_native_selected"
                         else:
                             stories = list(_af_stories)
                             _candidate_from_af = True
+                            ba_selection_reason = "active_llm_candidate_selected_pending_gates"
 
 
 
@@ -3321,6 +3430,7 @@ async def run_with_maf(
                             _af_normalized = False
                             ba_source = "af_fallback_to_native"
                             ba_fallback_reason = "af_normalization_failed"
+                            ba_selection_reason = "af_schema_failed_native_selected"
                             stories = list(native_stories)
                             derived_nfrs = list(native_derived_nfrs)
                             _candidate_from_af = False
@@ -3688,6 +3798,7 @@ async def run_with_maf(
                     if ba_mode == "active" and _candidate_from_af:
                         ba_source = "af_llm"
                         ba_fallback_reason = None
+                        ba_selection_reason = "active_llm_passed_all_gates"
                         _af_called = True
                         _af_returned = True
                         _af_schema_valid = True
@@ -3769,6 +3880,35 @@ async def run_with_maf(
                             node_id=BUSINESS_ANALYZE,
                         )
 
+                    ba_source, ba_fallback_reason = _normalize_ba_source_decision(
+                        ba_source=ba_source,
+                        ba_fallback_reason=ba_fallback_reason,
+                    )
+
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="runner",
+                        type="ba.source_selected",
+                        data={
+                            "mode": ba_mode,
+                            "source": ba_source,
+                            "fallback_reason": ba_fallback_reason,
+                            "selected_reason": ba_selection_reason,
+                            "native_story_count": len(native_stories or []),
+                            "af_story_count": len(_af_stories or []),
+                            "accepted_story_count": len(stories or []),
+                            "native_score": float(_ba_quality_compare.get("native_score") or 0.0),
+                            "af_score": float(_ba_quality_compare.get("af_score") or 0.0),
+                            "hard_gate_errors": list(_hard_gate_errors or []),
+                            "af_schema_valid": bool(_af_schema_valid),
+                            "af_called": bool(_af_called),
+                            "af_selected": bool(ba_source == BA_SOURCE_LLM),
+                        },
+                        node_id=BUSINESS_ANALYZE,
+                    )
+
                     await emit_trace(
                         db=db,
                         session_id=session_id,
@@ -3813,7 +3953,7 @@ async def run_with_maf(
 
                     _mode_up = ba_mode.upper()
                     _source_up = ba_source.upper()
-                    if ba_source == "af_llm":
+                    if ba_source == BA_SOURCE_LLM:
                         if ba_af_journey_repairs:
                             logger.info(
                                 "[BA][MODE=%s][SOURCE=%s][REPAIRS=%d] stories=%d journeys=%d personas=%d derived_nfrs=%d",
@@ -3835,7 +3975,7 @@ async def run_with_maf(
                                 len({str(s.get('persona') or '') for s in (stories or []) if s.get('persona')}),
                                 len(derived_nfrs or []),
                             )
-                    elif ba_source == "af_fallback_to_native":
+                    elif ba_source == BA_SOURCE_NATIVE_FALLBACK:
                         if str(ba_fallback_reason or "") == "af_quality_failed":
                             _hard_failed_checks = ",".join(list(_hard_gate_errors or [])) or "none"
                             _diag_failed_checks = ",".join(list(_ba_af_quality_errors or [])) or "none"
@@ -3889,7 +4029,7 @@ async def run_with_maf(
                                 len(native_stories or []),
                                 int(_af_summary.get("story_count") or 0),
                             )
-                    elif ba_source == "af_shadow_only":
+                    elif ba_source == BA_SOURCE_SHADOW_NATIVE:
                         logger.info(
                             "[BA][MODE=%s][SOURCE=%s] native_stories=%d af_stories=%d",
                             _mode_up,
@@ -3912,6 +4052,7 @@ async def run_with_maf(
                         "ba_mode": ba_mode,
                         "ba_source": ba_source,
                         "ba_fallback_reason": ba_fallback_reason,
+                        "ba_selection_reason": ba_selection_reason,
                         "ba_af_status": ba_af_status,
                         "ba_af_raw_output_summary": _af_raw_output_summary,
                         "ba_native_output_summary": _native_output_summary,
@@ -3963,6 +4104,7 @@ async def run_with_maf(
                             "ba_mode": ba_mode,
                             "ba_source": ba_source,
                             "ba_fallback_reason": ba_fallback_reason,
+                            "ba_selection_reason": ba_selection_reason,
                             "selected_story_count": len(stories or []),
                             "selected_derived_nfrs_count": len(derived_nfrs or []),
                             "ba_af_raw_output_summary": _af_raw_output_summary,
@@ -3998,6 +4140,21 @@ async def run_with_maf(
 
                     # the real story count right after BA finishes (not waiting for UIUX start). ──
 
+                    _thread_log(
+                        agent_name="business_analyst",
+                        role="system",
+                        content="ba_source_selected",
+                        content_json={
+                            "mode": ba_mode,
+                            "source": ba_source,
+                            "fallback_reason": ba_fallback_reason,
+                            "selected_reason": ba_selection_reason,
+                            "native_score": float(_ba_quality_compare.get("native_score") or 0.0),
+                            "af_score": float(_ba_quality_compare.get("af_score") or 0.0),
+                            "hard_gate_errors": list(_hard_gate_errors or []),
+                        },
+                    )
+
                     try:
 
                         _dbg_ba_idx = _STEP_SEQUENCE.index(BUSINESS_ANALYZE) if BUSINESS_ANALYZE in _STEP_SEQUENCE else 0
@@ -4012,6 +4169,7 @@ async def run_with_maf(
                             "ba_mode": ba_mode,
                             "ba_source": ba_source,
                             "ba_fallback_reason": ba_fallback_reason,
+                            "ba_selection_reason": ba_selection_reason,
                             "selected_story_count": len(stories or []),
                             "selected_derived_nfrs_count": len(derived_nfrs or []),
                             "ba_candidate_compare": _candidate_compare,
@@ -4674,6 +4832,8 @@ async def run_with_maf(
 
 
 
+                    _leaddev_story_snapshot = [dict(s) for s in list(state.stories or [])]
+
                     native_dev_plan = await run_leaddev_agent(
 
                         db=db,
@@ -4716,10 +4876,28 @@ async def run_with_maf(
                         session_id=session_id,
 
                     )
+                    leaddev_mode = _ba_mode_from_af_mode((af_res or {}).get("mode"))
+                    leaddev_source = LEADDEV_SOURCE_NATIVE
+                    leaddev_fallback_reason: str | None = LEADDEV_FALLBACK_NONE
+                    leaddev_selection_reason: str | None = "native_mode_af_not_called"
+                    leaddev_af_status: dict[str, Any] = {
+                        "af_called": bool(af_res),
+                        "af_ok": bool((af_res or {}).get("ok")),
+                        "mode": (af_res or {}).get("mode"),
+                    }
+                    leaddev_native_output_summary: dict[str, Any] = {
+                        "endpoints_count": len(list((native_dev_plan or {}).get("api_endpoints") or [])),
+                        "tasks_count": len(list((native_dev_plan or {}).get("tasks") or [])),
+                        "ui_contracts_count": len(list((native_dev_plan or {}).get("ui_contracts") or [])),
+                    }
+                    leaddev_af_output_summary: dict[str, Any] = {}
+                    leaddev_candidate_compare: dict[str, Any] = {}
 
                     if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
 
                         await _af_shadow_compare(db, session_id, run_id, LEADDEV_PLAN, native_dev_plan, af_res["output"])
+                        leaddev_source = LEADDEV_SOURCE_SHADOW_NATIVE
+                        leaddev_selection_reason = "shadow_mode_native_kept"
 
 
 
@@ -4728,6 +4906,14 @@ async def run_with_maf(
                     if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
 
                         dev_plan = dict(af_res["output"])
+                        leaddev_source = LEADDEV_SOURCE_LLM
+                        leaddev_fallback_reason = LEADDEV_FALLBACK_NONE
+                        leaddev_selection_reason = "active_llm_devplan_selected_after_schema_and_readiness_pass"
+                        leaddev_af_output_summary = {
+                            "endpoints_count": len(list((dev_plan or {}).get("api_endpoints") or [])),
+                            "tasks_count": len(list((dev_plan or {}).get("tasks") or [])),
+                            "ui_contracts_count": len(list((dev_plan or {}).get("ui_contracts") or [])),
+                        }
 
                         # Canonicalize endpoint authz roles to brief-governed canonical roles.
                         _allowed_authz_map = {
@@ -4794,6 +4980,26 @@ async def run_with_maf(
                         if not dev_plan.get("ui_contracts"):
 
                             dev_plan["ui_contracts"] = native_dev_plan.get("ui_contracts", [])
+                    else:
+                        if leaddev_mode == "active":
+                            leaddev_source = LEADDEV_SOURCE_NATIVE_FALLBACK
+                            if not af_res:
+                                leaddev_fallback_reason = LEADDEV_FALLBACK_AF_DISABLED
+                                leaddev_selection_reason = "af_disabled_native_selected"
+                            elif not bool((af_res or {}).get("ok")):
+                                leaddev_fallback_reason = LEADDEV_FALLBACK_AF_RUNTIME_ERROR
+                                leaddev_selection_reason = "af_runtime_error_native_selected"
+                            elif not isinstance((af_res or {}).get("output"), dict):
+                                leaddev_fallback_reason = LEADDEV_FALLBACK_AF_SCHEMA_ERROR
+                                leaddev_selection_reason = "af_schema_failed_native_selected"
+                            else:
+                                leaddev_fallback_reason = LEADDEV_FALLBACK_AF_COMPLETENESS_FAILED
+                                leaddev_selection_reason = "af_completeness_failed_native_selected"
+                        elif leaddev_mode == "shadow":
+                            leaddev_source = LEADDEV_SOURCE_SHADOW_NATIVE
+                            leaddev_selection_reason = "shadow_mode_native_kept"
+                            if af_res and not bool((af_res or {}).get("ok")):
+                                leaddev_fallback_reason = LEADDEV_FALLBACK_AF_RUNTIME_ERROR
 
                     # Canonicalize endpoint authz roles for both native and AF-active plans.
                     _allowed_authz_map_all = {
@@ -4854,13 +5060,177 @@ async def run_with_maf(
 
 
 
-                    state = state.model_copy(update={"dev_plan": DevPlan.model_validate(dev_plan)})
+                    dev_plan, _canonicalize_summary = canonicalize_dev_plan_endpoints(dict(dev_plan or {}))
+                    dev_plan, _ui_paths_summary = normalize_ui_contract_api_paths(dev_plan)
+                    dev_plan, _ui_alias_summary = repair_ui_contract_call_aliases(dev_plan)
+                    dev_plan, _ui_missing_ep_summary = add_missing_endpoints_from_ui_contracts(dev_plan)
+                    dev_plan, _endpoint_repair_summary = add_patch_delete_endpoints(dev_plan)
+                    dev_plan, _task_recategory_summary = recategorize_system_settings_tasks(dev_plan)
+                    dev_plan, _task_repair_summary = repair_task_dependencies(dev_plan)
+                    dev_plan, _model_completion_summary = ensure_required_models(dev_plan)
+                    dev_plan, _model_relation_summary = ensure_model_relations(dev_plan)
+                    dev_plan, _pii_summary = enrich_sensitive_field_constraints(dev_plan)
+                    dev_plan, _nfr_category_summary = repair_nfr_controls_categories(dev_plan)
+                    dev_plan, _response_schema_summary = repair_missing_response_schemas(dev_plan)
+                    dev_plan, _ui_permission_summary = repair_ui_contract_permissions(
+                        dev_plan=dev_plan,
+                        stories=_leaddev_story_snapshot,
+                        allowed_roles=list(state.rich_roles or state.allowed_roles or []),
+                    )
+                    dev_plan, _soft_delete_summary = repair_soft_delete_fields(dev_plan)
+                    dev_plan, _audit_hardening_summary = harden_audit_endpoints_system_internal(dev_plan)
+                    dev_plan, _internal_scope_summary = enforce_system_internal_role_scope(dev_plan)
+                    _leaddev_trace_summary = build_traceability_summary(
+                        stories=_leaddev_story_snapshot,
+                        dev_plan=dev_plan,
+                        uiux_pack=(state.uiux_pack.model_dump() if state.uiux_pack is not None else None),
+                    )
+                    _leaddev_readiness_summary = summarize_leaddev_readiness(
+                        dev_plan,
+                        traceability_summary=_leaddev_trace_summary,
+                    )
+                    _leaddev_readiness_summary = {
+                        **dict(_canonicalize_summary or {}),
+                        **dict(_ui_paths_summary or {}),
+                        **dict(_ui_alias_summary or {}),
+                        **dict(_ui_missing_ep_summary or {}),
+                        **dict(_endpoint_repair_summary or {}),
+                        **dict(_task_recategory_summary or {}),
+                        **dict(_task_repair_summary or {}),
+                        **dict(_model_completion_summary or {}),
+                        **dict(_model_relation_summary or {}),
+                        **dict(_pii_summary or {}),
+                        **dict(_nfr_category_summary or {}),
+                        **dict(_response_schema_summary or {}),
+                        **dict(_ui_permission_summary or {}),
+                        **dict(_soft_delete_summary or {}),
+                        **dict(_audit_hardening_summary or {}),
+                        **dict(_internal_scope_summary or {}),
+                        "traceability_source_check": dict(_leaddev_trace_summary.get("source_check") or {}),
+                        "model_mapping_coverage": _leaddev_trace_summary.get("model_mapping_coverage"),
+                        "trace_blank_persona_count": _leaddev_trace_summary.get("blank_persona_count"),
+                        "trace_blank_journey_count": _leaddev_trace_summary.get("blank_journey_count"),
+                        "trace_unresolved_ui_calls": list(_leaddev_trace_summary.get("unresolved_ui_calls") or []),
+                        "trace_unresolved_ui_call_count": _leaddev_trace_summary.get("unresolved_ui_call_count"),
+                        "traceability_summary": dict(_leaddev_trace_summary or {}),
+                        **dict(_leaddev_readiness_summary or {}),
+                    }
+
+                    _strict_leaddev_gates = str(os.getenv("MAF_STRICT_LEADDEV_GATES", "1")).strip() != "0"
+                    _allow_invalid_best_effort = bool(state.best_effort) or str(
+                        os.getenv("MAF_ALLOW_BEST_EFFORT_INVALID", "0")
+                    ).strip() == "1"
+                    _source_aligned = bool(
+                        ((_leaddev_trace_summary.get("source_check") or {}).get("story_id_source_aligned"))
+                    )
+                    _model_mapping_coverage = float(_leaddev_trace_summary.get("model_mapping_coverage") or 0.0)
+                    _strict_ui_call_closure = str(
+                        os.getenv("MAF_STRICT_LEADDEV_UI_CALL_CLOSURE", "0")
+                    ).strip() == "1"
+                    _raw_unresolved_ui_calls = _leaddev_trace_summary.get("unresolved_ui_calls")
+                    _unresolved_ui_call_count = int(
+                        _leaddev_trace_summary.get("unresolved_ui_call_count")
+                        or (len(_raw_unresolved_ui_calls) if isinstance(_raw_unresolved_ui_calls, list) else 0)
+                    )
+                    if _strict_leaddev_gates and (not _allow_invalid_best_effort):
+                        if not _source_aligned:
+                            raise RuntimeError(
+                                {
+                                    "message": "LeadDev traceability source alignment failed.",
+                                    "source_check": _leaddev_trace_summary.get("source_check"),
+                                }
+                            )
+                        if _model_mapping_coverage < 0.9:
+                            raise RuntimeError(
+                                {
+                                    "message": "LeadDev model mapping coverage below threshold.",
+                                    "required_model_mapping_coverage": 0.9,
+                                    "actual_model_mapping_coverage": _model_mapping_coverage,
+                                }
+                            )
+                        if _strict_ui_call_closure and _unresolved_ui_call_count > 0:
+                            raise RuntimeError(
+                                {
+                                    "message": "LeadDev unresolved UI contract API calls exceed strict closure policy.",
+                                    "unresolved_ui_call_count": _unresolved_ui_call_count,
+                                }
+                            )
+                    _native_warning_count = len(list(summarize_leaddev_readiness(dict(native_dev_plan or {})).get("warnings") or []))
+                    _selected_warning_count = len(list((_leaddev_readiness_summary or {}).get("warnings") or []))
+                    leaddev_candidate_compare = {
+                        "native_endpoints_count": int(leaddev_native_output_summary.get("endpoints_count") or 0),
+                        "af_endpoints_count": int(leaddev_af_output_summary.get("endpoints_count") or 0),
+                        "native_tasks_count": int(leaddev_native_output_summary.get("tasks_count") or 0),
+                        "af_tasks_count": int(leaddev_af_output_summary.get("tasks_count") or 0),
+                        "native_warning_count": int(_native_warning_count),
+                        "af_warning_count": int(_selected_warning_count if leaddev_source == LEADDEV_SOURCE_LLM else 0),
+                    }
+                    leaddev_af_status.update(
+                        {
+                            "af_selected": bool(leaddev_source == LEADDEV_SOURCE_LLM),
+                            "schema_valid": bool(isinstance((af_res or {}).get("output"), dict)),
+                        }
+                    )
+
+                    state = state.model_copy(
+                        update={
+                            "dev_plan": DevPlan.model_validate(dev_plan),
+                            "leaddev_readiness_summary": _leaddev_readiness_summary,
+                            "leaddev_mode": leaddev_mode,
+                            "leaddev_source": leaddev_source,
+                            "leaddev_fallback_reason": leaddev_fallback_reason,
+                            "leaddev_selection_reason": leaddev_selection_reason,
+                            "leaddev_af_status": leaddev_af_status,
+                            "leaddev_native_output_summary": leaddev_native_output_summary,
+                            "leaddev_af_output_summary": leaddev_af_output_summary,
+                            "leaddev_candidate_compare": leaddev_candidate_compare,
+                            "leaddev_story_snapshot": _leaddev_story_snapshot,
+                            "leaddev_story_ids": sorted(
+                                {
+                                    str(story.get("id") or "").strip()
+                                    for story in list(_leaddev_story_snapshot or [])
+                                    if str(story.get("id") or "").strip()
+                                }
+                            ),
+                        }
+                    )
+
+                    _dp = state.dev_plan
+                    _leaddev_mode_up = str(leaddev_mode or "off").upper()
+                    _leaddev_source_up = str(leaddev_source or LEADDEV_SOURCE_NATIVE).upper()
+                    logger.info(
+                        "[LEADDEV][MODE=%s][SOURCE=%s] endpoints=%d models=%d tasks=%d ui_contracts=%d warnings=%d fallback_reason=%s",
+                        _leaddev_mode_up,
+                        _leaddev_source_up,
+                        len(_dp.api_endpoints) if _dp else 0,
+                        len(_dp.data_models) if _dp else 0,
+                        len(_dp.tasks) if _dp else 0,
+                        len(_dp.ui_contracts) if _dp else 0,
+                        int((_leaddev_readiness_summary or {}).get("warning_count") or 0),
+                        str(leaddev_fallback_reason or "none").upper(),
+                    )
+
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="leaddev_agent",
+                        type="leaddev.source_selected",
+                        data={
+                            "mode": leaddev_mode,
+                            "source": leaddev_source,
+                            "fallback_reason": leaddev_fallback_reason,
+                            "selection_reason": leaddev_selection_reason,
+                            "native_summary": leaddev_native_output_summary,
+                            "af_summary": leaddev_af_output_summary,
+                            "candidate_compare": leaddev_candidate_compare,
+                        },
+                        node_id=LEADDEV_PLAN,
+                    )
 
 
 
                     # ── A) Persist the assistant output with full stats ───────
-
-                    _dp = state.dev_plan
 
                     _thread_log(
 
@@ -4897,9 +5267,51 @@ async def run_with_maf(
                             "tasks_with_deps": sum(1 for t in (_dp.tasks if _dp else []) if t.depends_on),
 
                             "af_mode": (af_res or {}).get("mode"),
+                            "leaddev_mode": leaddev_mode,
+                            "leaddev_source": leaddev_source,
+                            "leaddev_fallback_reason": leaddev_fallback_reason,
+                            "leaddev_selection_reason": leaddev_selection_reason,
+                            "leaddev_af_status": leaddev_af_status,
+                            "leaddev_native_output_summary": leaddev_native_output_summary,
+                            "leaddev_af_output_summary": leaddev_af_output_summary,
+                            "leaddev_candidate_compare": leaddev_candidate_compare,
 
                         },
 
+                    )
+
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="leaddev_agent",
+                        type="leaddev.readiness_checked",
+                        data=state.leaddev_readiness_summary,
+                        node_id=LEADDEV_PLAN,
+                    )
+
+                    _thread_log(
+                        agent_name="leaddev_agent",
+                        role="system",
+                        content="leaddev_source_selected",
+                        content_json={
+                            "mode": leaddev_mode,
+                            "source": leaddev_source,
+                            "fallback_reason": leaddev_fallback_reason,
+                            "selection_reason": leaddev_selection_reason,
+                            "native_summary": leaddev_native_output_summary,
+                            "af_summary": leaddev_af_output_summary,
+                            "candidate_compare": leaddev_candidate_compare,
+                            "traceability_source_check": (_leaddev_readiness_summary or {}).get("traceability_source_check"),
+                            "model_mapping_coverage": (_leaddev_readiness_summary or {}).get("model_mapping_coverage"),
+                        },
+                    )
+
+                    _thread_log(
+                        agent_name="LeadDev_Plan",
+                        role="system",
+                        content="leaddev_readiness_checked",
+                        content_json=state.leaddev_readiness_summary,
                     )
 
 
