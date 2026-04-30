@@ -695,6 +695,21 @@ class GapPatch(BaseModel):
     expected_impact: dict[str, Any] = Field(default_factory=dict)
 
 
+class GapPatchEvaluation(BaseModel):
+    """Deterministic post-gap patch evaluation summary."""
+
+    model_config = {"extra": "forbid"}
+
+    patch_accepted: bool
+    previous_quality_score: float
+    new_quality_score: float
+    quality_delta: float
+    previous_gaps_count: int
+    new_gaps_count: int
+    remaining_high_gaps: int
+    rejected_reasons: list[str] = Field(default_factory=list)
+
+
 class LoopRecord(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -799,6 +814,9 @@ class RunState(BaseModel):
 
     quality_report: JsonObj | None = None
     gap_report: JsonObj | None = None
+    gap_patch_evaluation: GapPatchEvaluation | None = None
+    gap_patch_summary: JsonObj | None = None
+    validate_reason_summary: JsonObj | None = None
 
     # Phase 6: additional deterministic packs + routing
     uiux_pack: UIUXPack | None = None
@@ -905,6 +923,9 @@ class RunStatePatch(BaseModel):
     resume_nfr_quarantined_ids: list[str] | None = None
     quality_report: JsonObj | None = None
     gap_report: JsonObj | None = None
+    gap_patch_evaluation: GapPatchEvaluation | None = None
+    gap_patch_summary: JsonObj | None = None
+    validate_reason_summary: JsonObj | None = None
     uiux_pack: UIUXPack | None = None
     dev_plan: DevPlan | None = None
     leaddev_readiness_summary: JsonObj | None = None

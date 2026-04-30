@@ -123,7 +123,7 @@ def test_sprint5d_gap_quarantine_keeps_real_functional_stories_with_security_tex
     assert routed_ids == []
 
 
-def test_sprint5d_gap_agent_marks_nfr_category_story_for_quarantine():
+def test_sprint5d_gap_agent_nfr_category_prefers_existing_story_patch():
     gap_report = {
         "coverage": {
             "gaps": [
@@ -136,11 +136,26 @@ def test_sprint5d_gap_agent_marks_nfr_category_story_for_quarantine():
             ]
         }
     }
+    stories = [
+        {
+            "id": "story_fn_1",
+            "title": "Receptionist Registers Walk-In Patient",
+            "journey": "patient_onboarding",
+            "persona": "Receptionist",
+            "story": "As a Receptionist, I want to register walk-in patients so that intake begins quickly.",
+            "objective": "Capture intake details",
+            "flow": ["Open intake", "Capture fields", "Save registration"],
+            "ac": ["Fields are validated before save."],
+            "tags": ["patient_onboarding"],
+            "links": {},
+            "linked_nfr_ids": [],
+        }
+    ]
 
     new_stories, _patch = apply_gap_patches(
         gap_report=gap_report,
         quality_report=None,
-        stories=[],
+        stories=stories,
         domain_pack={"domain": "hospital"},
         max_patches=5,
         max_stories=50,

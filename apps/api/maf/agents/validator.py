@@ -6,32 +6,41 @@ from typing import Any
 
 from orchestrator.trace import emit_trace
 
+from maf.agents.normalize_guard import resolve_persona_to_canonical
 from validate.ambiguity import detect_ambiguities
 from validate.coverage import compute_coverage
-from validate.dedupe import dedupe_stories
-from validate.models import (
-    StoryForValidation,
-    QualityReport,
-    GlobalQualitySummary,
-    StoryQuality,
-    GapReport,
-)
-from validate.rules import score_invest, score_iso, aggregate_scores, check_persona_story_alignment, check_weak_acs
-from validate.nfr_linker import check_nfr_over_linking
 from validate.cross_checks import (
     check_empty_story_mapping,
     check_over_broad_task_mapping,
     check_role_catalogue_consistency,
     run_cross_artifact_checks,
 )
+from validate.dedupe import dedupe_stories
 from validate.grounding import evaluate_rag_grounding
-from maf.agents.normalize_guard import resolve_persona_to_canonical
+from validate.models import (
+    GapFixAdvice,
+    GapReport,
+    GlobalQualitySummary,
+    QualityReport,
+    RepairAdvice,
+    StoryFixAdvice,
+    StoryForValidation,
+    StoryQuality,
+    ValidationReason,
+)
+from validate.nfr_linker import check_nfr_over_linking
+from validate.rules import (
+    aggregate_scores,
+    check_persona_story_alignment,
+    check_weak_acs,
+    score_invest,
+    score_iso,
+)
 
 
 def _to_story_for_validation(story_dict: dict[str, Any]) -> StoryForValidation:
     """Normalize story dict before validation, adding fallbacks for missing fields."""
     d = dict(story_dict)
-    # Gemini may use 'description', 'user_story', or 'narrative' instead of 'story'
     if not d.get("story"):
         d["story"] = (
             d.get("description")
@@ -41,6 +50,343 @@ def _to_story_for_validation(story_dict: dict[str, Any]) -> StoryForValidation:
             or f"As a user, I want {d.get('title', 'this feature')}."
         )
     return StoryForValidation(**d)
+
+
+def _add_reason(
+    reasons: list[ValidationReason],
+    *,
+    code: str,
+    severity: str,
+    message: str,
+    evidence: list[str] | None = None,
+    suggested_fix: str | None = None,
+) -> None:
+    reasons.append(
+        ValidationReason(
+            code=code,
+            severity=severity,  # type: ignore[arg-type]
+            message=message,
+            evidence=list(evidence or []),
+            suggested_fix=suggested_fix,
+        )
+    )
+
+
+def _story_blob(story: dict[str, Any]) -> str:
+    return " ".join(
+        [
+            str(story.get("title") or ""),
+            str(story.get("story") or ""),
+            str(story.get("objective") or ""),
+            str(story.get("business_value") or ""),
+            " ".join(str(x) for x in list(story.get("ac") or [])),
+            " ".join(str(x) for x in list(story.get("tags") or [])),
+        ]
+    ).lower()
+
+
+def _looks_like_nfr_only_story(story: dict[str, Any]) -> bool:
+    tags = {str(t).strip().lower() for t in list(story.get("tags") or []) if str(t).strip()}
+    title = str(story.get("title") or "").lower()
+    text = str(story.get("story") or "").lower()
+    nfr_terms = {
+        "performance",
+        "reliability",
+        "availability",
+        "scalability",
+        "security",
+        "usability",
+        "response time",
+        "uptime",
+        "peak load",
+        "data integrity",
+        "throughput",
+    }
+    return ("nfr" in tags) or bool(tags & nfr_terms) or any(term in title or term in text for term in nfr_terms)
+
+
+def _detect_role_drift_in_story(story: dict[str, Any], allowed_roles: list[str]) -> list[ValidationReason]:
+    persona = str(story.get("persona") or "").strip()
+    if not persona:
+        return []
+    persona_low = persona.lower()
+    role_map = {str(r).strip().lower(): str(r).strip() for r in list(allowed_roles or []) if str(r).strip()}
+    if not role_map:
+        return []
+    blob = _story_blob(story)
+    findings: list[ValidationReason] = []
+    for role_low, role_orig in role_map.items():
+        if role_low == persona_low:
+            continue
+        if role_low and role_low in blob:
+            _add_reason(
+                findings,
+                code="role_drift_in_story_content",
+                severity="warn",
+                message=f"Story persona is '{persona}' but content references another canonical role '{role_orig}'.",
+                evidence=[role_orig],
+                suggested_fix=f"Rewrite ownership so only '{persona}' is responsible, or change persona if needed.",
+            )
+    return findings
+
+
+def _traceability_reasons(story: dict[str, Any]) -> list[ValidationReason]:
+    findings: list[ValidationReason] = []
+    sid = str(story.get("id") or "").strip()
+    links = story.get("links") if isinstance(story.get("links"), dict) else {}
+    trace_hints = story.get("trace_hints") if isinstance(story.get("trace_hints"), dict) else {}
+    rag_link_ids = list(links.get("rag_hit_ids") or [])
+    evidence_ids = list(story.get("evidence_ids") or rag_link_ids)
+    api_hints = list(trace_hints.get("api_hints") or [])
+    screen_hints = list(trace_hints.get("screen_hints") or [])
+    entities = list(story.get("entities") or [])
+
+    if not evidence_ids:
+        _add_reason(
+            findings,
+            code="missing_evidence",
+            severity="warn",
+            message="Story has no evidence_ids or RAG link IDs.",
+            evidence=[sid],
+            suggested_fix="Attach at least one evidence_id/rag_hit_id, or explicitly mark grounding as unverified.",
+        )
+    if not api_hints or not screen_hints or not entities:
+        _add_reason(
+            findings,
+            code="missing_trace_hints",
+            severity="warn",
+            message="Story traceability hints are incomplete (api_hints/screen_hints/entities).",
+            evidence=[sid],
+            suggested_fix="Add api_hints, screen_hints, and entities for downstream UIUX/LeadDev mapping.",
+        )
+    return findings
+
+
+def _recommended_action_for_reason_codes(issue_codes: list[str]) -> str:
+    codes = {str(c).strip() for c in list(issue_codes or []) if str(c).strip()}
+    if "nfr_story_empty_flow" in codes or "nfr_story_should_be_derived_nfr" in codes:
+        return "convert_to_derived_nfr_or_patch_existing_story"
+    if "weak_acceptance_criteria" in codes or "ambiguous_term" in codes:
+        return "add_acceptance_criterion"
+    if "role_drift_in_story_content" in codes or "persona_story_mismatch" in codes:
+        return "update_story"
+    if "missing_evidence" in codes or "missing_trace_hints" in codes:
+        return "add_traceability"
+    if "duplicate_story" in codes:
+        return "dedupe_merge"
+    return "update_story"
+
+
+def _nfr_repair_changes(category: str) -> list[str]:
+    category = str(category or "").strip().lower()
+    templates = {
+        "performance": [
+            "Add tag 'performance' to a relevant functional story.",
+            "Add AC: System response time must be under 2 seconds at P95 under normal load.",
+            "Add linked_nfr_id: NFR-PERF-PATCH.",
+        ],
+        "reliability": [
+            "Add tag 'reliability' to a critical clinical/lab/prescription story.",
+            "Add AC: Operation must be idempotent and prevent duplicate records during retry.",
+            "Add linked_nfr_id: NFR-REL-PATCH.",
+        ],
+        "scalability": [
+            "Add tag 'scalability' to billing, queue, prescription, or dashboard story.",
+            "Add AC: Workflow must support expected peak load without exceeding defined P95 latency.",
+            "Add linked_nfr_id: NFR-SCALE-PATCH.",
+        ],
+        "availability": [
+            "Add tag 'availability' to emergency, portal, or critical workflow story.",
+            "Add AC: Critical workflow remains available with 99.9 percent uptime over a rolling 30-day window.",
+            "Add linked_nfr_id: NFR-AVAIL-PATCH.",
+        ],
+    }
+    return templates.get(
+        category,
+        [
+            f"Add tag '{category}' to an existing relevant functional story.",
+            f"Add measurable acceptance criterion for {category}.",
+            f"Add linked_nfr_id for {category}.",
+        ],
+    )
+
+
+def _select_target_stories_for_nfr(
+    *,
+    nfr_category: str,
+    stories: list[dict[str, Any]],
+    limit: int = 2,
+) -> list[str]:
+    category = str(nfr_category or "").strip().lower()
+    keyword_map = {
+        "performance": ["appointment", "queue", "lookup", "billing", "invoice", "search", "portal"],
+        "reliability": ["lab", "result", "critical", "clinical", "prescription", "handoff"],
+        "scalability": ["dispense", "billing", "queue", "appointment", "invoice", "dashboard"],
+        "availability": ["emergency", "admission", "critical", "portal", "lab", "patient"],
+        "security": ["access", "rbac", "audit", "consent", "record"],
+        "usability": ["portal", "booking", "registration", "dashboard", "form"],
+    }
+    keywords = keyword_map.get(category, [])
+    scored: list[tuple[int, str]] = []
+    for story in list(stories or []):
+        story_id = str(story.get("id") or "").strip()
+        if not story_id:
+            continue
+        blob = " ".join(
+            [
+                str(story.get("title") or ""),
+                str(story.get("story") or ""),
+                str(story.get("objective") or ""),
+                str(story.get("journey") or ""),
+                str(story.get("capability_name") or ""),
+                " ".join(str(t) for t in list(story.get("tags") or [])),
+                " ".join(str(f) for f in list(story.get("selected_flow_refs") or [])),
+            ]
+        ).lower()
+        score = sum(1 for kw in keywords if kw in blob)
+        if len(list(story.get("flow") or [])) >= 3:
+            score += 2
+        if len(list(story.get("ac") or [])) >= 3:
+            score += 2
+        if list(story.get("evidence_ids") or []) or list(((story.get("links") or {}).get("rag_hit_ids") or [])):
+            score += 1
+        if score > 0:
+            scored.append((score, story_id))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return [story_id for _, story_id in scored[:limit]]
+
+
+def _build_deterministic_repair_advice(
+    *,
+    quality_report: dict[str, Any],
+    gap_report: dict[str, Any],
+    stories: list[dict[str, Any]],
+    key_personas: list[str] | None = None,
+    core_journeys: list[str] | None = None,
+) -> RepairAdvice:
+    del key_personas, core_journeys
+    story_fix_plan: list[StoryFixAdvice] = []
+    gap_fix_plan: list[GapFixAdvice] = []
+    priority_fixes: list[str] = []
+
+    story_scores = list(quality_report.get("story_scores") or [])
+    coverage = dict(gap_report.get("coverage") or {})
+    gaps = list(coverage.get("gaps") or [])
+
+    for score in story_scores:
+        if isinstance(score, StoryQuality):
+            story_id = score.story_id
+            reasons = list(score.reasons or [])
+            status = str(score.status or "")
+            blocker = bool(score.blocker)
+        else:
+            score_d = dict(score or {})
+            story_id = str(score_d.get("story_id") or "").strip()
+            reasons = list(score_d.get("reasons") or [])
+            status = str(score_d.get("status") or "")
+            blocker = any(str((r or {}).get("severity") or "") == "fail" for r in reasons if isinstance(r, dict))
+
+        if not story_id or not reasons:
+            continue
+        issue_codes = []
+        recommended_changes: list[str] = []
+        has_fail = False
+        for r in reasons:
+            if isinstance(r, ValidationReason):
+                if r.code:
+                    issue_codes.append(str(r.code))
+                if r.suggested_fix:
+                    recommended_changes.append(str(r.suggested_fix))
+                if str(r.severity or "") == "fail":
+                    has_fail = True
+            elif isinstance(r, dict):
+                code = str(r.get("code") or "").strip()
+                if code:
+                    issue_codes.append(code)
+                fix = str(r.get("suggested_fix") or "").strip()
+                if fix:
+                    recommended_changes.append(fix)
+                if str(r.get("severity") or "").strip().lower() == "fail":
+                    has_fail = True
+        if not issue_codes:
+            continue
+        priority = "high" if (blocker or has_fail) else ("medium" if status == "warn" else "low")
+        story_fix_plan.append(
+            StoryFixAdvice(
+                story_id=story_id,
+                priority=priority,  # type: ignore[arg-type]
+                issue_codes=sorted(set(issue_codes))[:8],
+                root_cause="; ".join(sorted(set(issue_codes))[:4]),
+                recommended_action=_recommended_action_for_reason_codes(issue_codes),  # type: ignore[arg-type]
+                recommended_changes=list(dict.fromkeys(recommended_changes))[:5],
+            )
+        )
+
+    nfr_gap_ids = {"performance", "reliability", "scalability", "availability", "security", "usability"}
+    for gap in gaps:
+        if not isinstance(gap, dict):
+            continue
+        gap_type = str(gap.get("type") or gap.get("gap_type") or "").strip()
+        gap_id = str(gap.get("id") or gap.get("name") or gap.get("category") or "").strip()
+        severity = str(gap.get("severity") or "medium").strip().lower()
+        if not gap_id:
+            continue
+        priority = "high" if severity == "high" else ("medium" if severity == "medium" else "low")
+        if gap_type in {"nfr_category", "nfr", "missing_nfr"} or gap_id.lower() in nfr_gap_ids:
+            target_story_ids = _select_target_stories_for_nfr(
+                nfr_category=gap_id,
+                stories=stories,
+                limit=2,
+            )
+            gap_fix_plan.append(
+                GapFixAdvice(
+                    gap_type="nfr_category",
+                    gap_id=gap_id.lower(),
+                    priority=priority,  # type: ignore[arg-type]
+                    recommended_action="patch_existing_story",  # type: ignore[arg-type]
+                    target_story_ids=target_story_ids,
+                    preferred_ops=["add_tag", "add_acceptance_criterion", "add_derived_nfr"],
+                    rationale=(
+                        f"Missing NFR category '{gap_id}' should be repaired by adding measurable acceptance criteria "
+                        "and tags to existing functional stories, not by creating standalone NFR-only stories."
+                    ),
+                    recommended_changes=_nfr_repair_changes(gap_id.lower()),
+                )
+            )
+            continue
+
+        gap_fix_plan.append(
+            GapFixAdvice(
+                gap_type=(gap_type or "coverage_gap"),
+                gap_id=gap_id,
+                priority=priority,  # type: ignore[arg-type]
+                recommended_action="add_or_update_story",  # type: ignore[arg-type]
+                target_story_ids=[],
+                preferred_ops=["update_story", "add_story"],
+                rationale=f"Coverage gap detected for {gap_id}.",
+                recommended_changes=[],
+            )
+        )
+
+    if gap_fix_plan:
+        priority_fixes.append(f"Resolve {len(gap_fix_plan)} coverage gaps before final compose.")
+    nfr_gaps = [g for g in gap_fix_plan if str(g.gap_type) == "nfr_category"]
+    if nfr_gaps:
+        priority_fixes.append(
+            "Patch missing NFR categories using existing functional stories; avoid standalone NFR-only stories."
+        )
+    if story_fix_plan:
+        priority_fixes.append(f"Repair {len(story_fix_plan)} warned/failed stories using reason-code guidance.")
+
+    return RepairAdvice(
+        summary=(
+            f"Generated deterministic repair advice for {len(story_fix_plan)} story issues and "
+            f"{len(gap_fix_plan)} coverage gaps."
+        ),
+        priority_fixes=priority_fixes,
+        story_fix_plan=story_fix_plan[:100],
+        gap_fix_plan=gap_fix_plan[:100],
+    )
 
 
 def validate_outputs(
@@ -56,8 +402,8 @@ def validate_outputs(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     _normalized_stories: list[dict[str, Any]] = []
     _allowed_roles = sorted({str(r).strip() for r in (key_personas or []) if str(r).strip()})
-    for s in stories:
-        s_norm = dict(s)
+    for story in stories:
+        s_norm = dict(story)
         persona = str(s_norm.get("persona") or "").strip()
         if persona and _allowed_roles:
             resolved, mapped, reason = resolve_persona_to_canonical(
@@ -72,6 +418,17 @@ def validate_outputs(
         _normalized_stories.append(s_norm)
 
     vstories = [_to_story_for_validation(s) for s in _normalized_stories]
+    story_raw_by_id = {str(s.get("id") or ""): s for s in _normalized_stories if str(s.get("id") or "")}
+
+    ambiguity_findings = detect_ambiguities(vstories)
+    ambiguity_by_story: dict[str, list[str]] = {}
+    for finding in ambiguity_findings:
+        ambiguity_by_story.setdefault(str(finding.story_id), []).append(str(finding.term))
+
+    weak_ac_findings = check_weak_acs(_normalized_stories)
+    weak_ac_by_story = {str(f.get("story_id") or ""): f for f in weak_ac_findings}
+    weak_ac_story_count = len(weak_ac_findings)
+    total_weak_acs = sum(int(f.get("count") or 0) for f in weak_ac_findings)
 
     invest_scores = []
     iso_scores = []
@@ -80,24 +437,110 @@ def validate_outputs(
     for story in vstories:
         inv = score_invest(story)
         iso = score_iso(story)
-
         invest_scores.append(inv)
         iso_scores.append(iso)
 
+        raw_story = story_raw_by_id.get(story.id, {})
         notes: list[str] = []
+        reasons: list[ValidationReason] = []
+
         if inv.total_invest < 4.3:
             notes.append("INVEST score below recommended threshold (4.3).")
+            _add_reason(
+                reasons,
+                code="low_invest_score",
+                severity="warn",
+                message="INVEST score below recommended threshold (4.3).",
+                evidence=[f"{inv.total_invest:.2f}"],
+                suggested_fix="Split broad stories and strengthen acceptance criteria.",
+            )
         if iso.total_iso < 3.5:
             notes.append("ISO-29148 quality score is relatively low; review clarity and verifiability.")
+            _add_reason(
+                reasons,
+                code="low_iso_score",
+                severity="warn",
+                message="ISO-29148 score below recommended threshold (3.5).",
+                evidence=[f"{iso.total_iso:.2f}"],
+                suggested_fix="Reduce ambiguity and add measurable verifiable assertions.",
+            )
 
-        # ── Persona / story alignment check ──────────────────────────────────
         alignment_issue = check_persona_story_alignment(story)
         if alignment_issue:
             notes.append(alignment_issue)
+            _add_reason(
+                reasons,
+                code="persona_story_mismatch",
+                severity="warn",
+                message=alignment_issue,
+                evidence=[story.id],
+                suggested_fix="Align persona field with the 'As a ...' clause.",
+            )
 
-        # ── Per-story derived fields ─────────────────────────────────────────
+        weak_ac = weak_ac_by_story.get(story.id)
+        if weak_ac:
+            _add_reason(
+                reasons,
+                code="weak_acceptance_criteria",
+                severity="warn",
+                message=f"{weak_ac.get('count')} weak acceptance criteria detected.",
+                evidence=[str(x) for x in list(weak_ac.get("weak_acs") or [])[:3]],
+                suggested_fix="Replace generic confirmations with measurable RBAC/state/audit checks.",
+            )
+
+        for term in list(ambiguity_by_story.get(story.id) or []):
+            _add_reason(
+                reasons,
+                code="ambiguous_term",
+                severity="warn",
+                message=f"Ambiguous term detected: '{term}'.",
+                evidence=[term],
+                suggested_fix="Use measurable targets instead of ambiguous wording.",
+            )
+
+        if not list(raw_story.get("flow") or []):
+            _add_reason(
+                reasons,
+                code="empty_flow",
+                severity="warn",
+                message="Story has empty flow steps.",
+                evidence=[story.id],
+                suggested_fix="Add at least 3 ordered flow steps.",
+            )
+
+        is_nfr_like = _looks_like_nfr_only_story(raw_story)
+        if is_nfr_like and not list(raw_story.get("flow") or []):
+            _add_reason(
+                reasons,
+                code="nfr_story_empty_flow",
+                severity="fail",
+                message="NFR-like story has empty flow and should be derived NFR/control.",
+                evidence=[story.id],
+                suggested_fix="Convert to derived_nfr/nfr_control or add full functional flow and measurable AC.",
+            )
+        elif is_nfr_like:
+            _add_reason(
+                reasons,
+                code="nfr_story_should_be_derived_nfr",
+                severity="warn",
+                message="Story appears NFR-only and may be better as derived NFR/control.",
+                evidence=[story.id],
+                suggested_fix="Attach NFR criteria to a functional story or record as derived NFR.",
+            )
+
+        reasons.extend(_detect_role_drift_in_story(raw_story, _allowed_roles))
+        reasons.extend(_traceability_reasons(raw_story))
+
         _s_avg_invest, _s_avg_iso, _s_status, _s_thresh = aggregate_scores(inv, iso)
         _s_avg_score = round((_s_avg_invest / 6.0 + _s_avg_iso / 5.0) / 2.0, 4)
+
+        _has_fail = any(r.severity == "fail" for r in reasons)
+        _has_warn = any(r.severity == "warn" for r in reasons)
+        if _has_fail:
+            _s_status = "fail"
+            _s_thresh = False
+        elif _has_warn and _s_status == "pass":
+            _s_status = "warn"
 
         story_scores.append(
             StoryQuality(
@@ -108,12 +551,12 @@ def validate_outputs(
                 avg_score=_s_avg_score,
                 status=_s_status,
                 thresholds_met=_s_thresh,
+                reasons=reasons,
+                blocker=_has_fail,
             )
         )
 
     avg_invest, avg_iso, status, thresholds_met = aggregate_scores(invest_scores, iso_scores)
-
-    # ── Per-story status counts ──────────────────────────────────────────
     _passed = sum(1 for sq in story_scores if sq.status == "pass")
     _warned = sum(1 for sq in story_scores if sq.status == "warn")
     _failed = sum(1 for sq in story_scores if sq.status == "fail")
@@ -129,16 +572,6 @@ def validate_outputs(
         failed=_failed,
     )
 
-    ambiguity_findings = detect_ambiguities(vstories)
-
-    # ── NFR over-linking detection ───────────────────────────────────────────
-    nfr_overlink_warning = check_nfr_over_linking(_normalized_stories)
-
-    # ── Weak-AC detection ────────────────────────────────────────────────────
-    weak_ac_findings = check_weak_acs(_normalized_stories)
-    weak_ac_story_count = len(weak_ac_findings)
-    total_weak_acs = sum(f["count"] for f in weak_ac_findings)
-
     recommendations: list[str] = []
     if not thresholds_met:
         recommendations.append(
@@ -152,6 +585,7 @@ def validate_outputs(
         recommendations.append(
             "Resolve ambiguous terms by adopting SLA-style metrics for performance, security, and reliability."
         )
+    nfr_overlink_warning = check_nfr_over_linking(_normalized_stories)
     if nfr_overlink_warning:
         recommendations.append(nfr_overlink_warning)
     if weak_ac_findings:
@@ -161,21 +595,13 @@ def validate_outputs(
             f"validation rules, RBAC constraints, state changes, or audit behaviours."
         )
 
-    # ── Cross-artefact checks (dev plan + UIUX contracts) ────────────────
-    for w in check_empty_story_mapping(dev_plan):
-        recommendations.append(w)
-    for w in check_over_broad_task_mapping(dev_plan, total_stories=len(vstories)):
-        recommendations.append(w)
+    for warning in check_empty_story_mapping(dev_plan):
+        recommendations.append(warning)
+    for warning in check_over_broad_task_mapping(dev_plan, total_stories=len(vstories)):
+        recommendations.append(warning)
     story_persona_set = {(s.persona or "").strip().lower() for s in vstories if s.persona}
-    for w in check_role_catalogue_consistency(uiux_pack, story_personas=story_persona_set, key_personas=key_personas):
-        recommendations.append(w)
-
-    report = QualityReport(
-        story_scores=story_scores,
-        global_summary=global_summary,
-        ambiguity_findings=ambiguity_findings,
-        recommendations=recommendations,
-    )
+    for warning in check_role_catalogue_consistency(uiux_pack, story_personas=story_persona_set, key_personas=key_personas):
+        recommendations.append(warning)
 
     dedupe = dedupe_stories(vstories)
     coverage = compute_coverage(
@@ -185,13 +611,25 @@ def validate_outputs(
         expected_journeys=core_journeys or None,
         expected_roles=key_personas or None,
     )
-
-    # ── Downgrade global_summary.status if high-severity coverage gaps exist ──
-    _coverage_gaps = coverage.gaps if hasattr(coverage, "gaps") else []
-    _high_sev = sum(
-        1 for g in _coverage_gaps
-        if str(getattr(g, "severity", "") or "").lower() == "high"
+    gaps = GapReport(dedupe=dedupe, coverage=coverage)
+    repair_advice = _build_deterministic_repair_advice(
+        quality_report={"story_scores": [sq.model_dump() for sq in story_scores]},
+        gap_report=gaps.model_dump(),
+        stories=_normalized_stories,
+        key_personas=key_personas,
+        core_journeys=core_journeys,
     )
+
+    report = QualityReport(
+        story_scores=story_scores,
+        global_summary=global_summary,
+        ambiguity_findings=ambiguity_findings,
+        recommendations=recommendations,
+        repair_advice=repair_advice,
+    )
+
+    _coverage_gaps = coverage.gaps if hasattr(coverage, "gaps") else []
+    _high_sev = sum(1 for g in _coverage_gaps if str(getattr(g, "severity", "") or "").lower() == "high")
     if _high_sev > 0 and global_summary.status == "pass":
         global_summary = GlobalQualitySummary(
             avg_invest=global_summary.avg_invest,
@@ -208,11 +646,9 @@ def validate_outputs(
             global_summary=global_summary,
             ambiguity_findings=ambiguity_findings,
             recommendations=recommendations,
+            repair_advice=repair_advice,
         )
 
-    gaps = GapReport(dedupe=dedupe, coverage=coverage)
-
-    # ── Phase 4: Cross-artifact traceability check ───────────────────────────
     _uiux_dict = uiux_pack if isinstance(uiux_pack, dict) else (
         uiux_pack.model_dump() if hasattr(uiux_pack, "model_dump") else None
     )
@@ -224,7 +660,6 @@ def validate_outputs(
         uiux_pack=_uiux_dict,
         dev_plan=_devplan_dict,
     )
-    # Apply orphan routing policy: >10% orphan rate or any high-severity → warn
     _total_artifacts = max(
         len(((_uiux_dict or {}).get("screens") or []))
         + len(((_uiux_dict or {}).get("ui_contracts") or []))
@@ -245,13 +680,11 @@ def validate_outputs(
             failed=global_summary.failed,
         )
     for issue in cross_report.issues:
-        recommendations.append(
-            f"TRACE {issue.severity.upper()}: {issue.message}"
-        )
+        recommendations.append(f"TRACE {issue.severity.upper()}: {issue.message}")
+
     report_dict = report.model_dump()
     report_dict["cross_artifact_report"] = cross_report.model_dump()
 
-    # ── Phase 5: Grounding gates (coverage, unsupported critical, collapse, domain consistency)
     rag_grounding = evaluate_rag_grounding(
         domain=domain,
         stories=_normalized_stories,
@@ -263,10 +696,10 @@ def validate_outputs(
 
     gates = rag_grounding.get("gates") or {}
     if not bool(gates.get("overall_pass", True)):
-        gs = dict(report_dict.get("global_summary") or {})
-        gs["status"] = "fail"
-        gs["thresholds_met"] = False
-        report_dict["global_summary"] = gs
+        gs_fail = dict(report_dict.get("global_summary") or {})
+        gs_fail["status"] = "fail"
+        gs_fail["thresholds_met"] = False
+        report_dict["global_summary"] = gs_fail
         if not bool(gates.get("coverage_pass", True)):
             recommendations.append("GROUNDING FAIL: Evidence coverage thresholds not met for BA/UI/LeadDev outputs.")
         if not bool(gates.get("unsupported_critical_pass", True)):
@@ -275,6 +708,58 @@ def validate_outputs(
             recommendations.append("GROUNDING FAIL: Dominant-evidence collapse detected; diversify evidence support across outputs.")
         if not bool(gates.get("domain_consistency_pass", True)):
             recommendations.append("GROUNDING FAIL: Domain mismatch detected between output evidence and active run domain.")
+
+    traceability_issue_count = 0
+    role_issue_count = 0
+    for sq in story_scores:
+        for reason in list(sq.reasons or []):
+            if reason.code in {"missing_evidence", "missing_trace_hints"}:
+                traceability_issue_count += 1
+            if reason.code in {"persona_story_mismatch", "role_drift_in_story_content"}:
+                role_issue_count += 1
+
+    total_stories = max(1, len(story_scores))
+    gaps_list = list(((gaps.model_dump().get("coverage") or {}).get("gaps") or []))
+    high_gap_count = sum(1 for g in gaps_list if str(g.get("severity") or "").lower() == "high")
+    medium_gap_count = sum(1 for g in gaps_list if str(g.get("severity") or "").lower() == "medium")
+    low_gap_count = sum(1 for g in gaps_list if str(g.get("severity") or "").lower() == "low")
+
+    story_quality_score = round((float(avg_invest) + float(avg_iso)) / 11.0, 6)
+    coverage_score = max(0.0, round(1.0 - min(1.0, high_gap_count * 0.25 + medium_gap_count * 0.12 + low_gap_count * 0.05), 6))
+    role_governance_score = max(0.0, round(1.0 - min(1.0, role_issue_count / total_stories), 6))
+    traceability_score = max(0.0, round(1.0 - min(1.0, traceability_issue_count / max(1, total_stories * 3)), 6))
+    grounding_score = float((((rag_grounding.get("coverage") or {}).get("overall") or {}).get("ratio") or 0.0))
+    grounding_score = max(0.0, min(1.0, round(grounding_score, 6)))
+
+    score_breakdown = {
+        "story_quality_score": story_quality_score,
+        "coverage_score": coverage_score,
+        "role_governance_score": role_governance_score,
+        "traceability_score": traceability_score,
+        "grounding_score": grounding_score,
+    }
+    official_quality_score = round(
+        0.45 * story_quality_score
+        + 0.20 * coverage_score
+        + 0.15 * role_governance_score
+        + 0.10 * traceability_score
+        + 0.10 * grounding_score,
+        6,
+    )
+
+    gs = dict(report_dict.get("global_summary") or {})
+    gs["score_breakdown"] = score_breakdown
+    gs["official_quality_score"] = official_quality_score
+    report_dict["global_summary"] = gs
+    report_dict["recommendations"] = recommendations
+    report_dict["repair_advice"] = repair_advice.model_dump()
+    report_dict["validator_governance"] = {
+        "scoring_source": "deterministic_l4",
+        "repair_advice_source": "deterministic",
+        "af_advice_used": False,
+        "official_score_authoritative": True,
+        "score_mutation_allowed": False,
+    }
 
     return report_dict, gaps.model_dump()
 
@@ -327,9 +812,7 @@ async def run_validator_agent(
     score = ((quality_report.get("global_summary") or {}).get("avg_invest", 0.0) + (quality_report.get("global_summary") or {}).get("avg_iso", 0.0))
     score_raw = float(score)
     score_norm = score_raw / 11.0
-
     gaps_count = len(((gap_report.get("coverage") or {}).get("gaps") or []))
-
     latency_ms = int((perf_counter() - t0) * 1000)
 
     await emit_trace(

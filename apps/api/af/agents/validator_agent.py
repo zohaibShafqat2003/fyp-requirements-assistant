@@ -1,75 +1,84 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from orchestrator.trace import emit_trace
 
-import af.runtime as af_runtime
-
 from maf.agents.validator import validate_outputs
 
 from .base import AgentResult, BaseAFAgent, af_mock_mode, run_with_schema, stable_json
 
 
-class ValidatorOut(BaseModel):
-    """Pydantic wrapper: AF validator returns {quality_report: ..., gap_report: ...}"""
+class ValidatorAdviceOut(BaseModel):
+    """AF validator output contract: advisory only."""
 
-    quality_report: dict[str, Any] = Field(default_factory=dict)
-    gap_report: dict[str, Any] = Field(default_factory=dict)
+    repair_advice: dict[str, Any] = Field(default_factory=dict)
 
 
 class ValidatorAFAgent(BaseAFAgent):
+    """Back-compat shim for callers importing ValidatorAFAgent."""
+
     name = "validator"
 
-    def build_messages(
-        self,
-        *,
-        brief: dict[str, Any],
-        stories: list[dict[str, Any]],
-        domain: str | None,
-        ontology_ref: str | None,
-    ) -> list[dict[str, str]]:
-        return [
-            {
-                "role": "system",
-                "content": "You are a Validator Agent. Produce (quality_report, gap_report) as strict JSON.",
-            },
-            {
-                "role": "user",
-                "content": (
-                    f"Title: {brief.get('title')}\n"
-                    f"Domain: {domain}\n"
-                    f"Ontology: {ontology_ref}\n"
-                    f"Story count: {len(list(stories or []))}\n"
-                    "Return a JSON object with keys: quality_report, gap_report."
-                ),
-            },
-        ]
 
-    def _forced_response_text(
-        self,
-        *,
-        messages: list[dict[str, str]],
-        context_items: list[dict[str, Any]],
-        model_config: dict[str, Any],
-    ) -> str | None:
-        """Mock-mode only: deterministic quality/gap reports via validate_outputs."""
-        _ = messages, model_config
-        payload = context_items[0] if context_items else {}
-        stories = list(payload.get("stories") or [])
-        domain = payload.get("domain")
-        ontology_ref = payload.get("ontology_ref")
-        quality_report, gap_report = validate_outputs(
-            stories=stories,
-            domain=domain,
-            ontology_ref=ontology_ref,
-        )
-        out = {"quality_report": quality_report, "gap_report": gap_report}
-        return json.dumps(out, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+_FORBIDDEN_ADVICE_KEYS = {
+    "global_summary",
+    "story_scores",
+    "coverage",
+    "dedupe",
+    "status",
+    "thresholds_met",
+    "decision",
+    "severity",
+}
+
+
+def _sanitize_repair_advice(value: Any) -> dict[str, Any]:
+    """Drop forbidden override-like keys from AF advice payload."""
+
+    def _clean(obj: Any) -> Any:
+        if isinstance(obj, dict):
+            out: dict[str, Any] = {}
+            for k, v in obj.items():
+                if str(k) in _FORBIDDEN_ADVICE_KEYS:
+                    continue
+                out[str(k)] = _clean(v)
+            return out
+        if isinstance(obj, list):
+            return [_clean(x) for x in obj]
+        return obj
+
+    cleaned = _clean(value)
+    return cleaned if isinstance(cleaned, dict) else {}
+
+
+def _merge_repair_advice(
+    *,
+    deterministic_advice: dict[str, Any],
+    llm_advice: dict[str, Any],
+) -> dict[str, Any]:
+    base = dict(deterministic_advice or {})
+    if not llm_advice:
+        return base
+
+    merged = dict(base)
+    det_story = list(base.get("story_fix_plan") or [])
+    det_gap = list(base.get("gap_fix_plan") or [])
+    merged["story_fix_plan"] = det_story
+    merged["gap_fix_plan"] = det_gap
+
+    existing_priority = list(base.get("priority_fixes") or [])
+    llm_priority = [str(x) for x in list(llm_advice.get("priority_fixes") or []) if str(x).strip()]
+    merged["priority_fixes"] = existing_priority + [x for x in llm_priority if x not in existing_priority]
+
+    if str(llm_advice.get("summary") or "").strip():
+        merged["advisor_summary"] = str(llm_advice.get("summary"))
+    if not str(merged.get("summary") or "").strip():
+        merged["summary"] = str(base.get("summary") or "")
+    return merged
 
 
 async def run_validator_agent_af(
@@ -88,79 +97,39 @@ async def run_validator_agent_af(
     brief_d = dict(brief or {})
     stories_d = list(stories or [])
 
+    # Deterministic baseline is always authoritative.
+    quality_report, gap_report = validate_outputs(
+        stories=stories_d,
+        domain=domain,
+        ontology_ref=ontology_ref,
+    )
+    quality_report = dict(quality_report or {})
+    deterministic_advice = dict(quality_report.get("repair_advice") or {})
+
+    # Mock path: keep deterministic report ownership and deterministic advice.
     if af_mock_mode():
-        # Unit-test / mock path: uses _forced_response_text via BaseAFAgent.
-        agent = ValidatorAFAgent(runtime_module=af_runtime)
-        messages = agent.build_messages(
-            brief=brief_d,
-            stories=stories_d,
-            domain=domain,
-            ontology_ref=ontology_ref,
-        )
-        context_items = [
-            {
-                "brief": brief_d,
-                "stories": stories_d,
-                "domain": domain,
-                "ontology_ref": ontology_ref,
-                "rag_hits": list(rag_hits or []),
-                "rag_manifest_hash": rag_manifest_hash,
-            }
-        ]
-        model_config = dict(
-            (brief_d.get("run_config") if isinstance(brief_d.get("run_config"), dict) else {}) or {}
-        )
-        return await agent.run(
-            db=db,
-            session_id=session_id,
-            run_id=run_id,
-            node_id=node_id,
-            messages=messages,
-            context_items=context_items,
-            tools=[],
-            middleware=[],
-            model_config=model_config,
+        quality_report["repair_advice"] = deterministic_advice
+        _vg = dict(quality_report.get("validator_governance") or {})
+        _vg["af_advice_used"] = False
+        quality_report["validator_governance"] = _vg
+        return AgentResult(
+            output={"quality_report": quality_report, "gap_report": gap_report},
+            usage={},
+            raw=None,
         )
 
-    # ?? Phase E path: run_with_schema ????????????????????????????????????????????
-    _schema_json = json.dumps(ValidatorOut.model_json_schema(), ensure_ascii=False)
     instructions = (
-        "You are the Validator Agent.\n"
-        "Return ONLY valid JSON matching this exact JSON Schema. "
-        "No prose, no markdown, no code fences.\n\n"
-        "## REQUIRED TOP-LEVEL STRUCTURE\n"
-        "Your output MUST be a JSON object with exactly TWO keys:\n"
-        "```\n"
-        "{\n"
-        '  "quality_report": { ... },\n'
-        '  "gap_report": { ... }\n'
-        "}\n"
-        "```\n"
-        "DO NOT return story IDs, NFR IDs, or any other keys at the top level.\n\n"
-        "## quality_report STRUCTURE (required keys inside)\n"
-        '  - "global_summary": {"avg_invest": float (0-6 scale, 6=best), '
-        '"avg_iso": float (0-5 scale, 5=best), '
-        '"status": "pass"|"warn"|"fail", "thresholds_met": bool, '
-        '"passed": int, "warned": int, "failed": int}\n'
-        '  - "story_scores": list of objects, each with '
-        '{"story_id": str, "invest_score": float (0-6 scale), '
-        '"iso_score": float (0-5 scale), '
-        '"avg_score": float (0-1 scale), "status": "pass"|"warn"|"fail", '
-        '"thresholds_met": bool, "issues": list[str]}\n\n'
-        "## gap_report STRUCTURE (required keys inside)\n"
-        '  - "coverage": {"summary": {"journeys_covered": [str], '
-        '"journeys_missing": [str], "roles_covered": [str], '
-        '"roles_missing": [str], "nfr_categories_covered": [str], '
-        '"nfr_categories_missing": [str]}, "gaps": list of '
-        '{"type": "journey"|"role"|"nfr_category"|"duplicate", '
-        '"id": str, "message": str, '
-        '"severity": "high"|"medium"|"low"}}\n'
-        '  - "dedupe": {"merges": list, "clusters": list}\n\n'
-        f"Schema: {_schema_json}"
+        "You are a Validation Advisor.\n"
+        "You are NOT allowed to change scores, statuses, thresholds, gap severity, routing, or coverage counts.\n"
+        "Use the official deterministic quality_report and gap_report as read-only truth.\n"
+        "Return JSON with a single key: repair_advice.\n"
+        "repair_advice should suggest actionable fixes only."
     )
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": f"brief={stable_json(brief_d)}"},
+        {"role": "user", "content": f"official_quality_report={stable_json(quality_report)}"},
+        {"role": "user", "content": f"official_gap_report={stable_json(gap_report or {})}"},
         {"role": "user", "content": f"stories={stable_json(stories_d)}"},
         {"role": "user", "content": f"domain={domain or 'unknown'}"},
         {"role": "user", "content": f"ontology_ref={ontology_ref or 'none'}"},
@@ -173,7 +142,7 @@ async def run_validator_agent_af(
         context_items=[],
         tools=[],
         allowlist=set(),
-        output_model=ValidatorOut,
+        output_model=ValidatorAdviceOut,
         max_retries=2,
     )
 
@@ -192,9 +161,20 @@ async def run_validator_agent_af(
             node_id=node_id,
         )
 
-    # maf/runner.py active mode: af_out.output.get("quality_report") / .get("gap_report")
+    advice_raw = (result.value.repair_advice if result.value is not None else {})
+    llm_advice = _sanitize_repair_advice(advice_raw)
+    merged = _merge_repair_advice(
+        deterministic_advice=deterministic_advice,
+        llm_advice=llm_advice,
+    )
+    quality_report["repair_advice"] = merged
+    _vg = dict(quality_report.get("validator_governance") or {})
+    _vg["af_advice_used"] = bool(llm_advice)
+    _vg["repair_advice_source"] = "deterministic_plus_af_advisor" if llm_advice else "deterministic"
+    quality_report["validator_governance"] = _vg
+
     return AgentResult(
-        output=result.value.model_dump() if result.value is not None else {},
+        output={"quality_report": quality_report, "gap_report": gap_report},
         usage=result.usage,
         raw=result.raw_text,
     )

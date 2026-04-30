@@ -191,6 +191,7 @@ from maf.providers.rag_provider import inject_rag
 
 from maf.state.contracts import (
     ArtifactRef,
+    GapPatchEvaluation,
     RagHitMaf,
     RagHits,
     UIUXPack,
@@ -1626,6 +1627,97 @@ def _quality_score_from_report(
     return max(0.0, round(base - penalty, 6))
 
 
+def _extract_official_quality_score(quality_report: dict[str, Any] | None) -> float:
+    gs = (quality_report or {}).get("global_summary") or {}
+    official = gs.get("official_quality_score")
+    if official is not None:
+        try:
+            return round(float(official), 6)
+        except Exception:
+            pass
+    avg_invest = float(gs.get("avg_invest") or 0.0)
+    avg_iso = float(gs.get("avg_iso") or 0.0)
+    return round(float(_normalize_quality_score_0_1(avg_invest + avg_iso) or 0.0), 6)
+
+
+def _evaluate_gap_patch(
+    *,
+    pre_quality: dict[str, Any] | None,
+    post_quality: dict[str, Any] | None,
+    pre_gap_report: dict[str, Any] | None,
+    post_gap_report: dict[str, Any] | None,
+) -> dict[str, Any]:
+    pre_score = _extract_official_quality_score(pre_quality)
+    post_score = _extract_official_quality_score(post_quality)
+    pre_gaps = _gaps_count_from_report(pre_gap_report)
+    post_gaps = _gaps_count_from_report(post_gap_report)
+    post_high = _high_severity_gap_count(post_gap_report)
+    delta = round(float(post_score) - float(pre_score), 6)
+    rejected: list[str] = []
+
+    if delta < -0.02:
+        rejected.append(f"quality_regression:{delta}")
+    if post_gaps > pre_gaps:
+        rejected.append("gap_count_increased")
+    if post_high > 0:
+        rejected.append("remaining_high_severity_gaps")
+
+    return {
+        "patch_accepted": len(rejected) == 0,
+        "previous_quality_score": pre_score,
+        "new_quality_score": post_score,
+        "quality_delta": delta,
+        "previous_gaps_count": pre_gaps,
+        "new_gaps_count": post_gaps,
+        "remaining_high_gaps": post_high,
+        "rejected_reasons": rejected,
+    }
+
+
+def _build_validate_reason_summary(
+    *,
+    quality_report: dict[str, Any] | None,
+    gap_report: dict[str, Any] | None,
+    quality_delta: float | None,
+) -> dict[str, Any]:
+    story_scores = list((quality_report or {}).get("story_scores") or [])
+    reason_counts: dict[str, int] = {}
+    fail_count = 0
+    warn_count = 0
+
+    for sq in story_scores:
+        status = _norm_validate_status(str((sq or {}).get("status") or ""))
+        if status == "fail":
+            fail_count += 1
+        elif status == "warn":
+            warn_count += 1
+
+        for reason in list((sq or {}).get("reasons") or []):
+            code = str((reason or {}).get("code") or "").strip()
+            if not code:
+                continue
+            reason_counts[code] = int(reason_counts.get(code, 0)) + 1
+
+    top_reason_codes = [
+        {"code": code, "count": count}
+        for code, count in sorted(reason_counts.items(), key=lambda item: (-item[1], item[0].lower()))[:8]
+    ]
+
+    repair_advice = dict((quality_report or {}).get("repair_advice") or {})
+    _story_fix_count = len(list(repair_advice.get("story_fix_plan") or []))
+    _gap_fix_count = len(list(repair_advice.get("gap_fix_plan") or []))
+    score = _extract_official_quality_score(quality_report)
+    return {
+        "story_fail_count": fail_count,
+        "story_warn_count": warn_count,
+        "top_reason_codes": top_reason_codes,
+        "repair_advice_count": int(_story_fix_count + _gap_fix_count),
+        "official_quality_score": score,
+        "quality_delta": (round(float(quality_delta), 6) if quality_delta is not None else None),
+        "high_gap_count": _high_severity_gap_count(gap_report),
+    }
+
+
 
 
 
@@ -2492,6 +2584,7 @@ async def run_with_maf(
         # Execute steps until completion.
 
         step = _next_step_after(latest_node_id, state)
+        _pending_gap_eval: dict[str, Any] | None = None
 
         while step is not None:
 
@@ -2900,9 +2993,24 @@ async def run_with_maf(
                         session_id=session_id,
 
                     )
+                    system_mode = _ba_mode_from_af_mode((af_res or {}).get("mode"))
+                    system_source = "native_only"
+                    system_fallback_reason: str | None = "af_not_called"
+                    system_selection_reason: str | None = "native_mode_af_not_called"
+                    _system_af_parse_errors = list((af_res or {}).get("parse_errors") or [])
+                    system_af_status: dict[str, Any] = {
+                        "af_called": bool(af_res),
+                        "af_ok": bool((af_res or {}).get("ok")),
+                        "mode": (af_res or {}).get("mode"),
+                        "parse_errors": _system_af_parse_errors,
+                        "parse_error_count": len(_system_af_parse_errors),
+                    }
                     if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
 
                         await _af_shadow_compare(db, session_id, run_id, SYSTEM_ANALYZE, native_context_pack, af_res["output"])
+                        system_source = "shadow_native"
+                        system_fallback_reason = None
+                        system_selection_reason = "shadow_mode_native_kept"
 
 
 
@@ -3001,6 +3109,98 @@ async def run_with_maf(
                                 },
                                 node_id=SYSTEM_ANALYZE,
                             )
+                        system_source = "llm"
+                        system_fallback_reason = None
+                        system_selection_reason = "active_llm_context_selected"
+
+                    if system_mode == "active" and system_source != "llm":
+                        system_source = "native_fallback"
+                        if not af_res:
+                            system_fallback_reason = "af_disabled"
+                            system_selection_reason = "af_disabled_native_selected"
+                        elif not bool((af_res or {}).get("ok")):
+                            system_fallback_reason = "af_runtime_error"
+                            system_selection_reason = "af_runtime_error_native_selected"
+                        elif not isinstance((af_res or {}).get("output"), dict):
+                            system_fallback_reason = "af_schema_error"
+                            system_selection_reason = "af_schema_failed_native_selected"
+                        else:
+                            system_fallback_reason = "af_contract_invalid"
+                            system_selection_reason = "af_contract_invalid_native_selected"
+                    elif system_mode == "shadow" and system_source != "shadow_native":
+                        system_source = "shadow_native"
+                        system_selection_reason = "shadow_mode_native_kept"
+                        if af_res and not bool((af_res or {}).get("ok")):
+                            system_fallback_reason = "af_runtime_error"
+
+                    system_af_status.update(
+                        {
+                            "af_selected": bool(system_source == "llm"),
+                            "schema_valid": bool(isinstance((af_res or {}).get("output"), dict)),
+                        }
+                    )
+                    _system_native_summary = _context_pack_debug_summary(native_context_pack or {})
+                    _system_af_summary = (
+                        _context_pack_debug_summary((af_res or {}).get("output") or {})
+                        if isinstance((af_res or {}).get("output"), dict)
+                        else {}
+                    )
+                    _system_selected_summary = _context_pack_debug_summary(context_pack or {})
+                    _system_mode_up = str(system_mode or "native").upper()
+                    _system_source_up = str(system_source or "native_only").upper()
+                    logger.info(
+                        "[SYSTEM][MODE=%s][SOURCE=%s] journeys=%d personas=%d goals=%d fallback_reason=%s",
+                        _system_mode_up,
+                        _system_source_up,
+                        len(list((_system_selected_summary or {}).get("journeys") or [])),
+                        len(list((_system_selected_summary or {}).get("personas") or [])),
+                        len(list((_system_selected_summary or {}).get("main_goals") or [])),
+                        str(system_fallback_reason or "none").upper(),
+                    )
+                    logger.info(
+                        "[SYSTEM][MODE=%s][SOURCE=%s][REASON=%s] selection_reason=%s af_called=%s af_ok=%s af_selected=%s parse_error_count=%d",
+                        _system_mode_up,
+                        _system_source_up,
+                        str(system_fallback_reason or "none").upper(),
+                        str(system_selection_reason or "unknown"),
+                        bool(system_af_status.get("af_called")),
+                        bool(system_af_status.get("af_ok")),
+                        bool(system_af_status.get("af_selected")),
+                        int(system_af_status.get("parse_error_count") or 0),
+                    )
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="system_agent",
+                        type="system.source_selected",
+                        data={
+                            "mode": system_mode,
+                            "source": system_source,
+                            "fallback_reason": system_fallback_reason,
+                            "selection_reason": system_selection_reason,
+                            "af_status": system_af_status,
+                            "native_summary": _system_native_summary,
+                            "af_summary": _system_af_summary,
+                            "selected_summary": _system_selected_summary,
+                        },
+                        node_id=SYSTEM_ANALYZE,
+                    )
+                    _thread_log(
+                        agent_name="system_agent",
+                        role="system",
+                        content="system_source_selected",
+                        content_json={
+                            "mode": system_mode,
+                            "source": system_source,
+                            "fallback_reason": system_fallback_reason,
+                            "selection_reason": system_selection_reason,
+                            "af_status": system_af_status,
+                            "native_summary": _system_native_summary,
+                            "af_summary": _system_af_summary,
+                            "selected_summary": _system_selected_summary,
+                        },
+                    )
 
                     state = state.model_copy(update={"context_pack": context_pack})
 
@@ -4880,10 +5080,13 @@ async def run_with_maf(
                     leaddev_source = LEADDEV_SOURCE_NATIVE
                     leaddev_fallback_reason: str | None = LEADDEV_FALLBACK_NONE
                     leaddev_selection_reason: str | None = "native_mode_af_not_called"
+                    _leaddev_af_parse_errors = list((af_res or {}).get("parse_errors") or [])
                     leaddev_af_status: dict[str, Any] = {
                         "af_called": bool(af_res),
                         "af_ok": bool((af_res or {}).get("ok")),
                         "mode": (af_res or {}).get("mode"),
+                        "parse_errors": _leaddev_af_parse_errors,
+                        "parse_error_count": len(_leaddev_af_parse_errors),
                     }
                     leaddev_native_output_summary: dict[str, Any] = {
                         "endpoints_count": len(list((native_dev_plan or {}).get("api_endpoints") or [])),
@@ -5209,6 +5412,21 @@ async def run_with_maf(
                         int((_leaddev_readiness_summary or {}).get("warning_count") or 0),
                         str(leaddev_fallback_reason or "none").upper(),
                     )
+                    logger.info(
+                        "[LEADDEV][MODE=%s][SOURCE=%s][REASON=%s] selection_reason=%s af_called=%s af_ok=%s af_selected=%s parse_error_count=%d native_endpoints=%d af_endpoints=%d native_tasks=%d af_tasks=%d",
+                        _leaddev_mode_up,
+                        _leaddev_source_up,
+                        str(leaddev_fallback_reason or "none").upper(),
+                        str(leaddev_selection_reason or "unknown"),
+                        bool(leaddev_af_status.get("af_called")),
+                        bool(leaddev_af_status.get("af_ok")),
+                        bool(leaddev_af_status.get("af_selected")),
+                        int(leaddev_af_status.get("parse_error_count") or 0),
+                        int((leaddev_candidate_compare or {}).get("native_endpoints_count") or 0),
+                        int((leaddev_candidate_compare or {}).get("af_endpoints_count") or 0),
+                        int((leaddev_candidate_compare or {}).get("native_tasks_count") or 0),
+                        int((leaddev_candidate_compare or {}).get("af_tasks_count") or 0),
+                    )
 
                     await emit_trace(
                         db=db,
@@ -5221,6 +5439,7 @@ async def run_with_maf(
                             "source": leaddev_source,
                             "fallback_reason": leaddev_fallback_reason,
                             "selection_reason": leaddev_selection_reason,
+                            "af_status": leaddev_af_status,
                             "native_summary": leaddev_native_output_summary,
                             "af_summary": leaddev_af_output_summary,
                             "candidate_compare": leaddev_candidate_compare,
@@ -5299,6 +5518,7 @@ async def run_with_maf(
                             "source": leaddev_source,
                             "fallback_reason": leaddev_fallback_reason,
                             "selection_reason": leaddev_selection_reason,
+                            "af_status": leaddev_af_status,
                             "native_summary": leaddev_native_output_summary,
                             "af_summary": leaddev_af_output_summary,
                             "candidate_compare": leaddev_candidate_compare,
@@ -5465,6 +5685,18 @@ async def run_with_maf(
                         session_id=session_id,
 
                     )
+                    validate_mode = _ba_mode_from_af_mode((af_res or {}).get("mode"))
+                    validate_source = "native_only"
+                    validate_fallback_reason: str | None = "af_not_called"
+                    validate_selection_reason: str | None = "native_mode_af_not_called"
+                    _validate_af_parse_errors = list((af_res or {}).get("parse_errors") or [])
+                    validate_af_status: dict[str, Any] = {
+                        "af_called": bool(af_res),
+                        "af_ok": bool((af_res or {}).get("ok")),
+                        "mode": (af_res or {}).get("mode"),
+                        "parse_errors": _validate_af_parse_errors,
+                        "parse_error_count": len(_validate_af_parse_errors),
+                    }
 
                     if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
 
@@ -5477,6 +5709,9 @@ async def run_with_maf(
                             af_res["output"],
 
                         )
+                        validate_source = "shadow_native"
+                        validate_fallback_reason = None
+                        validate_selection_reason = "shadow_mode_native_kept"
 
 
 
@@ -5489,6 +5724,7 @@ async def run_with_maf(
                     quality_report = copy.deepcopy(native_quality_report)
 
                     gap_report = native_gap_report
+                    _af_qr_valid = False
 
                     if af_res and af_res["mode"] == "active" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
 
@@ -5519,6 +5755,7 @@ async def run_with_maf(
                             )
 
                         )
+                        _af_qr_valid = bool(_qr_valid)
 
                         # gap_report is always native in active mode — the LLM cannot run
 
@@ -5529,6 +5766,9 @@ async def run_with_maf(
                         if _qr_valid:
 
                             quality_report = copy.deepcopy(qr)
+                            validate_source = "llm"
+                            validate_fallback_reason = None
+                            validate_selection_reason = "active_llm_quality_selected_gap_native"
 
                             # Normalize story_id → str and status values before any
 
@@ -5551,8 +5791,34 @@ async def run_with_maf(
                                 list((qr or {}).keys())[:6],
 
                             )
+                            validate_source = "native_fallback"
+                            validate_fallback_reason = "af_quality_report_invalid"
+                            validate_selection_reason = "af_quality_report_invalid_native_selected"
 
 
+
+                    if validate_mode == "active" and validate_source != "llm":
+                        validate_source = "native_fallback"
+                        if not af_res:
+                            validate_fallback_reason = "af_disabled"
+                            validate_selection_reason = "af_disabled_native_selected"
+                        elif not bool((af_res or {}).get("ok")):
+                            validate_fallback_reason = "af_runtime_error"
+                            validate_selection_reason = "af_runtime_error_native_selected"
+                        elif not isinstance((af_res or {}).get("output"), dict):
+                            validate_fallback_reason = "af_schema_error"
+                            validate_selection_reason = "af_schema_failed_native_selected"
+                        elif not _af_qr_valid:
+                            validate_fallback_reason = "af_quality_report_invalid"
+                            validate_selection_reason = "af_quality_report_invalid_native_selected"
+                        else:
+                            validate_fallback_reason = "af_contract_invalid"
+                            validate_selection_reason = "af_contract_invalid_native_selected"
+                    elif validate_mode == "shadow" and validate_source != "shadow_native":
+                        validate_source = "shadow_native"
+                        validate_selection_reason = "shadow_mode_native_kept"
+                        if af_res and not bool((af_res or {}).get("ok")):
+                            validate_fallback_reason = "af_runtime_error"
 
                     # ── Dedupe first — stories are the ground truth ──────────
 
@@ -5669,7 +5935,58 @@ async def run_with_maf(
 
 
 
+                    _patch_eval_payload: dict[str, Any] | None = None
+                    _gap_eval_ctx: dict[str, Any] | None = _pending_gap_eval if isinstance(_pending_gap_eval, dict) else None
+                    if _gap_eval_ctx is None:
+                        _gps = dict(state.gap_patch_summary or {})
+                        if bool(_gps.get("pending_evaluation")):
+                            _gap_eval_ctx = {
+                                "pre_gap_stories": list(_gps.get("pre_gap_stories") or []),
+                                "pre_gap_quality_report": dict(_gps.get("pre_gap_quality_report") or {}),
+                                "pre_gap_gap_report": dict(_gps.get("pre_gap_gap_report") or {}),
+                                "pre_gap_score": _gps.get("pre_gap_score"),
+                            }
+                    if isinstance(_gap_eval_ctx, dict):
+                        _eval = _evaluate_gap_patch(
+                            pre_quality=_gap_eval_ctx.get("pre_gap_quality_report"),
+                            post_quality=quality_report,
+                            pre_gap_report=_gap_eval_ctx.get("pre_gap_gap_report"),
+                            post_gap_report=gap_report,
+                        )
+                        _patch_eval_payload = _eval
+                        state = state.model_copy(update={"gap_patch_evaluation": GapPatchEvaluation.model_validate(_eval)})
+                        _summary_state = dict(state.gap_patch_summary or {})
+                        _summary_state["pending_evaluation"] = False
+                        _summary_state["patch_evaluation"] = _eval
+                        _summary_state.pop("pre_gap_stories", None)
+                        _summary_state.pop("pre_gap_quality_report", None)
+                        _summary_state.pop("pre_gap_gap_report", None)
+                        state = state.model_copy(update={"gap_patch_summary": _summary_state})
+                        if not bool(_eval.get("patch_accepted")):
+                            _pre_stories = list(_gap_eval_ctx.get("pre_gap_stories") or [])
+                            _pre_quality = dict(_gap_eval_ctx.get("pre_gap_quality_report") or {})
+                            _pre_gap = dict(_gap_eval_ctx.get("pre_gap_gap_report") or {})
+                            state = state.model_copy(
+                                update={
+                                    "stories": _pre_stories,
+                                    "quality_report": _pre_quality,
+                                    "gap_report": _pre_gap,
+                                    "quality_score": _extract_official_quality_score(_pre_quality),
+                                    "best_effort": True,
+                                }
+                            )
+                            state = _append_warning(state, "best_effort_stop:gap_patch_rejected")
+                    _pending_gap_eval = None
+
+                    state = state.model_copy(
+                        update={"quality_score": _quality_score_from_report(state.quality_report, gap_report=state.gap_report)}
+                    )
                     decision, guard, reason, delta = _decide_after_validate(state=state, settings=settings)
+                    if _patch_eval_payload is not None and not bool(_patch_eval_payload.get("patch_accepted")):
+                        decision = "compose"
+                        guard = "gap_patch_rejected"
+                        reason = "; ".join(list(_patch_eval_payload.get("rejected_reasons") or [])) or "gap patch rejected"
+                        delta = float(_patch_eval_payload.get("quality_delta") or 0.0)
 
 
 
@@ -5800,6 +6117,103 @@ async def run_with_maf(
                     )
 
                     _dup_merges = ((state.gap_report or {}).get("dedupe") or {}).get("merges") or []
+                    _validate_reason_summary = _build_validate_reason_summary(
+                        quality_report=state.quality_report,
+                        gap_report=state.gap_report,
+                        quality_delta=delta,
+                    )
+                    state = state.model_copy(update={"validate_reason_summary": _validate_reason_summary})
+                    _native_validate_summary = {
+                        "quality_score": _quality_score_from_report(native_quality_report, gap_report=native_gap_report),
+                        "gaps_count": _gaps_count_from_report(native_gap_report),
+                        "story_scores_count": len(list((native_quality_report or {}).get("story_scores") or [])),
+                    }
+                    _af_validate_summary: dict[str, Any] = {}
+                    if isinstance((af_res or {}).get("output"), dict):
+                        _af_qr = ((af_res or {}).get("output") or {}).get("quality_report")
+                        _af_validate_summary = {
+                            "has_quality_report": isinstance(_af_qr, dict),
+                            "quality_score": (
+                                _quality_score_from_report(_af_qr, gap_report=native_gap_report)
+                                if isinstance(_af_qr, dict)
+                                else None
+                            ),
+                            "story_scores_count": (
+                                len(list((_af_qr or {}).get("story_scores") or []))
+                                if isinstance(_af_qr, dict)
+                                else 0
+                            ),
+                            "gaps_count": _gaps_count_from_report(native_gap_report),
+                        }
+                    validate_af_status.update(
+                        {
+                            "af_selected": bool(validate_source == "llm"),
+                            "schema_valid": bool(isinstance((af_res or {}).get("output"), dict)),
+                            "quality_report_valid": bool(_af_qr_valid),
+                        }
+                    )
+                    _selected_validate_summary = {
+                        "quality_score": state.quality_score,
+                        "gaps_count": _gaps_count_from_report(state.gap_report),
+                        "decision": (state.routing.last_decision if state.routing is not None else None),
+                        "guard": (state.routing.last_guard if state.routing is not None else None),
+                    }
+                    _validate_mode_up = str(validate_mode or "native").upper()
+                    _validate_source_up = str(validate_source or "native_only").upper()
+                    logger.info(
+                        "[VALIDATE][MODE=%s][SOURCE=%s] quality_score=%.4f gaps=%d decision=%s guard=%s fallback_reason=%s",
+                        _validate_mode_up,
+                        _validate_source_up,
+                        float(state.quality_score or 0.0),
+                        int(_selected_validate_summary.get("gaps_count") or 0),
+                        str(_selected_validate_summary.get("decision") or "unknown"),
+                        str(_selected_validate_summary.get("guard") or "none"),
+                        str(validate_fallback_reason or "none").upper(),
+                    )
+                    logger.info(
+                        "[VALIDATE][MODE=%s][SOURCE=%s][REASON=%s] selection_reason=%s af_called=%s af_ok=%s af_selected=%s parse_error_count=%d",
+                        _validate_mode_up,
+                        _validate_source_up,
+                        str(validate_fallback_reason or "none").upper(),
+                        str(validate_selection_reason or "unknown"),
+                        bool(validate_af_status.get("af_called")),
+                        bool(validate_af_status.get("af_ok")),
+                        bool(validate_af_status.get("af_selected")),
+                        int(validate_af_status.get("parse_error_count") or 0),
+                    )
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="validator_agent",
+                        type="validate.source_selected",
+                        data={
+                            "mode": validate_mode,
+                            "source": validate_source,
+                            "fallback_reason": validate_fallback_reason,
+                            "selection_reason": validate_selection_reason,
+                            "af_status": validate_af_status,
+                            "native_summary": _native_validate_summary,
+                            "af_summary": _af_validate_summary,
+                            "selected_summary": _selected_validate_summary,
+                        },
+                        node_id=VALIDATE,
+                    )
+                    _thread_log(
+                        agent_name="validator_agent",
+                        role="system",
+                        content="validate_source_selected",
+                        content_json={
+                            "mode": validate_mode,
+                            "source": validate_source,
+                            "fallback_reason": validate_fallback_reason,
+                            "selection_reason": validate_selection_reason,
+                            "af_status": validate_af_status,
+                            "native_summary": _native_validate_summary,
+                            "af_summary": _af_validate_summary,
+                            "selected_summary": _selected_validate_summary,
+                        },
+                    )
 
                     _thread_log(
 
@@ -5840,10 +6254,18 @@ async def run_with_maf(
                             "persona_mismatch_count": _persona_mismatches,
 
                             "duplicate_pair_count": len(_dup_merges),
+                            **_validate_reason_summary,
 
                         },
 
                     )
+                    if _patch_eval_payload is not None:
+                        _thread_log(
+                            agent_name="Gap_Apply",
+                            role="assistant",
+                            content="patch_evaluation",
+                            content_json=_patch_eval_payload,
+                        )
 
 
 
@@ -5851,6 +6273,11 @@ async def run_with_maf(
 
                     _thread_log(agent_name="Gap_Apply", role="system", content="agent_started")
                     _used_af_gap_output = False
+                    _pre_gap_stories = copy.deepcopy(list(state.stories or []))
+                    _pre_gap_quality_report = copy.deepcopy(dict(state.quality_report or {}))
+                    _pre_gap_gap_report = copy.deepcopy(dict(state.gap_report or {}))
+                    _pre_gap_score = _extract_official_quality_score(_pre_gap_quality_report)
+                    _targeted_gaps = list(((_pre_gap_gap_report.get("coverage") or {}).get("gaps") or []))
 
                     rag_hits_dicts: list[dict[str, Any]] = []
 
@@ -5925,6 +6352,19 @@ async def run_with_maf(
                         session_id=session_id,
 
                     )
+                    gap_mode = _ba_mode_from_af_mode((af_res or {}).get("mode"))
+                    gap_source = "native_only"
+                    gap_fallback_reason: str | None = "af_not_called"
+                    gap_selection_reason: str | None = "native_mode_af_not_called"
+                    _gap_af_parse_errors = list((af_res or {}).get("parse_errors") or [])
+                    gap_af_status: dict[str, Any] = {
+                        "af_called": bool(af_res),
+                        "af_ok": bool((af_res or {}).get("ok")),
+                        "mode": (af_res or {}).get("mode"),
+                        "parse_errors": _gap_af_parse_errors,
+                        "parse_error_count": len(_gap_af_parse_errors),
+                        "story_floor": int(_AF_STORY_FLOOR),
+                    }
 
                     if af_res and af_res["mode"] == "shadow" and af_res.get("ok") and isinstance(af_res.get("output"), dict):
 
@@ -5939,6 +6379,9 @@ async def run_with_maf(
                             af_s if isinstance(af_s, list) else af_res["output"],
 
                         )
+                        gap_source = "shadow_native"
+                        gap_fallback_reason = None
+                        gap_selection_reason = "shadow_mode_native_kept"
 
 
 
@@ -5968,6 +6411,9 @@ async def run_with_maf(
                             )
                             new_stories = _gap_norm.stories
                             _used_af_gap_output = True
+                            gap_source = "llm"
+                            gap_fallback_reason = None
+                            gap_selection_reason = "active_llm_gap_selected_after_floor_check"
 
                         elif isinstance(s, list):
 
@@ -5978,6 +6424,32 @@ async def run_with_maf(
                                 len(s), _AF_STORY_FLOOR,
 
                             )
+                            gap_source = "native_fallback"
+                            gap_fallback_reason = "af_story_floor_failed"
+                            gap_selection_reason = "af_story_floor_failed_native_selected"
+
+                    if gap_mode == "active" and gap_source != "llm":
+                        gap_source = "native_fallback"
+                        if not af_res:
+                            gap_fallback_reason = "af_disabled"
+                            gap_selection_reason = "af_disabled_native_selected"
+                        elif not bool((af_res or {}).get("ok")):
+                            gap_fallback_reason = "af_runtime_error"
+                            gap_selection_reason = "af_runtime_error_native_selected"
+                        elif not isinstance((af_res or {}).get("output"), dict):
+                            gap_fallback_reason = "af_schema_error"
+                            gap_selection_reason = "af_schema_failed_native_selected"
+                        elif not isinstance((((af_res or {}).get("output") or {}).get("stories")), list):
+                            gap_fallback_reason = "af_schema_error"
+                            gap_selection_reason = "af_stories_not_list_native_selected"
+                        elif gap_fallback_reason is None:
+                            gap_fallback_reason = "af_contract_invalid"
+                            gap_selection_reason = "af_contract_invalid_native_selected"
+                    elif gap_mode == "shadow" and gap_source != "shadow_native":
+                        gap_source = "shadow_native"
+                        gap_selection_reason = "shadow_mode_native_kept"
+                        if af_res and not bool((af_res or {}).get("ok")):
+                            gap_fallback_reason = "af_runtime_error"
 
                     _gap_allowed_roles = [
                         str(r).strip()
@@ -6020,6 +6492,156 @@ async def run_with_maf(
                         }
                     )
 
+                    _selected_patch_meta = dict(_native_patch or {})
+                    if _used_af_gap_output and af_res and isinstance(af_res.get("output"), dict):
+                        _selected_patch_meta = dict((af_res["output"].get("patch") or {}))
+                    _actions_applied = int(
+                        _selected_patch_meta.get("actions_applied")
+                        or _selected_patch_meta.get("applied_action_count")
+                        or 0
+                    )
+                    _actions_rejected = int(
+                        _selected_patch_meta.get("actions_rejected")
+                        or _selected_patch_meta.get("rejected_action_count")
+                        or 0
+                    )
+                    _rejected_reasons = list(
+                        _selected_patch_meta.get("rejected_reasons")
+                        or _selected_patch_meta.get("rejected_action_reasons")
+                        or []
+                    )
+                    _gap_patch_summary = {
+                        "pending_evaluation": True,
+                        "iter_no": int(state.iter_no or 0),
+                        "stories_before": len(_pre_gap_stories),
+                        "stories_after": len(list(new_stories or [])),
+                        "targeted_gaps": [
+                            {
+                                "type": str(g.get("type") or ""),
+                                "id": str(g.get("id") or ""),
+                                "severity": str(g.get("severity") or "").lower(),
+                            }
+                            for g in _targeted_gaps[:50]
+                        ],
+                        "patch_meta": _selected_patch_meta,
+                        "actions_applied": _actions_applied,
+                        "actions_rejected": _actions_rejected,
+                        "rejected_reasons": _rejected_reasons[:50],
+                        "used_af_gap_output": bool(_used_af_gap_output),
+                        "pre_gap_score": _pre_gap_score,
+                        "pre_gap_stories": _pre_gap_stories,
+                        "pre_gap_quality_report": _pre_gap_quality_report,
+                        "pre_gap_gap_report": _pre_gap_gap_report,
+                    }
+                    state = state.model_copy(update={"gap_patch_summary": _gap_patch_summary})
+                    _pending_gap_eval = {
+                        "pre_gap_stories": _pre_gap_stories,
+                        "pre_gap_quality_report": _pre_gap_quality_report,
+                        "pre_gap_gap_report": _pre_gap_gap_report,
+                        "pre_gap_score": _pre_gap_score,
+                    }
+                    _gap_native_summary = {
+                        "stories_count": len(list(native_new_stories or [])),
+                        "patch_actions_applied": int(
+                            (_native_patch or {}).get("actions_applied")
+                            or (_native_patch or {}).get("applied_action_count")
+                            or 0
+                        ),
+                        "patch_actions_rejected": int(
+                            (_native_patch or {}).get("actions_rejected")
+                            or (_native_patch or {}).get("rejected_action_count")
+                            or 0
+                        ),
+                    }
+                    _gap_af_summary: dict[str, Any] = {}
+                    if isinstance((af_res or {}).get("output"), dict):
+                        _af_gap_stories = ((af_res or {}).get("output") or {}).get("stories")
+                        _af_gap_patch = ((af_res or {}).get("output") or {}).get("patch") or {}
+                        _gap_af_summary = {
+                            "stories_count": len(list(_af_gap_stories or [])) if isinstance(_af_gap_stories, list) else 0,
+                            "patch_actions_applied": int(
+                                (_af_gap_patch or {}).get("actions_applied")
+                                or (_af_gap_patch or {}).get("applied_action_count")
+                                or 0
+                            ),
+                            "patch_actions_rejected": int(
+                                (_af_gap_patch or {}).get("actions_rejected")
+                                or (_af_gap_patch or {}).get("rejected_action_count")
+                                or 0
+                            ),
+                        }
+                    _gap_selected_summary = {
+                        "iter_no": int(state.iter_no or 0),
+                        "stories_before": len(_pre_gap_stories),
+                        "stories_after": len(list(new_stories or [])),
+                        "actions_applied": _actions_applied,
+                        "actions_rejected": _actions_rejected,
+                        "used_af_gap_output": bool(_used_af_gap_output),
+                    }
+                    gap_af_status.update(
+                        {
+                            "af_selected": bool(gap_source == "llm"),
+                            "schema_valid": bool(isinstance((af_res or {}).get("output"), dict)),
+                        }
+                    )
+                    _gap_mode_up = str(gap_mode or "native").upper()
+                    _gap_source_up = str(gap_source or "native_only").upper()
+                    logger.info(
+                        "[GAP][MODE=%s][SOURCE=%s] iter=%d stories_before=%d stories_after=%d actions_applied=%d actions_rejected=%d fallback_reason=%s",
+                        _gap_mode_up,
+                        _gap_source_up,
+                        int(state.iter_no or 0),
+                        len(_pre_gap_stories),
+                        len(list(new_stories or [])),
+                        int(_actions_applied or 0),
+                        int(_actions_rejected or 0),
+                        str(gap_fallback_reason or "none").upper(),
+                    )
+                    logger.info(
+                        "[GAP][MODE=%s][SOURCE=%s][REASON=%s] selection_reason=%s af_called=%s af_ok=%s af_selected=%s parse_error_count=%d",
+                        _gap_mode_up,
+                        _gap_source_up,
+                        str(gap_fallback_reason or "none").upper(),
+                        str(gap_selection_reason or "unknown"),
+                        bool(gap_af_status.get("af_called")),
+                        bool(gap_af_status.get("af_ok")),
+                        bool(gap_af_status.get("af_selected")),
+                        int(gap_af_status.get("parse_error_count") or 0),
+                    )
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="gap_agent",
+                        type="gap.source_selected",
+                        data={
+                            "mode": gap_mode,
+                            "source": gap_source,
+                            "fallback_reason": gap_fallback_reason,
+                            "selection_reason": gap_selection_reason,
+                            "af_status": gap_af_status,
+                            "native_summary": _gap_native_summary,
+                            "af_summary": _gap_af_summary,
+                            "selected_summary": _gap_selected_summary,
+                        },
+                        node_id=GAP_APPLY,
+                    )
+                    _thread_log(
+                        agent_name="gap_agent",
+                        role="system",
+                        content="gap_source_selected",
+                        content_json={
+                            "mode": gap_mode,
+                            "source": gap_source,
+                            "fallback_reason": gap_fallback_reason,
+                            "selection_reason": gap_selection_reason,
+                            "af_status": gap_af_status,
+                            "native_summary": _gap_native_summary,
+                            "af_summary": _gap_af_summary,
+                            "selected_summary": _gap_selected_summary,
+                        },
+                    )
+
                     _thread_log(
 
                         agent_name="Gap_Apply",
@@ -6028,7 +6650,17 @@ async def run_with_maf(
 
                         content="agent_completed",
 
-                        content_json={"stories": len(list(new_stories or [])), "iter_no": int(state.iter_no or 0)},
+                        content_json={
+                            "iter_no": int(state.iter_no or 0),
+                            "stories_before": len(_pre_gap_stories),
+                            "stories_after": len(list(new_stories or [])),
+                            "targeted_gaps": _gap_patch_summary.get("targeted_gaps") or [],
+                            "patch_meta": _selected_patch_meta,
+                            "actions_applied": _actions_applied,
+                            "actions_rejected": _actions_rejected,
+                            "rejected_reasons": _rejected_reasons[:50],
+                            "used_af_gap_output": bool(_used_af_gap_output),
+                        },
 
                     )
 

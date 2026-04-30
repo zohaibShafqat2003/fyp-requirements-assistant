@@ -12,7 +12,7 @@ from orchestrator.trace import emit_trace
 
 import af.runtime as af_runtime
 
-from maf.agents.gap_agent import apply_gap_patches, _sorted_gaps, _make_story_for_gap
+from maf.agents.gap_agent import _sorted_gaps, _make_story_for_gap
 from maf.agents._schema_guard import canonicalize_stories
 from maf.agents.normalize_guard import resolve_persona_to_canonical
 
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 class GapAgentOut(BaseModel):
     """AF gap agent returns patch *actions* - not a full story list.
 
-    The LLM only emits small action objects (add_story, update_story, add_tag).
+    The LLM only emits bounded action objects.
     Post-processing applies them deterministically to the original story list
     so the runner receives the familiar ``{"stories": [...], "patch": {...}}``
     contract unchanged.
@@ -34,7 +34,11 @@ class GapAgentOut(BaseModel):
         description=(
             'List of patch actions. Each dict must have an "op" key: '
             '"add_story" (+ "story"), "update_story" (+ "story_id", "fields"), '
-            '"add_tag" (+ "story_id", "tag").'
+            '"add_tag" (+ "story_id", "tag"), '
+            '"add_acceptance_criterion" (+ "story_id", "acceptance_criterion"), '
+            '"add_derived_nfr" (+ "story_id"), '
+            '"add_nfr_control" (+ "story_id"), '
+            '"dedupe_merge" (+ "keep_id", "drop_id").'
         ),
     )
     patch: dict[str, Any] = Field(default_factory=dict)
@@ -52,15 +56,89 @@ _SAFE_UPDATE_FIELDS: frozenset[str] = frozenset({
 def _validate_action(action: dict[str, Any]) -> str | None:
     """Return an error string if the action is malformed, else None."""
     op = action.get("op")
-    if op not in ("add_story", "update_story", "add_tag"):
-        return f"unknown op {op!r}"
+    if op not in (
+        "add_story",
+        "update_story",
+        "add_tag",
+        "add_acceptance_criterion",
+        "add_derived_nfr",
+        "add_nfr_control",
+        "dedupe_merge",
+    ):
+        return f"reject_invalid_action:unknown op {op!r}"
     if op == "add_story" and not isinstance(action.get("story"), dict):
-        return "add_story missing 'story' dict"
+        return "reject_invalid_action:add_story missing 'story' dict"
     if op == "update_story" and not isinstance(action.get("fields"), dict):
-        return "update_story missing 'fields' dict"
+        return "reject_invalid_action:update_story missing 'fields' dict"
     if op == "add_tag" and not action.get("tag"):
-        return "add_tag missing 'tag'"
+        return "reject_invalid_action:add_tag missing 'tag'"
+    if op == "add_acceptance_criterion":
+        if not action.get("story_id"):
+            return "reject_invalid_action:add_acceptance_criterion missing 'story_id'"
+        crit = action.get("acceptance_criterion") or action.get("criterion") or action.get("ac")
+        if not str(crit or "").strip():
+            return "reject_invalid_action:add_acceptance_criterion missing criterion text"
+    if op in ("add_derived_nfr", "add_nfr_control") and not action.get("story_id"):
+        return f"reject_invalid_action:{op} missing 'story_id'"
+    if op == "dedupe_merge":
+        keep_id = str(action.get("keep_id") or ((action.get("story") or {}).get("keep_id") or "")).strip()
+        drop_id = str(action.get("drop_id") or ((action.get("story") or {}).get("drop_id") or "")).strip()
+        if not keep_id or not drop_id:
+            return "reject_invalid_action:dedupe_merge requires keep_id and drop_id"
     return None
+
+
+def _is_nfr_only_empty_flow_story(story: dict[str, Any]) -> bool:
+    tags = {str(t).strip().lower() for t in list(story.get("tags") or []) if str(t).strip()}
+    title = str(story.get("title") or "").lower()
+    text = str(story.get("story") or "").lower()
+    flow = list(story.get("flow") or [])
+    nfr_terms = {
+        "nfr",
+        "performance",
+        "reliability",
+        "availability",
+        "scalability",
+        "security",
+        "usability",
+        "data_protection",
+        "error_handling",
+        "secrets_management",
+    }
+    looks_nfr = bool(tags & nfr_terms) or any(term in title or term in text for term in nfr_terms if term != "nfr")
+    return looks_nfr and len(flow) == 0
+
+
+def _validate_add_story_guard(story: dict[str, Any]) -> str | None:
+    persona = str(story.get("persona") or "").strip()
+    journey = str(story.get("journey") or "").strip()
+    flow = [str(x).strip() for x in list(story.get("flow") or []) if str(x).strip()]
+    ac = [str(x).strip() for x in list(story.get("ac") or story.get("acceptance_criteria") or []) if str(x).strip()]
+
+    if not persona:
+        return "reject_missing_persona:add_story rejected: missing persona"
+    if not journey:
+        return "reject_missing_journey:add_story rejected: missing journey"
+    if len(flow) < 3:
+        return "reject_short_flow:add_story rejected: flow must have at least 3 steps"
+    if len(ac) < 3:
+        return "reject_short_ac:add_story rejected: acceptance criteria must have at least 3 items"
+    if _is_nfr_only_empty_flow_story(story):
+        return "reject_nfr_empty_flow:add_story rejected: nfr-only empty-flow story is not allowed"
+    return None
+
+
+def _reason_code(error_text: str) -> str:
+    text = str(error_text or "").strip().lower()
+    if ":" in text and text.startswith("reject_"):
+        return text.split(":", 1)[0]
+    if "story_id not found" in text:
+        return "reject_story_not_found"
+    if "keep/drop story missing" in text:
+        return "reject_story_not_found"
+    if "empty acceptance criterion" in text:
+        return "reject_invalid_action"
+    return "reject_invalid_action"
 
 
 def _apply_af_gap_actions(
@@ -90,24 +168,48 @@ def _apply_af_gap_actions(
     unknown_ids: list[str] = []
     blocked_updates: list[str] = []
     invalid_actions: list[dict[str, Any]] = []
+    rejected_actions: list[dict[str, Any]] = []
+    per_op_requested: dict[str, int] = {}
+    per_op_applied: dict[str, int] = {}
+    per_op_rejected: dict[str, int] = {}
+    requested_count = 0
+    applied_count = 0
+    rejected_count = 0
+
+    def _inc(counter: dict[str, int], op_name: str) -> None:
+        counter[op_name] = int(counter.get(op_name, 0)) + 1
 
     for action in actions:
+        op = str(action.get("op") or "")
+        requested_count += 1
+        _inc(per_op_requested, op)
+
         # Pre-validate before dispatching - catches missing keys, wrong types
         err = _validate_action(action)
         if err:
             invalid_actions.append({"action": action, "error": err})
+            rejected_actions.append({"op": op, "reason": err})
+            rejected_count += 1
+            _inc(per_op_rejected, op)
             logger.warning("AF gap invalid action skipped: %s", err)
             continue
-
-        op = str(action.get("op") or "")
 
         if op == "add_story":
             new_story = action.get("story")
             if isinstance(new_story, dict) and new_story:
+                guard_error = _validate_add_story_guard(new_story)
+                if guard_error:
+                    rejected_actions.append({"op": op, "reason": guard_error})
+                    rejected_count += 1
+                    _inc(per_op_rejected, op)
+                    logger.warning("AF gap add_story skipped: %s", guard_error)
+                    continue
                 result.append(new_story)
                 sid = str(new_story.get("id") or "")
                 if sid:
                     index[sid] = new_story
+                applied_count += 1
+                _inc(per_op_applied, op)
 
         elif op == "update_story":
             sid = str(action.get("story_id") or "")
@@ -116,6 +218,9 @@ def _apply_af_gap_actions(
                 if sid:
                     unknown_ids.append(sid)
                     logger.warning("AF gap update_story: story_id %r not found - skipped", sid)
+                rejected_actions.append({"op": op, "reason": f"story_id not found: {sid or '<empty>'}"})
+                rejected_count += 1
+                _inc(per_op_rejected, op)
                 continue
             target = index[sid]
             safe = {k: v for k, v in fields.items() if k in _SAFE_UPDATE_FIELDS}
@@ -126,6 +231,8 @@ def _apply_af_gap_actions(
                 )
                 blocked_updates.extend(blocked)
             target.update(safe)
+            applied_count += 1
+            _inc(per_op_applied, op)
 
         elif op == "add_tag":
             sid = str(action.get("story_id") or "")
@@ -134,12 +241,110 @@ def _apply_af_gap_actions(
                 if sid:
                     unknown_ids.append(sid)
                     logger.warning("AF gap add_tag: story_id %r not found - skipped", sid)
+                rejected_actions.append({"op": op, "reason": f"story_id not found: {sid or '<empty>'}"})
+                rejected_count += 1
+                _inc(per_op_rejected, op)
                 continue
             target = index[sid]
             tags = list(target.get("tags") or [])
             if tag not in tags:
                 tags.append(tag)
             target["tags"] = tags
+            applied_count += 1
+            _inc(per_op_applied, op)
+
+        elif op == "add_acceptance_criterion":
+            sid = str(action.get("story_id") or "")
+            criterion = (
+                action.get("acceptance_criterion")
+                or action.get("criterion")
+                or action.get("ac")
+            )
+            crit = str(criterion or "").strip()
+            if not sid or sid not in index:
+                rejected_actions.append({"op": op, "reason": f"story_id not found: {sid or '<empty>'}"})
+                rejected_count += 1
+                _inc(per_op_rejected, op)
+                continue
+            if not crit:
+                rejected_actions.append({"op": op, "reason": "empty acceptance criterion"})
+                rejected_count += 1
+                _inc(per_op_rejected, op)
+                continue
+            target = index[sid]
+            ac = list(target.get("ac") or target.get("acceptance_criteria") or [])
+            if crit not in ac:
+                ac.append(crit)
+            target["ac"] = ac
+            target.pop("acceptance_criteria", None)
+            applied_count += 1
+            _inc(per_op_applied, op)
+
+        elif op == "add_derived_nfr":
+            sid = str(action.get("story_id") or "")
+            if not sid or sid not in index:
+                rejected_actions.append({"op": op, "reason": f"story_id not found: {sid or '<empty>'}"})
+                rejected_count += 1
+                _inc(per_op_rejected, op)
+                continue
+            target = index[sid]
+            tags = list(target.get("tags") or [])
+            if "nfr" not in tags:
+                tags.append("nfr")
+            target["tags"] = sorted(set(str(t).strip() for t in tags if str(t).strip()))
+            nfr_id = str(action.get("nfr_id") or ((action.get("derived_nfr") or {}).get("id") or "")).strip()
+            linked = list(target.get("linked_nfr_ids") or [])
+            if nfr_id and nfr_id not in linked:
+                linked.append(nfr_id)
+            target["linked_nfr_ids"] = sorted(set(str(x).strip() for x in linked if str(x).strip()))
+            applied_count += 1
+            _inc(per_op_applied, op)
+
+        elif op == "add_nfr_control":
+            sid = str(action.get("story_id") or "")
+            if not sid or sid not in index:
+                rejected_actions.append({"op": op, "reason": f"story_id not found: {sid or '<empty>'}"})
+                rejected_count += 1
+                _inc(per_op_rejected, op)
+                continue
+            target = index[sid]
+            control = str(
+                action.get("control")
+                or ((action.get("nfr_control") or {}).get("control") or "")
+            ).strip()
+            if control:
+                controls = list((target.get("links") or {}).get("nfr_controls") or [])
+                if control not in controls:
+                    controls.append(control)
+                links = dict(target.get("links") or {})
+                links["nfr_controls"] = controls
+                target["links"] = links
+            applied_count += 1
+            _inc(per_op_applied, op)
+
+        elif op == "dedupe_merge":
+            keep_id = str(action.get("keep_id") or ((action.get("story") or {}).get("keep_id") or "")).strip()
+            drop_id = str(action.get("drop_id") or ((action.get("story") or {}).get("drop_id") or "")).strip()
+            if not keep_id or not drop_id:
+                rejected_actions.append({"op": op, "reason": "missing keep_id/drop_id"})
+                rejected_count += 1
+                _inc(per_op_rejected, op)
+                continue
+            keep_story = index.get(keep_id)
+            drop_story = index.get(drop_id)
+            if keep_story is None or drop_story is None:
+                rejected_actions.append({"op": op, "reason": f"keep/drop story missing ({keep_id}, {drop_id})"})
+                rejected_count += 1
+                _inc(per_op_rejected, op)
+                continue
+            keep_tags = sorted(
+                set([str(x).strip() for x in list(keep_story.get("tags") or []) + list(drop_story.get("tags") or []) if str(x).strip()])
+            )
+            keep_story["tags"] = keep_tags
+            result = [s for s in result if str(s.get("id") or "") != drop_id]
+            index.pop(drop_id, None)
+            applied_count += 1
+            _inc(per_op_applied, op)
 
     action_meta: dict[str, Any] = {
         "unknown_story_ids": unknown_ids,
@@ -147,6 +352,27 @@ def _apply_af_gap_actions(
         "blocked_updates": blocked_updates,
         "invalid_actions": invalid_actions,
         "invalid_action_count": len(invalid_actions),
+        "actions_requested": requested_count,
+        "actions_applied": applied_count,
+        "actions_rejected": rejected_count,
+        "rejected_reasons": rejected_actions[:100],
+        "op_counts_requested": per_op_requested,
+        "op_counts_applied": per_op_applied,
+        "op_counts_rejected": per_op_rejected,
+        "rejected_reason_codes": sorted(
+            {
+                _reason_code(str(item.get("reason") or ""))
+                for item in rejected_actions
+                if str(item.get("reason") or "").strip()
+            }
+        ),
+        "requested_action_count": requested_count,
+        "applied_action_count": applied_count,
+        "rejected_action_count": rejected_count,
+        "rejected_action_reasons": rejected_actions[:100],
+        "per_op_requested": per_op_requested,
+        "per_op_applied": per_op_applied,
+        "per_op_rejected": per_op_rejected,
     }
 
     # canonicalize_stories: stable IDs (hash-based), field normalization,
@@ -229,6 +455,7 @@ async def run_gap_agent_af(
     brief_d = dict(brief or {})
 
     _stories_d = list(stories or [])
+    _repair_advice = dict((quality_report or {}).get("repair_advice") or {})
     _allowed_roles = sorted({str(r).strip() for r in list(rich_roles or []) if str(r).strip()})
     _allowed_roles_text = ", ".join(_allowed_roles) if _allowed_roles else "(none provided)"
 
@@ -292,6 +519,7 @@ async def run_gap_agent_af(
                 "brief": brief_d,
                 "gap_report": gap_report,
                 "quality_report": quality_report,
+                "repair_advice": _repair_advice,
                 "stories": _stories_d,
                 "domain_pack": domain_pack,
                 "max_patches": int(max_patches),
@@ -357,9 +585,25 @@ async def run_gap_agent_af(
         "    -> Merges the given fields into the existing story.\n\n"
         "  {\"op\": \"add_tag\", \"story_id\": \"<existing id>\", \"tag\": \"security\"}\n"
         "    -> Appends a tag to an existing story.\n\n"
+        "  {\"op\": \"add_acceptance_criterion\", \"story_id\": \"<existing id>\", "
+        "\"acceptance_criterion\": \"...\"}\n"
+        "    -> Adds one measurable acceptance criterion to an existing story.\n\n"
+        "  {\"op\": \"add_derived_nfr\", \"story_id\": \"<existing id>\", \"nfr_id\": \"NFR-...\"}\n"
+        "    -> Links or tags an existing story for derived NFR treatment.\n\n"
+        "  {\"op\": \"add_nfr_control\", \"story_id\": \"<existing id>\", \"control\": \"...\"}\n"
+        "    -> Adds an NFR control note to an existing story.\n\n"
+        "  {\"op\": \"dedupe_merge\", \"keep_id\": \"story_keep\", \"drop_id\": \"story_drop\"}\n"
+        "    -> Merge duplicate story into keep_id and remove drop_id.\n\n"
         f"Max {int(max_patches)} actions.  Only emit actions for gaps that need fixing.\n"
         f"TARGET: after applying all actions the total story count should reach approximately 20.\n"
         f"Add new stories via 'add_story' actions to fill any remaining gap up to 20.\n\n"
+        "## NFR GAP STRATEGY ORDER (MANDATORY)\n"
+        "When handling nfr_category gaps, follow this order:\n"
+        "1) update existing story\n"
+        "2) add measurable acceptance criterion\n"
+        "3) add derived NFR linkage\n"
+        "4) add NFR control\n"
+        "5) add_story only if it passes full quality checks (persona, journey, flow>=3, AC>=3).\n\n"
         "## EXAMPLE OUTPUT\n"
         "{\n"
         '  "actions": [\n'
@@ -382,12 +626,14 @@ async def run_gap_agent_af(
         "  - NFR gaps: include measurable thresholds (response times, uptime %, error rates).\n"
         "FORBIDDEN: generic ACs like 'The system supports the described journey end-to-end.' "
         "or 'Validation errors are shown with actionable messages.' - these are too vague.\n"
+        "AF advice is advisory only: do not alter or restate deterministic validator scores/coverage/status.\n"
     )
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": f"brief={stable_json(brief_d)}"},
         {"role": "user", "content": f"gap_report={stable_json(gap_report or {})}"},
         {"role": "user", "content": f"quality_report={stable_json(quality_report or {})}"},
+        {"role": "user", "content": f"repair_advice={stable_json(_repair_advice)}"},
         {"role": "user", "content": f"stories={stable_json(_stories_d)}"},
         {"role": "user", "content": f"domain_pack={stable_json(domain_pack or {})}"},
         {"role": "user", "content": f"max_patches={int(max_patches)}"},
