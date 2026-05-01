@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Space_Grotesk, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { NavBar } from "@/components/NavBar";
+import { ThemeToggleFab } from "@/components/ThemeToggleFab";
 import "./globals.css";
 
 const ibmPlexSans = IBM_Plex_Sans({
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <div className="flex-1 overflow-hidden">
               {children}
             </div>
+            <ThemeToggleFab />
           </div>
         </ThemeProvider>
       </body>

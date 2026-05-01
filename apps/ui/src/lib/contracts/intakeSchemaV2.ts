@@ -23,7 +23,7 @@ export const AvailabilityEnum   = z.enum(["business_hours", "extended", "24x7"])
 export const ComplianceLevelEnum = z.enum(["none", "basic", "strict"]);
 export const OutputPackEnum     = z.enum(["stories", "spec", "build"]);
 export const OutputDepthEnum    = z.enum(["quick", "standard", "detailed"]);
-export const MaxStoriesEnum     = z.union([z.literal(10), z.literal(20), z.literal(30)]);
+export const MaxStoriesEnum     = z.union([z.literal(10), z.literal(20), z.literal(30), z.literal(50)]);
 export const WizardModeEnum     = z.enum(["guided", "expert"]);
 
 // ── Capability item (canonical shape — module_id everywhere) ──────────────────
@@ -80,9 +80,9 @@ export const QualitySchema = z.object({
 
 // ── Output preferences ────────────────────────────────────────────────────────
 export const OutputPrefsSchema = z.object({
-  pack:        OutputPackEnum.default("stories"),
-  depth:       OutputDepthEnum.default("standard"),
-  max_stories: MaxStoriesEnum.default(20),
+  pack:        OutputPackEnum.default("spec"),
+  depth:       OutputDepthEnum.default("detailed"),
+  max_stories: MaxStoriesEnum.default(50),
 });
 
 // ── North Star (Step 1) ───────────────────────────────────────────────────────
@@ -147,7 +147,7 @@ export function canSubmit(intake: IntakeV2): boolean {
 export type StepStatusV2 = "done" | "warn" | "empty";
 
 export function computeStepStatusesV2(intake: IntakeV2): StepStatusV2[] {
-  const { north_star: ns, domain, roles, capabilities, quality, output } = intake;
+  const { north_star: ns, domain, roles, capabilities, quality } = intake;
 
   // Step 1 — North Star
   const s1 = (() => {
@@ -183,14 +183,8 @@ export function computeStepStatusesV2(intake: IntakeV2): StepStatusV2[] {
     return "done";
   })();
 
-  // Step 6 — Output Mode
-  const s6 = (() => {
-    const hasNonDefault = output.pack !== "stories" || output.depth !== "standard" || output.max_stories !== 20;
-    return hasNonDefault ? "done" : "warn";
-  })();
+  // Step 6 — Review (done = canSubmit)
+  const s6 = canSubmit(intake) ? "done" : "warn";
 
-  // Step 7 — Review (done = canSubmit)
-  const s7 = canSubmit(intake) ? "done" : "warn";
-
-  return [s1, s2, s3, s4, s5, s6, s7];
+  return [s1, s2, s3, s4, s5, s6];
 }

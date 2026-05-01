@@ -17,7 +17,6 @@ import { motion } from "framer-motion";
 import type { DevPlan } from "@/types/blueprint";
 import { ApiEndpointCard } from "./ApiEndpointCard";
 import { DataModelCard } from "./DataModelCard";
-import { UIContractCard } from "./UIContractCard";
 import { NfrControlList } from "./NfrControlList";
 
 interface Props {
@@ -73,7 +72,6 @@ export function TechnicalPanel({ devPlan }: Props) {
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     api:       true,
     models:    true,
-    contracts: false,
     nfr:       true,
     tasks:     false,
     deploy:    false,
@@ -91,9 +89,9 @@ export function TechnicalPanel({ devPlan }: Props) {
   const deployNotes = devPlan.deployment_notes ?? [];
 
   return (
-    <div className="h-full flex flex-col overflow-hidden bg-zinc-950">
+    <div className="tech-panel h-full flex flex-col overflow-hidden bg-zinc-950">
       {/* ── Panel header ── */}
-      <div className="shrink-0 px-8 py-7 border-b border-white/5 shadow-md bg-zinc-900/40 backdrop-blur-xl relative z-10 transition-all">
+      <div className="tech-header shrink-0 px-4 sm:px-6 lg:px-8 py-5 sm:py-6 border-b border-white/5 shadow-md bg-zinc-900/40 backdrop-blur-xl relative z-10 transition-all">
         <div className="flex items-center gap-5">
           <div className="flex items-center justify-center w-14 h-14 rounded-2xl bg-blue-500/10 border border-blue-500/20 shadow-[0_0_20px_rgba(59,130,246,0.2),inset_0_1px_0_rgba(255,255,255,0.1)] relative group-hover:scale-105 transition-transform">
             <Code2 className="h-7 w-7 text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
@@ -109,7 +107,7 @@ export function TechnicalPanel({ devPlan }: Props) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6 scrollbar-none">
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 scrollbar-none">
         <div className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-8 items-start">
           
           {/* ── LEFT COLUMN: Endpoints, Models, Tasks ── */}
@@ -172,8 +170,8 @@ export function TechnicalPanel({ devPlan }: Props) {
                   {tasks.length === 0 ? (
                     <p className="text-[12px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No tasks defined.</p>
                   ) : (
-                    <div className="rounded-xl border border-white/5 bg-zinc-900/30 overflow-hidden shadow-sm">
-                      <table className="w-full text-left">
+                    <div className="overflow-x-auto rounded-xl border border-white/5 bg-zinc-900/30 shadow-sm">
+                      <table className="w-full min-w-[520px] text-left">
                         <thead>
                           <tr className="border-b border-white/5 bg-zinc-900/60">
                             <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">ID</th>
@@ -212,6 +210,26 @@ export function TechnicalPanel({ devPlan }: Props) {
               )}
             </div>
 
+            {/* NFR Controls */}
+            <div>
+              <SectionHeader
+                icon={<ShieldCheck className="h-4 w-4" />}
+                title="NFR Controls"
+                count={nfrs.length}
+                open={openSections.nfr}
+                onToggle={() => toggle("nfr")}
+              />
+              {openSections.nfr && (
+                <div className="mt-3">
+                  {nfrs.length === 0 ? (
+                    <p className="text-[12px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No constraints defined.</p>
+                  ) : (
+                    <NfrControlList controls={nfrs} />
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Deployment Notes */}
             <div>
               <SectionHeader
@@ -242,7 +260,7 @@ export function TechnicalPanel({ devPlan }: Props) {
           <div className="space-y-6 lg:sticky lg:top-0">
             {/* Architecture Notes Briefing Widget */}
             {archNotes.length > 0 && (
-              <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 px-5 py-5 space-y-4 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]">
+              <div className="tech-briefing rounded-xl border border-blue-500/20 bg-blue-500/5 px-5 py-5 space-y-4 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]">
                 <div className="flex items-center gap-2.5 text-blue-400">
                   <div className="p-1 rounded bg-blue-500/10 shadow-[0_0_8px_rgba(59,130,246,0.3)]">
                     <Info className="h-4 w-4" />
@@ -253,7 +271,7 @@ export function TechnicalPanel({ devPlan }: Props) {
                 </div>
                 <div className="space-y-2.5">
                   {archNotes.map((note: string, i: number) => (
-                    <div key={i} className="flex gap-2.5 text-[12px] font-medium text-blue-200/80 leading-snug bg-zinc-900/60 p-3 rounded-lg border border-blue-500/10 shadow-inner">
+                    <div key={i} className="tech-briefing-note flex gap-2.5 text-[12px] font-medium text-blue-200/80 leading-snug bg-zinc-900/60 p-3 rounded-lg border border-blue-500/10 shadow-inner">
                       <span className="shrink-0 text-blue-500 font-bold">•</span>
                       <span>{note}</span>
                     </div>
@@ -262,47 +280,7 @@ export function TechnicalPanel({ devPlan }: Props) {
               </div>
             )}
 
-            {/* NFR Controls */}
-            <div>
-              <SectionHeader
-                icon={<ShieldCheck className="h-4 w-4" />}
-                title="NFR Controls"
-                count={nfrs.length}
-                open={openSections.nfr}
-                onToggle={() => toggle("nfr")}
-              />
-              {openSections.nfr && (
-                <div className="mt-3">
-                  {nfrs.length === 0 ? (
-                    <p className="text-[12px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No constraints defined.</p>
-                  ) : (
-                    <NfrControlList controls={nfrs} />
-                  )}
-                </div>
-              )}
-            </div>
 
-            {/* UI Contracts */}
-            <div>
-              <SectionHeader
-                icon={<Monitor className="h-4 w-4" />}
-                title="UI Contracts"
-                count={contracts.length}
-                open={openSections.contracts}
-                onToggle={() => toggle("contracts")}
-              />
-              {openSections.contracts && (
-                <div className="mt-3 space-y-3">
-                  {contracts.length === 0 ? (
-                    <p className="text-[12px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No UI contracts defined.</p>
-                  ) : (
-                    contracts.map((c, i) => (
-                      <UIContractCard key={i} contract={c} />
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
           </div>
         </div>
       </div>

@@ -37,7 +37,7 @@ export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
         className="w-full flex items-center gap-4 px-5 py-4 text-left hover:bg-zinc-800/30 transition-colors"
       >
         <span
-          className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] tracking-wider uppercase font-black ${methodColor}`}
+          className={`api-method-badge shrink-0 rounded-md px-2.5 py-1 text-[10px] tracking-wider uppercase font-black ${methodColor}`}
         >
           {endpoint.method?.toUpperCase()}
         </span>

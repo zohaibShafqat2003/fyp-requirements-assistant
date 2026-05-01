@@ -105,10 +105,10 @@ export function QualitySection({
   const score = qualityScore ?? 0;
 
   return (
-    <div className="h-full overflow-y-auto px-8 py-7 bg-zinc-950 space-y-8 scrollbar-none">
+    <div className="quality-section h-full overflow-y-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 bg-zinc-950 space-y-8 scrollbar-none">
       
       {/* ── MISSION HEALTH HEADER ── */}
-      <div className="rounded-2xl border border-blue-500/20 bg-zinc-900/60 backdrop-blur-md p-6 shadow-sm overflow-hidden relative">
+      <div className="quality-hero rounded-2xl border border-blue-500/20 bg-zinc-900/60 backdrop-blur-md p-6 shadow-sm overflow-hidden relative">
         <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-blue-500/5 blur-[100px] rounded-full pointer-events-none -translate-y-1/2 translate-x-1/2" />
         
         <div className="flex items-center gap-3 mb-6 relative">
@@ -116,7 +116,7 @@ export function QualitySection({
             <Activity className="h-5 w-5 text-blue-400" />
           </div>
           <div>
-            <h2 className="text-[16px] font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 drop-shadow-sm">Mission Health</h2>
+            <h2 className="quality-heading text-[16px] font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 drop-shadow-sm">Mission Health</h2>
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-500/70">
               {iterNo} iteration{iterNo !== 1 ? "s" : ""} · {loopHistory.length} Record{loopHistory.length !== 1 ? "s" : ""}
             </p>
@@ -125,7 +125,7 @@ export function QualitySection({
 
         {qualityScore !== null && (
           <div className="flex flex-col sm:flex-row items-stretch gap-6 relative">
-            <div className="shrink-0 flex items-center justify-center p-4 bg-zinc-950/60 rounded-xl border border-white/5 shadow-inner min-w-[160px]">
+            <div className="quality-gauge-shell shrink-0 flex items-center justify-center p-4 bg-zinc-950/60 rounded-xl border border-white/5 shadow-inner min-w-[160px]">
               <QualityGauge score={score} size={110} />
             </div>
             <RoutingBanner
@@ -139,12 +139,12 @@ export function QualitySection({
 
       {/* ── LOOP TIMELINE TERMINAL ── */}
       {loopHistory.length > 0 && (
-        <div className="rounded-xl border border-white/5 bg-zinc-900/30 overflow-hidden shadow-sm transition-colors hover:border-zinc-700/60">
+        <div className="quality-timeline rounded-xl border border-white/5 bg-zinc-900/30 overflow-hidden shadow-sm transition-colors hover:border-zinc-700/60">
           <button
             onClick={() => setTimelineOpen((o) => !o)}
             className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-zinc-800/30 transition-colors"
           >
-            <div className="w-6 h-6 rounded-full bg-zinc-800/40 flex items-center justify-center border border-zinc-700/50 shrink-0">
+            <div className="quality-timeline-icon w-6 h-6 rounded-full bg-zinc-800/40 flex items-center justify-center border border-zinc-700/50 shrink-0">
               {timelineOpen ? (
                 <ChevronDown className="h-3 w-3 text-zinc-400" />
               ) : (
@@ -154,13 +154,13 @@ export function QualitySection({
             <span className="font-bold text-[13px] text-zinc-300 flex-1 tracking-tight">
               Validation Protocol History
             </span>
-            <span className="text-[10px] font-black uppercase tracking-[0.2em] px-2 py-0.5 rounded-md bg-zinc-800 border border-white/5 text-zinc-500">
+            <span className="quality-timeline-badge text-[10px] font-black uppercase tracking-[0.2em] px-2 py-0.5 rounded-md bg-zinc-800 border border-white/5 text-zinc-500">
               {loopHistory.length} Tix
             </span>
           </button>
           
           {timelineOpen && (
-            <div className="border-t border-white/5 bg-zinc-950/40 px-5 py-5">
+            <div className="quality-timeline-body border-t border-white/5 bg-zinc-950/40 px-5 py-5">
               <LoopTimeline records={loopHistory} />
             </div>
           )}
@@ -173,7 +173,7 @@ export function QualitySection({
         {gapReport && <GapPanel report={gapReport} />}
         
         {!qualityReport && !gapReport && (
-          <div className="flex flex-col items-center justify-center py-12 rounded-xl border-2 border-dashed border-white/5 bg-zinc-900/20">
+          <div className="quality-empty flex flex-col items-center justify-center py-12 rounded-xl border-2 border-dashed border-white/5 bg-zinc-900/20">
              <ShieldCheck className="h-8 w-8 text-zinc-700 mb-3" />
              <p className="text-[12px] font-black uppercase tracking-widest text-zinc-600">No telemetry recorded</p>
           </div>

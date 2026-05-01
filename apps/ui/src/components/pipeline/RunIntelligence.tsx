@@ -3,6 +3,7 @@
 "use client";
 import { motion } from "framer-motion";
 import { RefreshCw, Download, Activity, Cpu, BookOpen, Layers, Database, ShieldCheck, RotateCcw } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { RunMeta } from "@/types/blueprint";
 import type { CheckpointSummary } from "@/types/pipeline";
 import type { DebugStateEvent } from "@/hooks/useDebugStateSSE";
@@ -21,6 +22,7 @@ export interface QualitySnapshot {
 export interface FallbackStats {
   stories: number;
   ragHits: number;
+  ragManifestHash?: string | null;
   screens: number;
   endpoints: number;
   models?: number;
@@ -50,6 +52,7 @@ interface RunIntelligenceProps {
   fallbackStats?: FallbackStats | null;
   activeNodeId?: string | null;
   nodesCompleted?: number;
+  totalNodes?: number;
   isDone?: boolean;
 }
 
@@ -82,7 +85,7 @@ function MiniBar({ value, max, color = "bg-accent-solid" }: { value: number; max
   );
 }
 
-function CounterCard({ icon: Icon, label, value, color }: { icon: React.ElementType; label: string; value: number | string; color: string }) {
+function CounterCard({ icon: Icon, label, value, color }: { icon: LucideIcon; label: string; value: number | string; color: string }) {
   return (
     <div className="flex items-center gap-2.5 rounded-lg px-3 py-2 border" style={{ backgroundColor: "rgba(255,255,255,0.025)", borderColor: "rgba(255,255,255,0.06)" }}>
       <div className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${color} bg-current/10`}>
@@ -108,6 +111,7 @@ export function RunIntelligence({
   fallbackStats,
   activeNodeId,
   nodesCompleted = 0,
+  totalNodes,
   isDone = false,
 }: RunIntelligenceProps) {
   const live = liveEvent?.inputs_summary ?? null;
@@ -135,7 +139,8 @@ export function RunIntelligence({
   const taskHint   = activeNodeId ? (NODE_TASK_HINT[activeNodeId] ?? "Working…") : null;
 
   const globalPct = quality?.globalScore != null ? Math.round(quality.globalScore * 100) : null;
-  const progressPct = Math.round((nodesCompleted / TOTAL) * 100);
+  const total = totalNodes ?? TOTAL;
+  const progressPct = Math.round((nodesCompleted / total) * 100);
 
   const statusColor = quality?.status === "pass" ? "text-success border-success/30 bg-success/10"
     : quality?.status === "warn" ? "text-warning border-warning/30 bg-warning/10"
@@ -144,7 +149,7 @@ export function RunIntelligence({
 
   return (
     <aside
-      className="w-[280px] shrink-0 flex flex-col h-full overflow-hidden"
+      className="w-full lg:w-[280px] shrink-0 flex flex-col max-h-[360px] lg:max-h-none overflow-hidden"
       style={{ backgroundColor: "transparent", borderLeft: "1px solid rgba(255,255,255,0.07)", backdropFilter: "blur(16px)" }}
     >
       {/* Header */}
@@ -172,7 +177,7 @@ export function RunIntelligence({
                   </div>
                   <div>
                     <p className="text-xs font-bold text-success">Pipeline Complete</p>
-                    <p className="text-[10px] text-text-5">All {TOTAL} agents finished</p>
+                    <p className="text-[10px] text-text-5">All {total} agents finished</p>
                   </div>
                 </div>
               ) : agentLabel ? (
@@ -202,7 +207,7 @@ export function RunIntelligence({
           <SectionLabel>Progress</SectionLabel>
           <div className="space-y-2">
             <div className="flex justify-between items-baseline">
-              <span className="text-xs text-text-3">{nodesCompleted} / {TOTAL} agents</span>
+              <span className="text-xs text-text-3">{nodesCompleted} / {total} agents</span>
               <span className="font-mono text-lg font-bold text-text-1">{progressPct}%</span>
             </div>
             <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">

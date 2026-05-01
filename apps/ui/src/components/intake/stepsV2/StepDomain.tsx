@@ -58,7 +58,7 @@ export function StepDomain({ value, onChange }: Props) {
                 style={active ? { boxShadow: "0 4px 24px rgba(59,130,246,0.10), inset 3px 0 0 var(--accent-solid)" } : undefined}
               >
                 {active && (
-                  <span className="absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/20">
+                  <span className="absolute top-2 right-2 rounded-full px-2 py-0.5 text-lg font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/20">
                     Selected
                   </span>
                 )}
@@ -68,13 +68,13 @@ export function StepDomain({ value, onChange }: Props) {
                 }`}>
                   <Icon className="w-5 h-5" strokeWidth={1.75} />
                 </div>
-                <span className={`text-sm font-semibold ${active ? "text-blue-400" : "text-text-1"}`}>
+                <span className={`text-2xl font-semibold ${active ? "text-blue-400" : "text-text-1"}`}>
                   {cfg.label}
                 </span>
-                <span className="text-[11px] leading-relaxed text-text-4">
+                <span className="text-xl leading-relaxed text-text-4">
                   {meta.tagline}
                 </span>
-                <span className="text-[10px] leading-relaxed text-text-5">
+                <span className="text-lg leading-relaxed text-text-5">
                   {meta.examples}
                 </span>
               </button>
@@ -83,7 +83,7 @@ export function StepDomain({ value, onChange }: Props) {
         </div>
 
         {!value && (
-          <p className="text-xs flex items-center gap-1.5 text-text-4">
+          <p className="text-lg flex items-center gap-1.5 text-text-4">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-text-5" />
             Select a domain above — it unlocks role suggestions, modules, and compliance defaults.
           </p>
@@ -97,27 +97,27 @@ export function StepDomain({ value, onChange }: Props) {
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <p className="text-[11px] font-semibold mb-2 text-text-3">SUGGESTED ROLES</p>
+              <p className="text-xl font-semibold mb-2 text-text-3">SUGGESTED ROLES</p>
               <div className="flex flex-wrap gap-1.5">
                 {DOMAIN_CONFIGS[value].suggested_roles.map(r => (
-                  <span key={r} className="px-2 py-0.5 rounded-full text-[11px] border bg-chip border-border-default text-text-2">
+                  <span key={r} className="px-2 py-0.5 rounded-full text-xl border bg-chip border-border-default text-text-2">
                     {r}
                   </span>
                 ))}
               </div>
             </div>
             <div>
-              <p className="text-[11px] font-semibold mb-2 text-text-3">SUGGESTED MODULES</p>
+              <p className="text-xl font-semibold mb-2 text-text-3">SUGGESTED MODULES</p>
               <div className="flex flex-wrap gap-1.5">
                 {DOMAIN_CONFIGS[value].modules.map(m => (
-                  <span key={m.module_id} className="px-2 py-0.5 rounded-full text-[11px] border bg-chip border-border-default text-text-2">
+                  <span key={m.module_id} className="px-2 py-0.5 rounded-full text-xl border bg-chip border-border-default text-text-2">
                     {m.label}
                   </span>
                 ))}
               </div>
             </div>
           </div>
-          <p className="text-[11px] text-text-5">
+          <p className="text-xl text-text-5">
             Domain is locked unless you return here to change it.
           </p>
         </StepCard>

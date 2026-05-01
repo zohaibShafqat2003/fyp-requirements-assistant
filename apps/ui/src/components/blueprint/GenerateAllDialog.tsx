@@ -13,14 +13,14 @@ interface GenerateAllDialogProps {
   onClose: () => void;
 }
 
-const CONCURRENCY_OPTIONS = [2, 3, 5, 8, 99] as const;
+const CONCURRENCY_OPTIONS = [99] as const;
 const MINS_PER_SCREEN = 4;
 
 export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAllDialogProps) {
   const [selected, setSelected] = useState<Set<string>>(
     new Set(contracts.map(c => c.screen_name))
   );
-  const [concurrency, setConcurrency] = useState<number>(5);
+  const [concurrency, setConcurrency] = useState<number>(99);
 
   const toggleAll = () => {
     if (selected.size === contracts.length) {

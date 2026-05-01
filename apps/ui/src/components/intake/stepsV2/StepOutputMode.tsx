@@ -2,6 +2,7 @@
 // Step 6 — Output Mode
 
 import { BookOpen, FileText, Layers, Zap, CheckCircle2, Brain } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { IntakeOutputPrefs } from "@/lib/contracts/intakeSchemaV2";
 import { StepCard, FieldGroup } from "../ui/StepCard";
 
@@ -12,7 +13,7 @@ interface Props {
 
 const PACK_OPTIONS: {
   value: IntakeOutputPrefs["pack"];
-  Icon:  React.ElementType;
+  Icon:  LucideIcon;
   label: string;
   badge?: string;
   description: string;
@@ -40,7 +41,7 @@ const PACK_OPTIONS: {
 
 const DEPTH_OPTIONS: {
   value: IntakeOutputPrefs["depth"];
-  Icon:  React.ElementType;
+  Icon:  LucideIcon;
   label: string;
   hint:  string;
 }[] = [
@@ -49,7 +50,7 @@ const DEPTH_OPTIONS: {
   { value: "detailed", Icon: Brain,        label: "Detailed",    hint: "Comprehensive output — best for complex systems"      },
 ];
 
-const MAX_STORIES_OPTIONS: IntakeOutputPrefs["max_stories"][] = [10, 20, 30];
+const MAX_STORIES_OPTIONS: IntakeOutputPrefs["max_stories"][] = [10, 20, 30, 50];
 
 export function StepOutputMode({ data, onChange }: Props) {
   return (
@@ -84,19 +85,19 @@ export function StepOutputMode({ data, onChange }: Props) {
                       {label}
                     </p>
                     {badge && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-warning/10 text-warning/80 border border-warning/20">
+                      <span className="text-xs px-1.5 py-0.5 rounded font-semibold bg-warning/10 text-warning/80 border border-warning/20">
                         {badge}
                       </span>
                     )}
                   </div>
-                  <p className="text-[12px] leading-relaxed text-text-4">
+                  <p className="text-sm leading-relaxed text-text-4">
                     {description}
                   </p>
                 </div>
 
                 {active && (
                   <div className="shrink-0 mt-1 w-4 h-4 rounded-full flex items-center justify-center bg-accent-solid" style={{ boxShadow: "0 0 6px var(--btn-glow)" }}>
-                    <span className="text-[9px] text-white font-bold">✓</span>
+                    <span className="text-xs text-white font-bold">✓</span>
                   </div>
                 )}
               </button>
@@ -125,7 +126,7 @@ export function StepOutputMode({ data, onChange }: Props) {
                 >
                   <Icon className={`w-4 h-4 ${active ? "text-accent" : "text-text-4"}`} />
                   <span className={`text-xs font-semibold ${active ? "text-accent" : "text-text-2"}`}>{label}</span>
-                  <span className="text-[10px] text-center leading-relaxed text-text-5">{hint}</span>
+                  <span className="text-xs text-center leading-relaxed text-text-5">{hint}</span>
                 </button>
               );
             })}
@@ -152,7 +153,7 @@ export function StepOutputMode({ data, onChange }: Props) {
                   style={active ? { boxShadow: "0 0 12px var(--btn-glow)" } : undefined}
                 >
                   <span className={`text-2xl font-bold tabular-nums ${active ? "text-accent" : "text-text-1"}`}>{n}</span>
-                  <span className="text-[10px] font-medium">{n === 10 ? "Quick" : n === 20 ? "Standard" : "Detailed"}</span>
+                  <span className="text-xs font-medium">{n === 10 ? "Quick" : n === 20 ? "Standard" : n === 30 ? "Detailed" : "Full"}</span>
                 </button>
               );
             })}

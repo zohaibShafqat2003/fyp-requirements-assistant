@@ -196,13 +196,13 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
   );
 
   return (
-    <div className="flex h-full w-full bg-zinc-950 overflow-hidden text-zinc-100">
+    <div className="flex h-full w-full flex-col lg:flex-row bg-zinc-950 overflow-hidden text-zinc-100">
       
       {/* ── Left Pane: Navigation Index ── */}
-      <div className="w-[340px] lg:w-[380px] flex flex-col shrink-0 bg-zinc-950/40 backdrop-blur-xl border-r border-white/5 relative z-20">
+      <div className="w-full lg:w-[340px] xl:w-[380px] flex flex-col shrink-0 bg-zinc-950/40 backdrop-blur-xl border-b lg:border-b-0 lg:border-r border-white/5 relative z-20">
         
         {/* Header Section */}
-        <div className="px-6 py-6 border-b border-white/5 bg-zinc-900/20 space-y-5">
+        <div className="px-4 sm:px-6 py-5 sm:py-6 border-b border-white/5 bg-zinc-900/20 space-y-5">
           <div className="flex items-center gap-4">
             <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 shadow-[0_0_15px_rgba(16,185,129,0.15)] ring-1 ring-emerald-500/10 transition-transform hover:scale-105">
               <Paintbrush className="h-5 w-5 text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
@@ -362,7 +362,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
-                className="p-8 lg:p-14 max-w-6xl mx-auto w-full"
+                className="p-5 sm:p-8 lg:p-14 max-w-6xl mx-auto w-full"
               >
                 <div className="mb-12">
                   <div className="flex items-center gap-3 mb-4">
@@ -371,7 +371,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                     </div>
                     <span className="text-[10px] font-black uppercase tracking-[0.3em] text-emerald-500">Information Map</span>
                   </div>
-                  <h1 className="text-[42px] font-black text-white tracking-tighter leading-none mb-4">Information Architecture</h1>
+                  <h1 className="text-[28px] sm:text-[34px] lg:text-[42px] font-black text-white tracking-tighter leading-none mb-4">Information Architecture</h1>
                   <p className="text-zinc-500 text-sm font-medium max-w-2xl leading-relaxed">Hierarchical structure and navigation flow defining the core system accessibility and content relationship mapping.</p>
                 </div>
                 <InfoArchitecture ia={ia} />
@@ -384,7 +384,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
-                className="p-8 lg:p-14 max-w-6xl mx-auto w-full"
+                className="p-5 sm:p-8 lg:p-14 max-w-6xl mx-auto w-full"
               >
                  <div className="mb-12">
                   <div className="flex items-center gap-3 mb-4">
@@ -393,7 +393,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                     </div>
                     <span className="text-[10px] font-black uppercase tracking-[0.3em] text-emerald-500">Visual Core</span>
                   </div>
-                  <h1 className="text-[42px] font-black text-white tracking-tighter leading-none mb-4">Design Language</h1>
+                  <h1 className="text-[28px] sm:text-[34px] lg:text-[42px] font-black text-white tracking-tighter leading-none mb-4">Design Language</h1>
                   <p className="text-zinc-500 text-sm font-medium max-w-2xl leading-relaxed">Typography scales, color distributions, and spatial tokens defining the system's aesthetic integrity and UX guidelines.</p>
                 </div>
                 {tokens && <DesignTokens tokens={tokens} />}
@@ -406,7 +406,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
-                className="p-8 lg:p-14 max-w-6xl mx-auto w-full"
+                className="p-5 sm:p-8 lg:p-14 max-w-6xl mx-auto w-full"
               >
                 <ScreenCard 
                   screen={activeScreen}
@@ -446,7 +446,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
-                className="p-8 lg:p-14 max-w-6xl mx-auto w-full"
+                className="p-5 sm:p-8 lg:p-14 max-w-6xl mx-auto w-full"
               >
                 <div className="mb-12">
                   <div className="flex items-center gap-3 mb-4">
@@ -455,7 +455,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                     </div>
                     <span className="text-[10px] font-black uppercase tracking-[0.3em] text-amber-500">Stability Report</span>
                   </div>
-                  <h1 className="text-[42px] font-black text-white tracking-tighter leading-none mb-4">Design Risks & Edge Cases</h1>
+                  <h1 className="text-[28px] sm:text-[34px] lg:text-[42px] font-black text-white tracking-tighter leading-none mb-4">Design Risks & Edge Cases</h1>
                   <p className="text-zinc-500 text-sm font-medium max-w-2xl leading-relaxed">Critical interface vulnerabilities and complex interaction states requiring enhanced engineering focus.</p>
                 </div>
                 

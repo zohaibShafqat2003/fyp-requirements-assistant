@@ -37,6 +37,7 @@ const LAYER_COLOR: Record<string, string> = {
 
 interface Props {
   nodes:          NodeState[];
+  isDone?: boolean;
   selectedNodeId: string | null;
   onSelectNode:   (id: string) => void;
   hoveredNodeId:  string | null;
@@ -47,10 +48,15 @@ function formatLatency(ms: number): string {
   return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
 }
 
-export function PipelineNodeRail({ nodes, selectedNodeId, onSelectNode, hoveredNodeId, setHoveredNodeId }: Props) {
+export function PipelineNodeRail({ nodes, isDone = false, selectedNodeId, onSelectNode, hoveredNodeId, setHoveredNodeId }: Props) {
+  const completedCount = nodes.filter(n => n.status === "completed").length;
+  const accountedCount = nodes.filter(n => n.status !== "pending").length;
+  const totalCount = isDone ? Math.max(accountedCount, completedCount, 1) : nodes.length;
+  const shownCompleted = isDone ? totalCount : completedCount;
+
   return (
     <aside
-      className="w-[220px] shrink-0 flex flex-col h-full overflow-y-auto"
+      className="w-full lg:w-[220px] shrink-0 flex flex-col max-h-[240px] lg:max-h-none overflow-y-auto"
       style={{ backgroundColor: "transparent", borderRight: "1px solid rgba(255,255,255,0.07)", backdropFilter: "blur(12px)" }}
     >
       {/* Rail header */}
@@ -60,7 +66,7 @@ export function PipelineNodeRail({ nodes, selectedNodeId, onSelectNode, hoveredN
       >
         <p className="text-[9px] font-bold uppercase tracking-widest text-text-5">Pipeline Agents</p>
         <p className="text-[11px] text-text-4 mt-0.5">
-          {nodes.filter(n => n.status === "completed").length} / {nodes.length} complete
+          {shownCompleted} / {totalCount} complete
         </p>
       </div>
 

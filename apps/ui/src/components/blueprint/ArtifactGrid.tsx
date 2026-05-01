@@ -101,7 +101,7 @@ export function ArtifactGrid({ artifacts, runId, apiBase }: Props) {
   const totalCount = artifacts.length;
 
   return (
-    <div className="space-y-8 p-8 max-w-7xl mx-auto">
+    <div className="space-y-6 sm:space-y-8 px-4 sm:px-6 lg:px-8 py-6 sm:py-8 max-w-7xl mx-auto">
       {/* ─── Header ─────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-col gap-0.5">

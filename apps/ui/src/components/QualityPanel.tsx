@@ -12,6 +12,10 @@ function getIssues(sq: StoryQuality): string[] {
   return [...(sq.issues ?? []), ...(sq.notes ?? [])];
 }
 
+function formatScore(value: number): string {
+  return Number.isFinite(value) ? value.toString() : "0";
+}
+
 export function QualityPanel({ report }: { report: QualityReport }) {
   const summary = report.global_summary;
 
@@ -20,7 +24,7 @@ export function QualityPanel({ report }: { report: QualityReport }) {
       {/* ── Global Summary Bento ── */}
       <motion.div 
         initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}
-        className="rounded-2xl border border-white/5 bg-zinc-900/60 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]"
+        className="quality-summary rounded-2xl border border-white/5 bg-zinc-900/60 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]"
       >
         <div className="space-y-4">
           <p className="text-[11px] font-black uppercase tracking-[0.2em] text-zinc-500">Global Scorecard</p>
@@ -29,17 +33,17 @@ export function QualityPanel({ report }: { report: QualityReport }) {
               <p className="text-[10px] text-zinc-600 font-bold uppercase tracking-widest mb-1">INVEST Avg</p>
               <div className="flex items-baseline gap-1">
                 <p className="text-3xl font-black text-blue-400 tracking-tight drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]">
-                  {summary.avg_invest.toFixed(2)}
+                  {formatScore(summary.avg_invest)}
                 </p>
                 <span className="text-zinc-600 text-[14px] font-bold">/6.0</span>
               </div>
             </div>
-            <div className="w-px h-12 bg-zinc-800" />
+            <div className="quality-divider w-px h-12 bg-zinc-800" />
             <div>
               <p className="text-[10px] text-zinc-600 font-bold uppercase tracking-widest mb-1">ISO Avg</p>
               <div className="flex items-baseline gap-1">
                 <p className="text-3xl font-black text-blue-400 tracking-tight drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]">
-                  {summary.avg_iso.toFixed(2)}
+                  {formatScore(summary.avg_iso)}
                 </p>
                 <span className="text-zinc-600 text-[14px] font-bold">/5.0</span>
               </div>
@@ -72,7 +76,7 @@ export function QualityPanel({ report }: { report: QualityReport }) {
       {(report.ambiguity_findings?.length ?? 0) > 0 && (
         <motion.div 
           initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-          className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-6 shadow-[inset_0_1px_4px_rgba(245,158,11,0.05)]"
+          className="quality-ambiguity rounded-xl border border-amber-500/20 bg-amber-500/5 p-6 shadow-[inset_0_1px_4px_rgba(245,158,11,0.05)]"
         >
           <div className="flex items-center gap-2.5 mb-5">
             <AlertTriangle className="w-5 h-5 text-amber-500 drop-shadow-[0_0_8px_rgba(245,158,11,0.6)]" />
@@ -82,7 +86,7 @@ export function QualityPanel({ report }: { report: QualityReport }) {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {report.ambiguity_findings?.map((amb, idx) => (
-              <div key={idx} className="rounded-xl border border-amber-500/20 bg-zinc-950/60 p-4 space-y-3 shadow-inner">
+              <div key={idx} className="quality-ambiguity-card rounded-xl border border-amber-500/20 bg-zinc-950/60 p-4 space-y-3 shadow-inner">
                 <span className="text-[10px] font-mono font-bold text-amber-500/60 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/10">
                   {amb.story_id}
                 </span>
@@ -104,10 +108,10 @@ export function QualityPanel({ report }: { report: QualityReport }) {
           <ShieldAlert className="w-4 h-4 text-blue-400" /> Story Breakdown
         </h3>
         
-        <div className="rounded-xl border border-white/5 bg-zinc-900/40 overflow-hidden shadow-sm">
+        <div className="quality-table rounded-xl border border-white/5 bg-zinc-900/40 overflow-hidden shadow-sm">
           <table className="w-full text-left">
             <thead>
-              <tr className="border-b border-white/5 bg-zinc-900/60">
+              <tr className="quality-table-head border-b border-white/5 bg-zinc-900/60">
                 <th className="px-5 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">Story ID</th>
                 <th className="px-5 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">Status</th>
                 <th className="px-5 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500 text-center">INVEST</th>
@@ -142,12 +146,12 @@ export function QualityPanel({ report }: { report: QualityReport }) {
                     </td>
                     <td className="px-5 py-4 text-center align-top w-20">
                       <p className="text-[14px] font-black text-zinc-200">
-                        {getInvestScore(sq).toFixed(1)}
+                        {formatScore(getInvestScore(sq))}
                       </p>
                     </td>
                     <td className="px-5 py-4 text-center align-top w-20">
                       <p className="text-[14px] font-black text-zinc-200">
-                        {getIsoScore(sq).toFixed(1)}
+                        {formatScore(getIsoScore(sq))}
                       </p>
                     </td>
                     <td className="px-5 py-4 align-top">

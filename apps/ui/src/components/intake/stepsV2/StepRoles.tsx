@@ -76,7 +76,7 @@ export function StepRoles({ data, domain, onChange }: Props) {
       <StepCard accent title="Users & Roles" hint="Who will use this system? These become system personas for user stories.">
 
         {!domain && (
-          <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm bg-warning-bg border border-warning/20">
+          <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-xl bg-warning-bg border border-warning/20">
             <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />
             <span className="text-warning">Select a domain first — role suggestions will load automatically.</span>
           </div>
@@ -85,7 +85,7 @@ export function StepRoles({ data, domain, onChange }: Props) {
         {advisory && (
           <div className="flex items-start gap-2 rounded-lg px-3 py-2.5 bg-accent-bg/50 border border-accent/20">
             <AlertTriangle className="w-3.5 h-3.5 text-accent shrink-0 mt-0.5" />
-            <p className="text-[11px] text-accent/90 leading-relaxed">{advisory}</p>
+            <p className="text-xl text-accent/90 leading-relaxed">{advisory}</p>
           </div>
         )}
 
@@ -97,7 +97,7 @@ export function StepRoles({ data, domain, onChange }: Props) {
                 return (
                   <button key={role} type="button"
                     onClick={() => onChange({ ...data, selected: toggleArr(data.selected, role) })}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xl font-medium border transition-all cursor-pointer ${
                       sel
                         ? "bg-accent-solid border-accent text-white"
                         : "bg-card border-border-default/50 text-text-3 hover:border-accent/40 hover:text-text-2 hover:bg-card-hover"
@@ -117,11 +117,11 @@ export function StepRoles({ data, domain, onChange }: Props) {
           <div className="flex gap-2">
             <input type="text" value={customInput} onChange={e => setCustomInput(e.target.value)}
               placeholder="e.g. Billing Coordinator, Field Agent..."
-              className="flex-1 rounded-lg px-4 py-2.5 text-sm bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
+              className="flex-1 rounded-lg px-4 py-2.5 text-2xl bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
               onKeyDown={e => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addCustom(customInput); } }}
             />
             <button type="button" onClick={() => addCustom(customInput)} disabled={!customInput.trim()}
-              className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-semibold border transition-all disabled:opacity-40 disabled:bg-chip disabled:border-border-default disabled:text-text-4 bg-accent-solid border-accent text-white hover:brightness-110 cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-2xl font-semibold border transition-all disabled:opacity-40 disabled:bg-chip disabled:border-border-default disabled:text-text-4 bg-accent-solid border-accent text-white hover:brightness-110 cursor-pointer"
               style={customInput.trim() ? { boxShadow: "0 0 16px var(--btn-glow)" } : undefined}
             >
               <Plus className="w-4 h-4" /> Add
@@ -130,7 +130,7 @@ export function StepRoles({ data, domain, onChange }: Props) {
           {data.custom.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-2">
               {data.custom.map(r => (
-                <span key={r} className="flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full text-[11px] font-medium border bg-accent-bg border-accent/40 text-accent">
+                <span key={r} className="flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full text-xl font-medium border bg-accent-bg border-accent/40 text-accent">
                   {r}
                   <button type="button" onClick={() => removeCustom(r)} className="ml-0.5 rounded-full w-4 h-4 flex items-center justify-center hover:bg-danger/20 hover:text-danger transition-colors cursor-pointer">
                     <X className="w-2.5 h-2.5" />
@@ -147,7 +147,7 @@ export function StepRoles({ data, domain, onChange }: Props) {
             ? <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
             : <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />
           }
-          <span className={`text-xs ${totalSelected >= 2 ? "text-text-4" : "text-warning"}`}>
+          <span className={`text-xl ${totalSelected >= 2 ? "text-text-4" : "text-warning"}`}>
             {totalSelected === 0 && "No roles selected yet"}
             {totalSelected === 1 && "1 role selected — consider adding more for richer stories"}
             {totalSelected >= 2 && `${totalSelected} roles selected`}
@@ -157,7 +157,7 @@ export function StepRoles({ data, domain, onChange }: Props) {
         {rolesIdle && inlineRoleHints.length > 0 && (
           <div className="rounded-lg border border-warning/25 bg-warning-bg/20 px-3 py-2 space-y-1">
             {inlineRoleHints.map((hint) => (
-              <p key={hint} className="text-[11px] leading-relaxed text-warning">{hint}</p>
+              <p key={hint} className="text-xl leading-relaxed text-warning">{hint}</p>
             ))}
           </div>
         )}

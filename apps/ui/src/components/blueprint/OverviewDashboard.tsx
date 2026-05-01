@@ -114,8 +114,11 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
   const artifactCount = data.artifacts.length;
   const rawScore      = data.qualityScore ?? 0;
   const qPct          = normalizeScore(rawScore);  // Always 0-100
-  const domain        = data.meta.domain || "Generic";
-  const domainConfig  = getDomainConfig(data.meta.domain || undefined);
+  const briefDomain = (data.brief as Record<string, unknown> | null)?.domain as string | undefined;
+  const briefDomainHint = (data.brief as Record<string, unknown> | null)?.domain_hint as string | undefined;
+  const domainValue = (data.meta.domain ?? briefDomain ?? briefDomainHint ?? "").toLowerCase();
+  const domain        = domainValue || "Generic";
+  const domainConfig  = getDomainConfig(domainValue || undefined);
   const domainLabel   = domainConfig ? `${domainConfig.emoji} ${domainConfig.label}` : domain.toUpperCase();
   const iters         = data.iterNo;
   
@@ -154,11 +157,11 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
         backgroundImage: "radial-gradient(circle, rgba(255,255,255,0.02) 1px, transparent 1px)", 
         backgroundSize: "24px 24px",
       }} />
-      <div className="max-w-[1440px] mx-auto px-8 pt-8 pb-32 space-y-5">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-24 sm:pb-32 space-y-5">
 
         {/* â€” HERO HEADER â€” */}
         <motion.div variants={itemVars}>
-          <div className="relative rounded-2xl overflow-hidden border border-zinc-800/50 bg-zinc-900/50 backdrop-blur-sm px-8 py-6 shadow-[0_1px_0_rgba(255,255,255,0.04)]">
+            <div className="relative rounded-2xl overflow-hidden border border-zinc-800/50 bg-zinc-900/50 backdrop-blur-sm px-9 py-7 shadow-[0_1px_0_rgba(255,255,255,0.04)]">
             {/* Top gradient bar + Glow halo underneath */}
             <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-blue-400 via-blue-500 to-emerald-400 opacity-80" 
                  style={{ boxShadow: "0 1px 20px rgba(59,130,246,0.15)" }} />
@@ -168,17 +171,17 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
             <div className="relative z-10 flex flex-col md:flex-row md:items-start justify-between gap-6">
               <div>
                 <div className="flex items-center gap-2.5 mb-3.5">
-                  <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-500/10 border border-blue-500/20">
-                    <span className="text-[9px] font-black uppercase tracking-[0.2em] text-blue-400">AIMARES</span>
+                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-500/10 border border-blue-500/20">
+                    <span className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400">AIMARES</span>
                   </div>
                   <span className="text-zinc-700 font-black">&rsaquo;</span>
-                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">{domainLabel}</span>
+                  <span className="text-[11px] font-black uppercase tracking-[0.2em] text-zinc-400">{domainLabel}</span>
                 </div>
                 {/* Title */}
-                <h2 className="text-[28px] font-black text-white tracking-tight leading-none drop-shadow-sm">
+                <h2 className="text-[32px] font-black text-white tracking-tight leading-none drop-shadow-sm">
                   {projectTitle}
                 </h2>
-                <p className="text-[13px] text-zinc-500 mt-2 flex items-center gap-1.5">
+                <p className="text-[14px] text-zinc-500 mt-2.5 flex items-center gap-1.5">
                   <Sparkles className="w-3 h-3 text-blue-500" />
                   <span className="text-blue-400 font-bold">
                     {iters} iteration{iters !== 1 ? "s" : ""}
@@ -202,7 +205,7 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
         </motion.div>
 
         {/* —— METRIC CARDS (6 bento) —— */}
-        <motion.div variants={itemVars} className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+        <motion.div variants={itemVars} className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-5">
           {metrics.map((m) => {
             const Icon = m.icon;
             return (
@@ -210,7 +213,7 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
                 key={m.label}
                 onClick={() => onSelectModule?.(m.moduleId)}
                 whileHover={{ y: -4, transition: { duration: 0.2 } }}
-                className={`group relative flex flex-col justify-between h-[104px] px-5 py-4 rounded-xl bg-zinc-900/40 backdrop-blur-xl border border-white/5 border-l-2 shadow-lg hover:shadow-2xl hover:bg-zinc-800/60 hover:border-white/10 transition-all duration-300 ${m.leftBorder} text-left overflow-hidden ring-1 ring-inset ring-white/5 cursor-pointer`}
+                className={`group relative flex flex-col justify-between h-[122px] px-6 py-5 rounded-xl bg-zinc-900/40 backdrop-blur-xl border border-white/5 border-l-2 shadow-lg hover:shadow-2xl hover:bg-zinc-800/60 hover:border-white/10 transition-all duration-300 ${m.leftBorder} text-left overflow-hidden ring-1 ring-inset ring-white/5 cursor-pointer`}
               >
                 {/* Subtle inner gradient & glow */}
                 <div className="absolute inset-0 bg-gradient-to-br from-white/[0.04] to-transparent pointer-events-none rounded-xl" />
@@ -218,13 +221,13 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
                 
                 {/* Top row */}
                 <div className="flex items-start justify-between gap-1 relative z-10 w-full">
-                  <span className="text-[10px] font-black uppercase tracking-[0.15em] text-zinc-400 leading-tight group-hover:text-zinc-200 transition-colors">{m.label}</span>
+                  <span className="text-[11px] font-black uppercase tracking-[0.15em] text-zinc-400 leading-tight group-hover:text-zinc-200 transition-colors">{m.label}</span>
                   <div className="relative">
-                     <Icon className={`w-4 h-4 shrink-0 transition-transform duration-300 group-hover:scale-110 drop-shadow-md ${m.iconColor}`} />
+                     <Icon className={`w-4.5 h-4.5 shrink-0 transition-transform duration-300 group-hover:scale-110 drop-shadow-md ${m.iconColor}`} />
                   </div>
                 </div>
                 {/* Value - Animated CountUp */}
-                <div className="relative z-10 text-[36px] font-black text-transparent bg-clip-text bg-gradient-to-b from-white to-zinc-400 tracking-tight tabular-nums leading-none">
+                <div className="relative z-10 text-[40px] font-black text-transparent bg-clip-text bg-gradient-to-b from-white to-zinc-400 tracking-tight tabular-nums leading-none">
                   <AnimatedNumber value={m.value} />
                 </div>
               </motion.button>
@@ -257,31 +260,7 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
               </div>
             </div>
 
-            {/* Progress bar Ã¢â‚¬â€ simplified single-line benchmark */}
-            <div className="mt-5 space-y-2">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-zinc-500">Specification Coherence</span>
-                <span className={`font-black tabular-nums ${healthStatus.color}`}>
-                  {qPct}% <span className="text-zinc-600 font-medium">/ 80% target</span>
-                </span>
-              </div>
-              {/* Track with target marker at 80% */}
-              <div className="relative h-2 rounded-full bg-zinc-800/80 overflow-hidden">
-                {/* target reference line */}
-                <div className="absolute top-0 bottom-0 w-[1.5px] bg-emerald-500/40" style={{ left: "80%" }} />
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${qPct}%` }}
-                  transition={{ duration: 1.4, ease: "easeOut", delay: 0.3 }}
-                  className={`h-full rounded-full bg-gradient-to-r ${healthStatus.barColors}`}
-                />
-              </div>
-              <div className="flex items-center justify-between text-[9px] text-zinc-700">
-                <span className="font-mono">0%</span>
-                <span className="font-mono text-emerald-600/60">Target 80%</span>
-                <span className="font-mono">100%</span>
-              </div>
-            </div>
+            {/* Specification coherence bar removed per readability request */}
           </div>
 
           {/* Pipeline Panel - Slate-950 palette (unified) */}

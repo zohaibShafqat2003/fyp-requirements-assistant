@@ -24,7 +24,7 @@ export function ModeToggle({ mode, onChange }: Props) {
             key={value}
             type="button"
             onClick={() => onChange(value)}
-            className="relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all duration-200 cursor-pointer z-10"
+            className="relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-sm font-semibold transition-all duration-200 cursor-pointer z-10"
             style={{ color: active ? "#fff" : "var(--text-4)" }}
           >
             {active && (
@@ -35,7 +35,7 @@ export function ModeToggle({ mode, onChange }: Props) {
                 transition={{ type: "spring", stiffness: 380, damping: 30 }}
               />
             )}
-            <Icon className="w-3 h-3 relative z-10 shrink-0" />
+            <Icon className="w-4 h-4 relative z-10 shrink-0" />
             <span className="relative z-10 tracking-wide">{label}</span>
           </button>
         );

@@ -25,7 +25,7 @@ export function MultiSelectChips({ options, selected, onChange, max, className =
                         type="button"
                         onClick={() => toggle(value)}
                         disabled={maxed}
-                        className="px-3.5 py-1.5 rounded-lg text-sm font-medium border transition-all select-none"
+                        className="px-3.5 py-1.5 rounded-lg text-base font-medium border transition-all select-none"
                         style={active
                             ? { backgroundColor: "var(--chip-active-bg)", borderColor: "var(--chip-active-bd)", color: "#fff", boxShadow: `0 0 12px var(--btn-glow)` }
                             : maxed

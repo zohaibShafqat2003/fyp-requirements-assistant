@@ -16,16 +16,16 @@ export function DraftResumeBanner({ draftAge, onResume, onDismiss }: Props) {
                     <History className="w-4 h-4 text-text-3" />
                 </div>
                 <div>
-                    <p className="text-sm font-semibold text-text-1">
+                    <p className="text-base font-semibold text-text-1">
                         Unsaved draft found
                         {draftAge && <span className="font-normal text-text-4 ml-1.5">· {draftAge}</span>}
                     </p>
-                    <p className="text-[11px] mt-0.5 text-text-4">Resume where you left off, or start fresh.</p>
+                    <p className="text-sm mt-0.5 text-text-4">Resume where you left off, or start fresh.</p>
                 </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
                 <button type="button" onClick={onResume}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-white/10 hover:bg-white/15 transition-colors cursor-pointer">
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold text-white bg-white/10 hover:bg-white/15 transition-colors cursor-pointer">
                     Resume <ArrowRight className="w-3 h-3" />
                 </button>
                 <button type="button" onClick={onDismiss}
