@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import type { BlueprintData, RunMeta } from "@/types/blueprint";
+import type { ArtifactRef, BlueprintData, RunMeta } from "@/types/blueprint";
 import {
   fetchRunMeta,
   fetchComposeState,
@@ -21,18 +21,23 @@ interface UseBlueprintDataReturn {
 export function mapArtifactsWithUrls(
   rawArtifacts: Record<string, unknown>[],
   artifactUrls: Record<string, string>
-): Array<Record<string, unknown>> {
+): ArtifactRef[] {
   return rawArtifacts.map((a) => {
     const filename =
       (a as { filename?: string }).filename ??
       (a as { name?: string }).name ??
       "";
     const kind = (a as { kind?: string }).kind ?? "";
+    const sha256 = String((a as { sha256?: unknown }).sha256 ?? "");
+    const size_bytes = Number((a as { size_bytes?: unknown }).size_bytes ?? 0);
     return {
       ...(a as object),
+      kind,
       filename,
+      sha256,
+      size_bytes,
       url: artifactUrls[filename] ?? artifactUrls[kind] ?? undefined,
-    };
+    } as ArtifactRef;
   });
 }
 
@@ -97,7 +102,7 @@ export function useBlueprintData(
           (state.quality_report as BlueprintData["qualityReport"]) ?? null,
         gapReport:
           (state.gap_report as BlueprintData["gapReport"]) ?? null,
-        artifacts: artifacts as BlueprintData["artifacts"],
+        artifacts,
         loopHistory:
           (state.loop_history as BlueprintData["loopHistory"]) ?? [],
         qualityScore:

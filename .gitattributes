@@ -1,0 +1,8 @@
+apps/api/rag/build/**/*.json text eol=lf
+apps/api/rag/build/**/*.sha256 text eol=lf
+apps/api/rag/build/**/*.faiss binary
+apps/api/rag/build/**/*.parquet binary
+apps/api/rag/build/**/*.json text eol=lf
+apps/api/rag/build/**/*.sha256 text eol=lf
+apps/api/rag/build/**/*.faiss binary
+apps/api/rag/build/**/*.parquet binary

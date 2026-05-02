@@ -22,5 +22,8 @@ export const API_ROUTES = {
 } as const;
 
 export function withApiBase(apiBase: string, path: string): string {
-  return `${apiBase}${path}`;
+  const base = apiBase.trim().replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${base}${normalizedPath}`;
 }

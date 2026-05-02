@@ -1,5 +1,6 @@
 // apps/ui/src/components/blueprint/ArtifactGrid.tsx
 import type { ArtifactRef } from "@/types/blueprint";
+import type { LucideIcon } from "lucide-react";
 import { ArtifactCard } from "./ArtifactCard";
 import { BundleDownload } from "./BundleDownload";
 import { IntegrityBadge } from "./IntegrityBadge";
@@ -35,7 +36,7 @@ const GROUP_MAP: Record<string, GroupKey> = {
   checksums_txt:       "system",
 };
 
-const GROUP_META: Record<GroupKey, { label: string; description: string; Icon: React.ElementType; color: string }> = {
+const GROUP_META: Record<GroupKey, { label: string; description: string; Icon: LucideIcon; color: string }> = {
   documents: {
     label: "Deliverable Documents",
     description: "Human-readable output files for stakeholders",

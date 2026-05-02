@@ -1,0 +1,85 @@
+{
+  "build_fingerprint": {
+    "config_fingerprint": "44c8526feb067f51",
+    "git_sha": "7ee576d49a1e"
+  },
+  "built_at_utc": "2026-04-15T01:17:58.814408+00:00",
+  "chunking": {
+    "chunk_size": 512,
+    "overlap": 50,
+    "splitter": "story-level"
+  },
+  "corpus": {
+    "domains": [
+      "ecommerce"
+    ],
+    "quality": {
+      "avg_completeness_score": 1.0,
+      "by_source_quality": {
+        "rich": 3,
+        "thin": 0
+      },
+      "by_tier": {
+        "gold": 0,
+        "silver": 3
+      }
+    },
+    "source_identity": "c04f53e328b6b3acec9e5d0678d2dcdf",
+    "total_chunks": 3
+  },
+  "domain": "ecommerce",
+  "embedding": {
+    "backend": "sentence-transformers",
+    "batch_size": 64,
+    "dims": 384,
+    "model": "sentence-transformers/all-MiniLM-L6-v2",
+    "normalize": true
+  },
+  "faiss": {
+    "index_type": "FlatIP",
+    "params": {
+      "k_default": 10
+    }
+  },
+  "files": {
+    "manifest.json": {
+      "bytes": 1890,
+      "filename": "manifest.json",
+      "sha256": "a81393d196030e77ca00f2f5bcb6ab019356485d1f6d7b377c089b36dc076972"
+    },
+    "meta.parquet": {
+      "bytes": 28650,
+      "filename": "meta.parquet",
+      "sha256": "ca91d0445b5db7022e409b35143bfc238a493ea1e15cdf6dd4b3d006da07f62a"
+    },
+    "vectors.faiss": {
+      "bytes": 4653,
+      "filename": "vectors.faiss",
+      "sha256": "c314069da229aecb55a710ee887377980dbe4335589ceeb1677053e79a88e63f"
+    }
+  },
+  "glossary_version": "1.1.0",
+  "grounding": {
+    "evidence_contract": "story-level chunks with content_hash",
+    "metadata_fields": [
+      "content_hash",
+      "quality_tier",
+      "quality_weight",
+      "grounding_ready"
+    ]
+  },
+  "index_version": "20260415-011727",
+  "provenance": {
+    "builder": "FaissIndexBuilder",
+    "builder_version": "1.0.0",
+    "command": "build(domain=ecommerce, index_version=20260415-011727)"
+  },
+  "ranking": {
+    "quality_weight_formula": "final_score = retrieval_score * quality_weight",
+    "weights": {
+      "gold": 1.0,
+      "silver": 0.88
+    }
+  },
+  "schema_version": "rag-manifest/v1"
+}
