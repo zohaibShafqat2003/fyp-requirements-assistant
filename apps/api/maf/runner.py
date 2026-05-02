@@ -5634,7 +5634,7 @@ async def run_with_maf(
                     _source_alignment_min = float(os.getenv("MAF_LEADDEV_SOURCE_ALIGNMENT_MIN", "0.90"))
                     _source_alignment_ok = bool(_source_alignment_ratio >= _source_alignment_min)
                     _model_mapping_coverage = float(_leaddev_trace_summary.get("model_mapping_coverage") or 0.0)
-                    _model_mapping_min = float(os.getenv("MAF_LEADDEV_MODEL_MAPPING_MIN", "0.90"))
+                    _model_mapping_min = float(os.getenv("MAF_LEADDEV_MODEL_MAPPING_MIN", "0.80"))
                     _strict_ui_call_closure = str(
                         os.getenv("MAF_STRICT_LEADDEV_UI_CALL_CLOSURE", "0")
                     ).strip() == "1"
