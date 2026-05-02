@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+API_PREFIX = "/api/v1"
+
 RESOURCE_TO_MODEL_MAP = {
     "appointments": ["Appointment"],
     "patients": ["Patient"],
@@ -29,18 +31,18 @@ RESOURCE_TO_MODEL_MAP = {
 }
 
 UI_API_ALIAS_MAP = {
-    "/v1/audit/logs": "/v1/audit-logs",
-    "/v1/audit/logs/verify": "/v1/audit-logs/verify",
-    "/v1/audit/logs/query": "/v1/audit-logs/query",
-    "/v1/billing/invoices/generate": "/v1/invoices",
-    "/v1/billing/payments/process": "/v1/payments",
-    "/v1/billing/claims/{id}/reconcile": "/v1/insurance-claims/{id}/reconcile",
-    "/v1/labs/results/{id}": "/v1/lab-results/{id}",
-    "/v1/labs/results/{id}/release": "/v1/lab-results/{id}/release",
-    "/v1/labs/critical-alerts/{id}/acknowledge": "/v1/critical-alerts/{id}/acknowledge",
-    "/v1/surgery/theatre-slots": "/v1/surgery-cases/theatre-slots",
-    "/v1/surgery/pre-op-checklists/{id}/complete": "/v1/pre-op-checklists/{id}/complete",
-    "/v1/surgery/post-op-handoffs/{id}": "/v1/post-op-handoffs/{id}",
+    "/api/v1/audit/logs": "/api/v1/audit-logs",
+    "/api/v1/audit/logs/verify": "/api/v1/audit-logs/verify",
+    "/api/v1/audit/logs/query": "/api/v1/audit-logs/query",
+    "/api/v1/billing/invoices/generate": "/api/v1/invoices",
+    "/api/v1/billing/payments/process": "/api/v1/payments",
+    "/api/v1/billing/claims/{id}/reconcile": "/api/v1/insurance-claims/{id}/reconcile",
+    "/api/v1/labs/results/{id}": "/api/v1/lab-results/{id}",
+    "/api/v1/labs/results/{id}/release": "/api/v1/lab-results/{id}/release",
+    "/api/v1/labs/critical-alerts/{id}/acknowledge": "/api/v1/critical-alerts/{id}/acknowledge",
+    "/api/v1/surgery/theatre-slots": "/api/v1/surgery-cases/theatre-slots",
+    "/api/v1/surgery/pre-op-checklists/{id}/complete": "/api/v1/pre-op-checklists/{id}/complete",
+    "/api/v1/surgery/post-op-handoffs/{id}": "/api/v1/post-op-handoffs/{id}",
 }
 
 
@@ -72,12 +74,30 @@ def canonicalize_resource_name(resource: str) -> str:
 
 
 def normalize_path(path: str) -> str:
-    clean = str(path or "").strip().split("?", 1)[0]
+    clean = str(path or "").strip().split("?", 1)[0].strip()
+
+    if not clean:
+        clean = "/"
+
     if not clean.startswith("/"):
         clean = "/" + clean
-    if not clean.startswith("/v1/"):
-        clean = "/v1" + clean
-    clean = clean.rstrip("/")
+
+    clean = re.sub(r"/+", "/", clean)
+
+    # Normalize broken or duplicate version prefixes.
+    # /v1/api/v1/patients     -> /api/v1/patients
+    # /api/v1/v1/patients     -> /api/v1/patients
+    # /api/v1/api/v1/patients -> /api/v1/patients
+    # /v1/patients            -> /api/v1/patients
+    clean = re.sub(r"^/v1/api/v1(?=/|$)", API_PREFIX, clean)
+    clean = re.sub(r"^/api/v1/v1(?=/|$)", API_PREFIX, clean)
+    clean = re.sub(r"^/api/v1/api/v1(?=/|$)", API_PREFIX, clean)
+    clean = re.sub(r"^/v1(?=/|$)", API_PREFIX, clean)
+
+    if not clean.startswith(API_PREFIX + "/") and clean != API_PREFIX:
+        clean = API_PREFIX + clean
+
+    clean = clean.rstrip("/") or API_PREFIX
     clean = re.sub(r"\{[^/]+\}", "{id}", clean)
     return clean
 
@@ -93,9 +113,16 @@ def resolve_ui_api_alias(path: str) -> str:
 def infer_resource_from_path(path: str) -> str:
     norm = normalize_path(path)
     parts = [p for p in norm.split("/") if p]
-    if len(parts) < 2:
-        return ""
-    return canonicalize_resource_name(parts[1])
+
+    # Canonical path is /api/v1/{resource}
+    if len(parts) >= 3 and parts[0] == "api" and parts[1] == "v1":
+        return canonicalize_resource_name(parts[2])
+
+    # Backward-compatible fallback.
+    if len(parts) >= 2 and parts[0] == "v1":
+        return canonicalize_resource_name(parts[1])
+
+    return ""
 
 
 def endpoint_label(endpoint: dict[str, Any]) -> str:
