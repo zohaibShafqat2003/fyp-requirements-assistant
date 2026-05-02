@@ -98,7 +98,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
 
           const completed = useStitchStore.getState().jobs[pioneer];
           if (completed?.status === "complete" && completed.imgUrl) {
-            masterAnchorUrl = completed.imgUrl;
+            masterAnchorUrl = completed.imgUrl ?? undefined;
             console.log(`[Stitch Bulk] Master Anchor established from pioneer ${pioneer}`);
           }
         } else {
@@ -118,7 +118,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
           const finished = Object.entries(useStitchStore.getState().jobs)
             .find(([name, state]) => selectedNames.includes(name) && state.status === "complete" && state.imgUrl);
           if (finished) {
-            masterAnchorUrl = finished[1].imgUrl;
+            masterAnchorUrl = finished[1].imgUrl ?? undefined;
             console.log(`[Stitch Bulk] Master Anchor established from ${finished[0]}`);
           }
         }
@@ -167,7 +167,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
         const finished = Object.entries(useStitchStore.getState().jobs)
           .find(([name, state]) => selectedNames.includes(name) && state.status === "complete" && state.imgUrl);
         if (finished) {
-          masterAnchorUrl = finished[1].imgUrl!;
+          masterAnchorUrl = finished[1].imgUrl ?? undefined;
           console.log(`[Stitch Bulk] Master Anchor established from ${finished[0]}`);
         }
       }

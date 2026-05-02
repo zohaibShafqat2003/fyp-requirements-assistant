@@ -4,6 +4,7 @@
 
 import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import type { LucideIcon } from "lucide-react";
 import {
   Shield, Zap, Activity, AlertTriangle, Lightbulb, Database, FileCheck,
   ChevronDown, ChevronUp,
@@ -14,7 +15,7 @@ import { CompletenessMeter } from "@/components/common/CompletenessMeter";
 
 interface Props { intake: IntakeV2; }
 
-const CATEGORY_META: Record<string, { icon: React.ElementType; label: string; color: string }> = {
+const CATEGORY_META: Record<string, { icon: LucideIcon; label: string; color: string }> = {
   security:    { icon: Shield,        label: "Security",     color: "var(--accent)"   },
   performance: { icon: Zap,           label: "Performance",  color: "#f59e0b"          },
   reliability: { icon: Activity,      label: "Reliability",  color: "#06b6d4"          },
@@ -79,7 +80,7 @@ function ConsequenceCard({
 
 // ── Section (collapsible) ────────────────────────────────────────────────────
 function Section({ title, Icon, color, children, defaultOpen = true }: {
-  title: string; Icon?: React.ElementType; color: string; children: React.ReactNode; defaultOpen?: boolean;
+  title: string; Icon?: LucideIcon; color: string; children: React.ReactNode; defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const count = Array.isArray(children) ? children.length : 1;

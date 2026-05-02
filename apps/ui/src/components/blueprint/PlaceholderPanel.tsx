@@ -66,6 +66,14 @@ const MODULE_INFO: Record<ModuleId, ModuleInfo> = {
     icon: <Package className="w-8 h-8" />,
     color: "text-rose-400",
   },
+  prototype: {
+    title: "Prototype Preview",
+    subtitle:
+      "Interactive generated prototype preview assembled from UI screens and linked requirements.",
+    phase: "Phase 7",
+    icon: <Monitor className="w-8 h-8" />,
+    color: "text-cyan-400",
+  },
   traceability: {
     title: "Traceability Graph",
     subtitle:
