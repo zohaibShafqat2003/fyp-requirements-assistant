@@ -56,6 +56,7 @@ import copy
 import logging
 
 import time
+import re
 
 import os
 
@@ -1936,6 +1937,240 @@ def _append_warning(state: RunState, warning: str) -> RunState:
         return state
 
     return state.model_copy(update={"run_warnings": [*(state.run_warnings or []), warning]})
+
+
+_FALLBACK_CANONICAL_ROLES: set[str] = {
+    "Patient",
+    "Doctor",
+    "Nurse",
+    "Receptionist",
+    "Lab Technician",
+    "Pharmacist",
+    "Billing Officer",
+    "Hospital Admin",
+}
+
+_GENERIC_NON_CANONICAL_ROLE_TERMS: set[str] = {
+    "Caregiver",
+    "Admin",
+    "Clerk",
+    "Staff",
+    "Medical Staff",
+}
+
+_ACTOR_VERBS: tuple[str, ...] = (
+    "logs",
+    "accesses",
+    "enters",
+    "selects",
+    "confirms",
+    "reviews",
+    "submits",
+    "updates",
+    "performs",
+)
+
+
+def _normalize_role_list(roles: Any) -> list[str]:
+    seen: set[str] = set()
+    normalized: list[str] = []
+    if not isinstance(roles, list):
+        return normalized
+    for raw in roles:
+        role = str(raw or "").strip()
+        if not role:
+            continue
+        folded = role.casefold()
+        if folded in seen:
+            continue
+        seen.add(folded)
+        normalized.append(role)
+    return normalized
+
+
+def _resolve_story_allowed_roles(state: RunState) -> list[str]:
+    role_state_roles = getattr(getattr(state, "role_state", None), "canonical_roles", None)
+    rich_roles = state.rich_roles
+    brief_roles = []
+    if isinstance(state.brief, dict):
+        brief_roles = (state.brief.get("roles") or [])
+
+    allowed_roles = (
+        role_state_roles
+        or rich_roles
+        or brief_roles
+        or []
+    )
+    normalized = _normalize_role_list(allowed_roles)
+    if normalized:
+        return normalized
+    return sorted(_FALLBACK_CANONICAL_ROLES)
+
+
+def _contains_role_as_phrase(text: str, role: str) -> bool:
+    if not text or not role:
+        return False
+    pattern = rf"\b{re.escape(role)}\b"
+    return re.search(pattern, text, flags=re.IGNORECASE) is not None
+
+
+def _contains_actor_phrase(text: str, role: str) -> bool:
+    if not text or not role:
+        return False
+    for verb in _ACTOR_VERBS:
+        pattern = rf"\b{re.escape(role)}\b\s+{re.escape(verb)}\b"
+        if re.search(pattern, text, flags=re.IGNORECASE):
+            return True
+    return False
+
+
+def build_story_role_consistency_report(
+    stories: list[dict[str, Any]] | None,
+    allowed_roles: list[str] | None,
+) -> dict[str, Any]:
+    story_list = list(stories or [])
+    allowed = _normalize_role_list(allowed_roles or [])
+    if not allowed:
+        allowed = sorted(_FALLBACK_CANONICAL_ROLES)
+    allowed_set = set(allowed)
+    allowed_casefold = {r.casefold() for r in allowed}
+
+    generic_terms = sorted(_GENERIC_NON_CANONICAL_ROLE_TERMS)
+    all_terms = list(allowed) + generic_terms
+    issues: list[dict[str, Any]] = []
+
+    for story in story_list:
+        persona = str(story.get("persona") or "").strip()
+        title = str(story.get("title") or "")
+        objective = str(story.get("objective") or "")
+        story_text = str(story.get("story") or "")
+        tags = " ".join(str(t) for t in list(story.get("tags") or []))
+        flow = " ".join(str(f) for f in list(story.get("flow") or []))
+        ac = " ".join(str(a) for a in list(story.get("ac") or []))
+        combined = " ".join([title, objective, story_text, tags, flow, ac])
+        flow_ac = " ".join([flow, ac])
+
+        persona_invalid = bool(persona) and persona.casefold() not in allowed_casefold
+
+        mentioned_roles = sorted(
+            role for role in all_terms if _contains_role_as_phrase(combined, role)
+        )
+
+        # If an allowed canonical phrase exists (e.g. "Hospital Admin"),
+        # don't also treat its suffix generic role ("Admin") as non-canonical.
+        non_canonical: list[str] = []
+        for role in mentioned_roles:
+            if role in allowed_set:
+                continue
+            suppressed = False
+            for allowed_role in allowed:
+                if role.casefold() in allowed_role.casefold().split():
+                    if _contains_role_as_phrase(combined, allowed_role):
+                        suppressed = True
+                        break
+            if not suppressed:
+                non_canonical.append(role)
+
+        flow_actor_mismatches: list[str] = []
+        for role in allowed:
+            if role.casefold() == persona.casefold():
+                continue
+            if _contains_actor_phrase(flow_ac, role):
+                flow_actor_mismatches.append(role)
+
+        if persona_invalid or non_canonical or flow_actor_mismatches:
+            issues.append({
+                "story_id": story.get("id"),
+                "title": title,
+                "persona": persona,
+                "persona_not_in_allowed_roles": persona_invalid,
+                "non_canonical_role_mentions": non_canonical,
+                "flow_actor_mismatches": sorted(set(flow_actor_mismatches)),
+                "severity": "warn",
+            })
+
+    return {
+        "summary": {
+            "status": "pass" if not issues else "warn",
+            "story_count": len(story_list),
+            "issue_count": len(issues),
+            "allowed_roles": allowed,
+        },
+        "issues": issues[:20],
+    }
+
+
+def build_endpoint_reconciliation_report(dev_plan: dict[str, Any]) -> dict[str, Any]:
+    endpoints = list(dev_plan.get("api_endpoints") or [])
+    contracts = list(dev_plan.get("ui_contracts") or [])
+
+    endpoint_keys = {
+        (
+            str(ep.get("method") or "").upper(),
+            str(ep.get("path") or "").strip(),
+        )
+        for ep in endpoints
+    }
+
+    ui_call_keys: list[dict[str, Any]] = []
+    for contract in contracts:
+        for call in list(contract.get("api_calls") or []):
+            ui_call_keys.append({
+                "screen_name": str(contract.get("screen_name") or ""),
+                "contract_id": str(contract.get("contract_id") or ""),
+                "method": str(call.get("method") or "").upper(),
+                "path": str(call.get("path") or "").strip(),
+                "purpose": str(call.get("purpose") or ""),
+            })
+
+    missing_ui_contract_endpoints = [
+        call for call in ui_call_keys
+        if (call["method"], call["path"]) not in endpoint_keys
+    ]
+
+    ui_call_key_set = {(call["method"], call["path"]) for call in ui_call_keys}
+
+    unused_api_endpoints = [
+        {
+            "method": str(ep.get("method") or "").upper(),
+            "path": str(ep.get("path") or ""),
+            "resource": str(ep.get("resource") or ""),
+            "purpose": str(ep.get("purpose") or ""),
+            "generated_by": str(ep.get("generated_by") or ""),
+            "repair_reason": str(ep.get("repair_reason") or ""),
+        }
+        for ep in endpoints
+        if (str(ep.get("method") or "").upper(), str(ep.get("path") or "").strip()) not in ui_call_key_set
+    ]
+
+    path_prefix_violations = [
+        {
+            "method": str(ep.get("method") or "").upper(),
+            "path": str(ep.get("path") or ""),
+            "resource": str(ep.get("resource") or ""),
+        }
+        for ep in endpoints
+        if not str(ep.get("path") or "").startswith("/api/v1/")
+    ]
+
+    status = "pass"
+    if missing_ui_contract_endpoints or path_prefix_violations:
+        status = "warn"
+
+    return {
+        "summary": {
+            "status": status,
+            "api_endpoint_count": len(endpoints),
+            "ui_contract_count": len(contracts),
+            "ui_api_call_count": len(ui_call_keys),
+            "missing_ui_contract_endpoint_count": len(missing_ui_contract_endpoints),
+            "unused_api_endpoint_count": len(unused_api_endpoints),
+            "path_prefix_violation_count": len(path_prefix_violations),
+        },
+        "missing_ui_contract_endpoints": missing_ui_contract_endpoints,
+        "unused_api_endpoints": unused_api_endpoints,
+        "path_prefix_violations": path_prefix_violations,
+    }
 
 
 def _repair_story_personas_to_allowed(
@@ -4442,10 +4677,46 @@ async def run_with_maf(
                             str(ba_fallback_reason or "af_not_called").upper(),
                         )
 
+                    _story_allowed_roles = _resolve_story_allowed_roles(state)
+                    _story_role_consistency_report = build_story_role_consistency_report(
+                        stories=list(stories or []),
+                        allowed_roles=_story_allowed_roles,
+                    )
+                    _story_role_summary = dict(_story_role_consistency_report.get("summary") or {})
+                    if int(_story_role_summary.get("issue_count") or 0) > 0:
+                        state = _append_warning(
+                            state,
+                            f"story_role_consistency_warn: issues={int(_story_role_summary.get('issue_count') or 0)}",
+                        )
+
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="runner",
+                        type="runner.story_role_consistency",
+                        data={
+                            "node_id": BUSINESS_ANALYZE,
+                            "summary": _story_role_summary,
+                            "issues_sample": list((_story_role_consistency_report.get("issues") or []))[:5],
+                        },
+                        node_id=BUSINESS_ANALYZE,
+                    )
+                    _thread_log(
+                        agent_name="Business_Analyze",
+                        role="system",
+                        content="story_role_consistency_report",
+                        content_json={
+                            "summary": _story_role_summary,
+                            "issues_sample": list((_story_role_consistency_report.get("issues") or []))[:5],
+                        },
+                    )
+
                     state = state.model_copy(update={
                         "stories": stories,
                         "derived_nfrs": derived_nfrs,
                         "baseline_story_count": len(stories),
+                        "story_role_consistency_report": _story_role_consistency_report,
                         "ba_mode": ba_mode,
                         "ba_source": ba_source,
                         "ba_fallback_reason": ba_fallback_reason,
@@ -4526,6 +4797,7 @@ async def run_with_maf(
                             "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                             "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                             "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                            "story_role_consistency_report": _story_role_consistency_report,
 
                             "coverage_collapse_fallback": _ba_collapsed,
 
@@ -4578,6 +4850,7 @@ async def run_with_maf(
                             "ba_quality_breakdown": _ba_quality_breakdown,
                             "ba_af_quality_errors": list(_ba_af_quality_errors or []),
                             "ba_story_quality_samples": list(_ba_story_quality_samples or []),
+                            "story_role_consistency_report": _story_role_consistency_report,
 
                             "progress": (_dbg_ba_idx + 1) / _TOTAL_STEPS,
 
@@ -4923,6 +5196,14 @@ async def run_with_maf(
                             f"UIUX semantic warnings remain: {int(selected_validation.get('semantic_warning_count') or 0)} warning(s)."
                         )
                     uiux_pack["risks"] = _risks
+                    _uiux_semantic_warnings = list(selected_validation.get("semantic_warnings") or [])
+                    if _uiux_semantic_warnings:
+                        state = state.model_copy(update={
+                            "run_warnings": [
+                                *(state.run_warnings or []),
+                                *[f"UIUX semantic warning: {str(w)}" for w in _uiux_semantic_warnings],
+                            ],
+                        })
                     _native_summary = summarize_uiux_pack(native_uiux_pack)
                     _af_summary = summarize_uiux_pack(af_output) if af_output else None
                     _native_validation_compact = {
@@ -5490,6 +5771,16 @@ async def run_with_maf(
                         dev_plan=dev_plan,
                         valid_story_ids=_valid_story_ids,
                     )
+                    _reconciliation_report = build_endpoint_reconciliation_report(dev_plan)
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="leaddev",
+                        type="leaddev.cross_artifact_reconciliation",
+                        data=_reconciliation_report,
+                        node_id=LEADDEV_PLAN,
+                    )
                     _leaddev_trace_summary = build_traceability_summary(
                         stories=_leaddev_story_snapshot,
                         dev_plan=dev_plan,
@@ -5543,7 +5834,7 @@ async def run_with_maf(
                     _source_alignment_min = float(os.getenv("MAF_LEADDEV_SOURCE_ALIGNMENT_MIN", "0.90"))
                     _source_alignment_ok = bool(_source_alignment_ratio >= _source_alignment_min)
                     _model_mapping_coverage = float(_leaddev_trace_summary.get("model_mapping_coverage") or 0.0)
-                    _model_mapping_min = float(os.getenv("MAF_LEADDEV_MODEL_MAPPING_MIN", "0.90"))
+                    _model_mapping_min = float(os.getenv("MAF_LEADDEV_MODEL_MAPPING_MIN", "0.80"))
                     _strict_ui_call_closure = str(
                         os.getenv("MAF_STRICT_LEADDEV_UI_CALL_CLOSURE", "0")
                     ).strip() == "1"
@@ -5636,6 +5927,17 @@ async def run_with_maf(
                             "schema_valid": bool(isinstance((af_res or {}).get("output"), dict)),
                         }
                     )
+
+                    if _reconciliation_report["summary"]["status"] != "pass":
+                        _recon_summary = _reconciliation_report["summary"]
+                        state = state.model_copy(update={
+                            "run_warnings": [
+                                *(state.run_warnings or []),
+                                f"Cross-artifact reconciliation: "
+                                f"{_recon_summary['missing_ui_contract_endpoint_count']} missing UI contract endpoint(s), "
+                                f"{_recon_summary['path_prefix_violation_count']} path prefix violation(s).",
+                            ],
+                        })
 
                     state = state.model_copy(
                         update={

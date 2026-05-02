@@ -809,6 +809,7 @@ class RunState(BaseModel):
     ba_af_duplicate_summary: JsonObj | None = None
     ba_af_flow_stability_summary: JsonObj | None = None
     ba_af_semantic_repair_summary: JsonObj | None = None
+    story_role_consistency_report: JsonObj | None = None
     selected_story_count: int | None = None
     selected_derived_nfrs_count: int | None = None
     gap_nfr_stories_quarantined: int | None = None
@@ -926,6 +927,7 @@ class RunStatePatch(BaseModel):
     ba_af_duplicate_summary: JsonObj | None = None
     ba_af_flow_stability_summary: JsonObj | None = None
     ba_af_semantic_repair_summary: JsonObj | None = None
+    story_role_consistency_report: JsonObj | None = None
     selected_story_count: int | None = None
     selected_derived_nfrs_count: int | None = None
     gap_nfr_stories_quarantined: int | None = None
