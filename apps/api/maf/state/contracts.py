@@ -818,6 +818,10 @@ class RunState(BaseModel):
     ba_role_governance_decision: JsonObj | None = None
     ba_role_flow_policy_report: JsonObj | None = None
     ba_finance_journey_remap_summary: JsonObj | None = None
+    ba_ecommerce_role_repair_summary: JsonObj | None = None
+    ba_ecommerce_journey_remap_summary: JsonObj | None = None
+    ba_persona_coverage_report: JsonObj | None = None
+    ba_actor_mismatch_report: JsonObj | None = None
     story_role_consistency_report: JsonObj | None = None
     selected_story_count: int | None = None
     selected_derived_nfrs_count: int | None = None
@@ -945,6 +949,10 @@ class RunStatePatch(BaseModel):
     ba_role_governance_decision: JsonObj | None = None
     ba_role_flow_policy_report: JsonObj | None = None
     ba_finance_journey_remap_summary: JsonObj | None = None
+    ba_ecommerce_role_repair_summary: JsonObj | None = None
+    ba_ecommerce_journey_remap_summary: JsonObj | None = None
+    ba_persona_coverage_report: JsonObj | None = None
+    ba_actor_mismatch_report: JsonObj | None = None
     story_role_consistency_report: JsonObj | None = None
     selected_story_count: int | None = None
     selected_derived_nfrs_count: int | None = None

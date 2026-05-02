@@ -359,6 +359,10 @@ def test_runner_domain_alignment_override_sets_af_source_and_persists_reports():
     assert bool((fs.get("ba_domain_alignment_decision") or {}).get("override_applied")) is True
     assert isinstance(fs.get("ba_native_domain_contamination_report"), dict)
     assert isinstance(fs.get("ba_af_domain_contamination_report"), dict)
+    assert isinstance(fs.get("ba_ecommerce_role_repair_summary"), dict)
+    assert isinstance(fs.get("ba_ecommerce_journey_remap_summary"), dict)
+    assert isinstance(fs.get("ba_persona_coverage_report"), dict)
+    assert isinstance(fs.get("ba_actor_mismatch_report"), dict)
 
 
 def test_runner_skips_domain_override_when_af_role_blockers_present():
@@ -415,3 +419,4 @@ def test_runner_skips_domain_override_when_af_role_blockers_present():
     assert fs.get("ba_fallback_reason") == "af_role_governance_failed"
     assert str((fs.get("ba_domain_alignment_decision") or {}).get("reason")) == "af_role_governance_blockers_present"
     assert int(((fs.get("ba_af_role_audit") or {}).get("summary") or {}).get("blocking_issue_count") or 0) > 0
+    assert isinstance(fs.get("ba_persona_coverage_report"), dict)

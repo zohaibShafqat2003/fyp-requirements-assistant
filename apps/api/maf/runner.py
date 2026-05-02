@@ -2205,37 +2205,131 @@ DOMAIN_ROLE_FLOW_FORBIDDEN: dict[str, dict[str, set[str]]] = {
     },
     "ecommerce": {
         "Customer": {
-            "loan approval",
-            "collateral verification",
-            "aml screening",
-            "kyc approval",
-            "regulatory report preparation",
-            "seller payout reconciliation",
-            "inventory reconciliation",
-            "order cancellation approval",
+            "product approval",
+            "product rejection",
+            "product delisting",
+            "product stock update",
+            "product category assignment",
+            "catalog quality review",
+            "seller product listing creation",
+            "courier assignment",
+            "dispatch confirmation",
+            "delivery attempt logging",
+            "delivery exception escalation",
+            "handover to courier",
+            "proof of delivery upload",
+            "inventory reservation",
+            "inventory release",
+            "stock reconciliation",
+            "order picking assignment",
+            "item picking confirmation",
+            "packing verification",
+            "shipment label generation",
             "refund approval",
-            "payment gateway settlement",
+            "refund posting",
+            "returned item inspection",
+            "return closure",
+            "seller payout approval",
+            "seller payout calculation",
+            "commission deduction",
+            "settlement adjustment",
+            "payout hold due to dispute",
+            "tax invoice generation",
+            "seller balance inquiry",
+            "fraud risk scoring",
+            "suspicious order flagging",
+            "manual fraud review",
+            "payment capture",
+            "payment authorization",
+            "payment gateway configuration",
+            "role-based access control",
+            "seller account administration",
+            "promotion configuration",
+            "shipping zone configuration",
+            "platform performance dashboard",
+            "operational reporting",
         },
         "Seller": {
-            "aml screening",
-            "kyc approval",
-            "regulatory report preparation",
-            "payment gateway settlement",
-            "chargeback adjudication",
+            "refund approval",
+            "refund posting",
+            "seller payout approval",
+            "payment capture",
+            "manual fraud review",
+            "fraud risk scoring",
+            "payment gateway configuration",
+            "role-based access control",
+            "warehouse picking",
+            "order picking assignment",
+            "stock reconciliation",
+        },
+        "Warehouse Operator": {
+            "refund approval",
+            "refund posting",
+            "payment capture",
+            "payment authorization",
+            "manual fraud review",
+            "seller payout approval",
+            "promotion configuration",
+            "payment gateway configuration",
+            "support ticket closure",
+        },
+        "Delivery Coordinator": {
+            "refund approval",
+            "refund posting",
+            "payment capture",
+            "product approval",
+            "product delisting",
+            "seller payout approval",
+            "manual fraud review",
         },
         "Support Agent": {
-            "payment gateway settlement",
-            "inventory reconciliation",
-            "seller payout reconciliation",
+            "refund posting",
+            "seller payout approval",
+            "payment capture",
+            "payment gateway configuration",
+            "product approval",
+            "product delisting",
+            "order picking assignment",
+            "stock reconciliation",
         },
         "Payment Officer": {
-            "inventory reconciliation",
-            "catalog moderation approval",
-            "seller policy enforcement",
+            "product approval",
+            "product delisting",
+            "order picking assignment",
+            "item picking confirmation",
+            "packing verification",
+            "support ticket closure",
+            "manual fraud review",
+            "catalog quality review",
+        },
+        "Fraud Analyst": {
+            "order placement",
+            "add item to cart",
+            "product approval",
+            "product stock update",
+            "refund posting",
+            "seller payout approval",
+            "payment gateway configuration",
+            "warehouse picking",
+        },
+        "Catalog Manager": {
+            "refund approval",
+            "refund posting",
+            "payment capture",
+            "seller payout approval",
+            "order picking assignment",
+            "manual fraud review",
+            "payment gateway configuration",
+            "role-based access control",
         },
         "E-commerce Admin": {
-            "chargeback adjudication",
-            "manual payment authorization",
+            "add item to cart",
+            "order placement",
+            "order picking assignment",
+            "item picking confirmation",
+            "packing verification",
+            "payment capture",
+            "refund posting",
         },
     },
 }
@@ -2246,10 +2340,125 @@ DOMAIN_JOURNEY_REMAP: dict[str, dict[str, str]] = {
         "appointment_management": "relationship_meeting_management",
     },
     "ecommerce": {
-        "patient_onboarding": "customer_account_onboarding",
-        "appointment_management": "order_support_management",
+        "lab_management": "warehouse_operations",
+        "transaction_processing": "payment_and_settlement",
+        "reporting_analytics": "administration_audit",
+        "browsing": "customer_shopping",
+        "checkout": "cart_checkout",
+        "postpurchase": "postpurchase_returns_delivery",
+        "identity_and_access_management": "administration_access_control",
     },
 }
+
+ECOMMERCE_FLOW_OWNER_MAP: dict[str, str] = {
+    "seller product listing creation": "Seller",
+    "product image upload": "Seller",
+    "product price update": "Seller",
+    "product stock update": "Seller",
+    "product category assignment": "Catalog Manager",
+    "catalog quality review": "Catalog Manager",
+    "product approval": "Catalog Manager",
+    "product rejection": "Catalog Manager",
+    "product rejection with reason": "Catalog Manager",
+    "product delisting": "Catalog Manager",
+    "customer registration": "Customer",
+    "customer login": "Customer",
+    "profile update": "Customer",
+    "address book management": "Customer",
+    "product browsing": "Customer",
+    "product search": "Customer",
+    "product filtering": "Customer",
+    "product detail viewing": "Customer",
+    "wishlist management": "Customer",
+    "add item to cart": "Customer",
+    "remove item from cart": "Customer",
+    "cart quantity update": "Customer",
+    "coupon application": "Customer",
+    "shipping option selection": "Customer",
+    "checkout validation": "Customer",
+    "order placement": "Customer",
+    "order confirmation generation": "Customer",
+    "payment method selection": "Payment Officer",
+    "payment authorization": "Payment Officer",
+    "payment capture": "Payment Officer",
+    "payment failure handling": "Payment Officer",
+    "payment receipt generation": "Payment Officer",
+    "refund eligibility validation": "Payment Officer",
+    "refund approval": "Payment Officer",
+    "refund posting": "Payment Officer",
+    "seller payout approval": "Payment Officer",
+    "seller payout calculation": "Payment Officer",
+    "commission deduction": "Payment Officer",
+    "settlement statement generation": "Payment Officer",
+    "settlement adjustment": "Payment Officer",
+    "tax invoice generation": "Payment Officer",
+    "seller balance inquiry": "Seller",
+    "fraud risk scoring": "Fraud Analyst",
+    "suspicious order flagging": "Fraud Analyst",
+    "manual fraud review": "Fraud Analyst",
+    "order picking assignment": "Warehouse Operator",
+    "item picking confirmation": "Warehouse Operator",
+    "packing verification": "Warehouse Operator",
+    "shipment label generation": "Warehouse Operator",
+    "inventory reservation": "Warehouse Operator",
+    "inventory release on cancellation": "Warehouse Operator",
+    "stock reconciliation": "Warehouse Operator",
+    "handover to courier": "Delivery Coordinator",
+    "courier assignment": "Delivery Coordinator",
+    "dispatch confirmation": "Delivery Coordinator",
+    "delivery status update": "Delivery Coordinator",
+    "delivery attempt logging": "Delivery Coordinator",
+    "failed delivery handling": "Delivery Coordinator",
+    "customer delivery notification": "Delivery Coordinator",
+    "proof of delivery upload": "Delivery Coordinator",
+    "delivery exception escalation": "Delivery Coordinator",
+    "return request submission": "Customer",
+    "return reason capture": "Customer",
+    "return pickup scheduling": "Delivery Coordinator",
+    "returned item inspection": "Warehouse Operator",
+    "return eligibility review": "Support Agent",
+    "replacement request processing": "Support Agent",
+    "return closure": "Support Agent",
+    "support ticket creation": "Customer",
+    "order dispute logging": "Support Agent",
+    "refund dispute escalation": "Support Agent",
+    "seller dispute response": "Seller",
+    "customer complaint response": "Support Agent",
+    "support sla tracking": "Support Agent",
+    "ticket closure": "Support Agent",
+    "customer satisfaction capture": "Customer",
+    "role-based access control": "E-commerce Admin",
+    "seller account administration": "E-commerce Admin",
+    "category administration": "E-commerce Admin",
+    "promotion configuration": "E-commerce Admin",
+    "shipping zone configuration": "E-commerce Admin",
+    "payment gateway configuration": "E-commerce Admin",
+    "audit log review": "E-commerce Admin",
+    "platform performance dashboard": "E-commerce Admin",
+    "operational reporting": "E-commerce Admin",
+}
+
+ACTION_VERBS: tuple[str, ...] = (
+    "accesses",
+    "logs",
+    "navigates",
+    "selects",
+    "updates",
+    "reviews",
+    "approves",
+    "rejects",
+    "uploads",
+    "assigns",
+    "confirms",
+    "submits",
+    "performs",
+    "generates",
+    "closes",
+    "posts",
+    "captures",
+    "edits",
+    "configures",
+)
 
 
 def _role_key(value: str) -> str:
@@ -2438,6 +2647,164 @@ def _extract_story_role_text(story: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+_STORY_AS_A_RE = re.compile(r"^As an?\s+([^,]+),", re.IGNORECASE)
+
+
+def _normalize_domain_alias(domain_id: str) -> str:
+    domain = str(domain_id or "").strip().lower()
+    if domain in {"e-commerce", "e_commerce", "commerce"}:
+        return "ecommerce"
+    return domain
+
+
+def _replace_story_as_a_persona(story_text: str, new_persona: str) -> str:
+    text = str(story_text or "").strip()
+    if not text:
+        return text
+    article = "an" if new_persona[:1].lower() in {"a", "e", "i", "o", "u"} else "a"
+    if _STORY_AS_A_RE.match(text):
+        return _STORY_AS_A_RE.sub(f"As {article} {new_persona},", text, count=1)
+    return f"As {article} {new_persona}, {text}"
+
+
+def _repair_ecommerce_role_flow_ownership(
+    stories: list[dict[str, Any]] | None,
+    domain_id: str,
+    allowed_roles: list[str],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    domain = _normalize_domain_alias(domain_id)
+    if domain != "ecommerce":
+        return list(stories or []), {"domain": domain, "repaired_count": 0, "repairs": []}
+
+    allowed_keys = {_role_key(role): role for role in _dedupe_trimmed_roles(allowed_roles)}
+    repaired: list[dict[str, Any]] = []
+    repairs: list[dict[str, Any]] = []
+
+    for story in list(stories or []):
+        item = dict(story or {})
+        old_persona = str(item.get("persona") or "").strip()
+        text = _extract_story_role_text(item).lower()
+
+        matched_flow = ""
+        new_persona = ""
+        for phrase, owner in sorted(ECOMMERCE_FLOW_OWNER_MAP.items(), key=lambda kv: len(kv[0]), reverse=True):
+            if phrase in text:
+                matched_flow = phrase
+                new_persona = owner
+                break
+
+        owner_key = _role_key(new_persona)
+        if new_persona and owner_key in allowed_keys and new_persona != old_persona:
+            canonical_owner = allowed_keys.get(owner_key, new_persona)
+            item["persona"] = canonical_owner
+            item["story"] = _replace_story_as_a_persona(str(item.get("story") or ""), canonical_owner)
+
+            old_title = str(item.get("title") or "")
+            if old_persona and old_title.startswith(old_persona):
+                item["title"] = old_title.replace(old_persona, canonical_owner, 1)
+
+            tags = list(item.get("tags") or [])
+            clean_tags = [tag for tag in tags if _role_key(str(tag)) != _role_key(old_persona)]
+            if canonical_owner not in clean_tags:
+                clean_tags.append(canonical_owner)
+            item["tags"] = clean_tags
+
+            repairs.append(
+                {
+                    "story_id": item.get("id"),
+                    "title_before": old_title,
+                    "title_after": str(item.get("title") or ""),
+                    "old_persona": old_persona,
+                    "new_persona": canonical_owner,
+                    "matched_flow": matched_flow,
+                    "reason": "ecommerce_flow_owner_map",
+                }
+            )
+
+        repaired.append(item)
+
+    return repaired, {"domain": "ecommerce", "repaired_count": len(repairs), "repairs": repairs[:40]}
+
+
+def _ba_persona_coverage_report(
+    stories: list[dict[str, Any]] | None,
+    allowed_roles: list[str],
+) -> dict[str, Any]:
+    allowed = _dedupe_trimmed_roles(allowed_roles)
+    used = sorted(
+        {
+            str(story.get("persona") or "").strip()
+            for story in list(stories or [])
+            if str(story.get("persona") or "").strip()
+        }
+    )
+
+    allowed_keys = {_role_key(role): role for role in allowed}
+    used_keys = {_role_key(role): role for role in used}
+    missing = [display for key, display in allowed_keys.items() if key not in used_keys]
+    unexpected = [display for key, display in used_keys.items() if key not in allowed_keys]
+
+    return {
+        "summary": {
+            "allowed_role_count": len(allowed),
+            "used_persona_count": len(used),
+            "missing_persona_count": len(missing),
+            "unexpected_persona_count": len(unexpected),
+            "status": "pass" if not missing and not unexpected else "warn",
+        },
+        "allowed_roles": allowed,
+        "used_personas": used,
+        "missing_personas": missing,
+        "unexpected_personas": unexpected,
+    }
+
+
+def _ba_actor_mismatch_report(
+    stories: list[dict[str, Any]] | None,
+    allowed_roles: list[str],
+) -> dict[str, Any]:
+    allowed = _dedupe_trimmed_roles(allowed_roles)
+    issues: list[dict[str, Any]] = []
+
+    for story in list(stories or []):
+        persona = str(story.get("persona") or "").strip()
+        flow_text = "\n".join(str(x or "") for x in list(story.get("flow") or []))
+        ac_text = "\n".join(str(x or "") for x in list(story.get("ac") or []))
+        combined = f"{flow_text}\n{ac_text}"
+
+        mismatches: list[str] = []
+        for role in allowed:
+            if _role_key(role) == _role_key(persona):
+                continue
+            for verb in ACTION_VERBS:
+                pattern = r"\b" + re.escape(role) + r"\s+" + re.escape(verb) + r"\b"
+                if re.search(pattern, combined, flags=re.IGNORECASE):
+                    mismatches.append(f"{role} {verb}")
+
+        if mismatches:
+            issues.append(
+                {
+                    "story_id": story.get("id"),
+                    "title": str(story.get("title") or ""),
+                    "persona": persona,
+                    "code": "actor_mismatch",
+                    "matched_actor_phrases": sorted(set(mismatches)),
+                    "severity": "high",
+                    "blocking": True,
+                }
+            )
+
+    return {
+        "summary": {
+            "status": "pass" if not issues else "fail",
+            "story_count": len(list(stories or [])),
+            "issue_count": len(issues),
+            "blocking_issue_count": len(issues),
+        },
+        "issues": issues[:40],
+    }
+
+
 def _ba_strict_role_audit(
     stories: list[dict[str, Any]] | None,
     allowed_roles: list[str],
@@ -2521,7 +2888,7 @@ def _ba_domain_role_flow_policy_report(
     stories: list[dict[str, Any]] | None,
     domain_id: str,
 ) -> dict[str, Any]:
-    domain = str(domain_id or "").strip().lower()
+    domain = _normalize_domain_alias(domain_id)
     story_list = list(stories or [])
     domain_policy = DOMAIN_ROLE_FLOW_FORBIDDEN.get(domain, {})
     if not domain_policy:
@@ -2545,12 +2912,13 @@ def _ba_domain_role_flow_policy_report(
         text = _extract_story_role_text(story).lower()
         matched = sorted([phrase for phrase in forbidden if phrase in text])
         if matched:
+            issue_code = "ecommerce_role_flow_policy_violation" if domain == "ecommerce" else "role_flow_policy_violation"
             issues.append(
                 {
                     "story_id": story.get("id"),
                     "title": str(story.get("title") or ""),
                     "persona": persona,
-                    "code": "role_flow_policy_violation",
+                    "code": issue_code,
                     "matched_phrases": matched,
                     "severity": "high",
                     "blocking": True,
@@ -2570,7 +2938,7 @@ def _ba_domain_role_flow_policy_report(
 
 
 def _remap_domain_journeys(stories: list[dict[str, Any]], domain_id: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    domain = str(domain_id or "").strip().lower()
+    domain = _normalize_domain_alias(domain_id)
     mapping_rules = DOMAIN_JOURNEY_REMAP.get(domain, {})
     if not mapping_rules:
         return list(stories or []), {"domain": domain, "remapped": 0, "mappings": {}}
@@ -2593,6 +2961,20 @@ def _remap_domain_journeys(stories: list[dict[str, Any]], domain_id: str) -> tup
         out.append(item)
 
     return out, {"domain": domain, "remapped": remapped, "mappings": mappings}
+
+
+def _remap_finance_journeys(stories: list[dict[str, Any]], domain_id: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    domain = _normalize_domain_alias(domain_id)
+    if domain != "finance":
+        return list(stories or []), {"domain": domain, "remapped": 0, "mappings": {}}
+    return _remap_domain_journeys(list(stories or []), domain)
+
+
+def _remap_ecommerce_journeys(stories: list[dict[str, Any]], domain_id: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    domain = _normalize_domain_alias(domain_id)
+    if domain != "ecommerce":
+        return list(stories or []), {"domain": domain, "remapped": 0, "mappings": {}}
+    return _remap_domain_journeys(list(stories or []), domain)
 
 
 def build_endpoint_reconciliation_report(dev_plan: dict[str, Any]) -> dict[str, Any]:
@@ -4490,6 +4872,34 @@ async def run_with_maf(
                         "issues": [],
                     }
                     _ba_finance_journey_remap_summary: dict[str, Any] = {"remapped": 0, "mappings": {}}
+                    _ba_ecommerce_role_repair_summary: dict[str, Any] = {
+                        "domain": _domain_for_quality,
+                        "repaired_count": 0,
+                        "repairs": [],
+                    }
+                    _ba_ecommerce_journey_remap_summary: dict[str, Any] = {"domain": _domain_for_quality, "remapped": 0, "mappings": {}}
+                    _ba_persona_coverage_report: dict[str, Any] = {
+                        "summary": {
+                            "allowed_role_count": len(list(_selected_allowed_roles or [])),
+                            "used_persona_count": 0,
+                            "missing_persona_count": 0,
+                            "unexpected_persona_count": 0,
+                            "status": "pass",
+                        },
+                        "allowed_roles": list(_selected_allowed_roles or []),
+                        "used_personas": [],
+                        "missing_personas": [],
+                        "unexpected_personas": [],
+                    }
+                    _ba_actor_mismatch_report: dict[str, Any] = {
+                        "summary": {
+                            "status": "pass",
+                            "story_count": 0,
+                            "issue_count": 0,
+                            "blocking_issue_count": 0,
+                        },
+                        "issues": [],
+                    }
 
                     stories = list(native_stories)
                     _candidate_from_af = False
@@ -5110,16 +5520,29 @@ async def run_with_maf(
 
                         raise RuntimeError(_guard_msg)
 
-                    stories, _ba_finance_journey_remap_summary = _remap_domain_journeys(
+                    _selected_role_audit_allowed = _selected_allowed_roles or _resolve_story_allowed_roles(state)
+
+                    stories, _ba_ecommerce_role_repair_summary = _repair_ecommerce_role_flow_ownership(
+                        list(stories or []),
+                        _domain_for_quality,
+                        _selected_role_audit_allowed,
+                    )
+
+                    stories, _ba_ecommerce_journey_remap_summary = _remap_ecommerce_journeys(
                         list(stories or []),
                         _domain_for_quality,
                     )
+
+                    stories, _ba_finance_journey_remap_summary = _remap_finance_journeys(
+                        list(stories or []),
+                        _domain_for_quality,
+                    )
+
                     _journey_dist = {}
                     for _s in stories:
                         _jk = str((_s.get("journey") or "unknown")).strip()
                         _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
 
-                    _selected_role_audit_allowed = _selected_allowed_roles or _resolve_story_allowed_roles(state)
                     _ba_selected_role_audit = _ba_strict_role_audit(stories, _selected_role_audit_allowed)
                     _selected_role_blockers = int(
                         (_ba_selected_role_audit.get("summary") or {}).get("blocking_issue_count") or 0
@@ -5131,16 +5554,44 @@ async def run_with_maf(
                     _role_flow_blockers = int(
                         (_ba_role_flow_policy_report.get("summary") or {}).get("blocking_issue_count") or 0
                     )
+                    _actor_mismatch_report = _ba_actor_mismatch_report(
+                        stories,
+                        _selected_role_audit_allowed,
+                    )
+                    _actor_mismatch_blockers = int(
+                        (_actor_mismatch_report.get("summary") or {}).get("blocking_issue_count") or 0
+                    )
+                    _persona_coverage_report = _ba_persona_coverage_report(
+                        stories,
+                        _selected_role_audit_allowed,
+                    )
+                    _missing_persona_count = int(
+                        (_persona_coverage_report.get("summary") or {}).get("missing_persona_count") or 0
+                    )
                     if _selected_role_blockers > 0:
                         state = _append_warning(
                             state,
                             f"ba_role_governance_warn: selected stories contain {_selected_role_blockers} blocking role issue(s).",
                         )
                     if _role_flow_blockers > 0:
+                        _domain_for_warn = _normalize_domain_alias(_domain_for_quality)
+                        _warn_prefix = "ecommerce_role_flow_policy_warn" if _domain_for_warn == "ecommerce" else "ba_role_flow_policy_warn"
                         state = _append_warning(
                             state,
-                            f"ba_role_flow_policy_warn: selected stories contain {_role_flow_blockers} domain role-flow policy issue(s).",
+                            f"{_warn_prefix}: selected stories contain {_role_flow_blockers} domain role-flow policy issue(s).",
                         )
+                    if _actor_mismatch_blockers > 0:
+                        state = _append_warning(
+                            state,
+                            f"actor_mismatch_warn: {_actor_mismatch_blockers} issue(s).",
+                        )
+                    if _missing_persona_count > 0:
+                        state = _append_warning(
+                            state,
+                            f"persona_coverage_warn: missing personas {list(_persona_coverage_report.get('missing_personas') or [])}.",
+                        )
+                    _ba_actor_mismatch_report = _actor_mismatch_report
+                    _ba_persona_coverage_report = _persona_coverage_report
 
                     if ba_mode == "active" and _candidate_from_af:
                         ba_source = "af_llm"
@@ -5300,6 +5751,10 @@ async def run_with_maf(
                             "ba_role_governance_decision": _ba_role_governance_decision,
                             "ba_role_flow_policy_report": _ba_role_flow_policy_report,
                             "ba_finance_journey_remap_summary": _ba_finance_journey_remap_summary,
+                            "ba_ecommerce_role_repair_summary": _ba_ecommerce_role_repair_summary,
+                            "ba_ecommerce_journey_remap_summary": _ba_ecommerce_journey_remap_summary,
+                            "ba_persona_coverage_report": _ba_persona_coverage_report,
+                            "ba_actor_mismatch_report": _ba_actor_mismatch_report,
                             "af_parse_errors": _af_parse_errors,
                         },
                         node_id=BUSINESS_ANALYZE,
@@ -5424,6 +5879,23 @@ async def run_with_maf(
                         },
                         node_id=BUSINESS_ANALYZE,
                     )
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="runner",
+                        type="runner.ba_post_selection_governance",
+                        data={
+                            "node_id": BUSINESS_ANALYZE,
+                            "ecommerce_role_repair_summary": _ba_ecommerce_role_repair_summary,
+                            "ecommerce_journey_remap_summary": _ba_ecommerce_journey_remap_summary,
+                            "finance_journey_remap_summary": _ba_finance_journey_remap_summary,
+                            "role_flow_policy_summary": (_ba_role_flow_policy_report.get("summary") or {}),
+                            "actor_mismatch_summary": (_ba_actor_mismatch_report.get("summary") or {}),
+                            "persona_coverage_summary": (_ba_persona_coverage_report.get("summary") or {}),
+                        },
+                        node_id=BUSINESS_ANALYZE,
+                    )
                     _thread_log(
                         agent_name="Business_Analyze",
                         role="system",
@@ -5447,6 +5919,10 @@ async def run_with_maf(
                         "ba_role_governance_decision": _ba_role_governance_decision,
                         "ba_role_flow_policy_report": _ba_role_flow_policy_report,
                         "ba_finance_journey_remap_summary": _ba_finance_journey_remap_summary,
+                        "ba_ecommerce_role_repair_summary": _ba_ecommerce_role_repair_summary,
+                        "ba_ecommerce_journey_remap_summary": _ba_ecommerce_journey_remap_summary,
+                        "ba_persona_coverage_report": _ba_persona_coverage_report,
+                        "ba_actor_mismatch_report": _ba_actor_mismatch_report,
                         "story_role_consistency_report": _story_role_consistency_report,
                         "allowed_roles": _selected_allowed_roles or list(state.allowed_roles or []),
                         "rich_roles": _selected_allowed_roles or state.rich_roles,
@@ -5487,6 +5963,10 @@ async def run_with_maf(
                         "ba_role_governance_decision": _ba_role_governance_decision,
                         "ba_role_flow_policy_report": _ba_role_flow_policy_report,
                         "ba_finance_journey_remap_summary": _ba_finance_journey_remap_summary,
+                        "ba_ecommerce_role_repair_summary": _ba_ecommerce_role_repair_summary,
+                        "ba_ecommerce_journey_remap_summary": _ba_ecommerce_journey_remap_summary,
+                        "ba_persona_coverage_report": _ba_persona_coverage_report,
+                        "ba_actor_mismatch_report": _ba_actor_mismatch_report,
                         "selected_story_count": len(stories or []),
                         "selected_derived_nfrs_count": len(derived_nfrs or []),
                     })
@@ -5548,6 +6028,10 @@ async def run_with_maf(
                             "ba_role_governance_decision": _ba_role_governance_decision,
                             "ba_role_flow_policy_report": _ba_role_flow_policy_report,
                             "ba_finance_journey_remap_summary": _ba_finance_journey_remap_summary,
+                            "ba_ecommerce_role_repair_summary": _ba_ecommerce_role_repair_summary,
+                            "ba_ecommerce_journey_remap_summary": _ba_ecommerce_journey_remap_summary,
+                            "ba_persona_coverage_report": _ba_persona_coverage_report,
+                            "ba_actor_mismatch_report": _ba_actor_mismatch_report,
                             "story_role_consistency_report": _story_role_consistency_report,
 
                             "coverage_collapse_fallback": _ba_collapsed,
@@ -5610,6 +6094,10 @@ async def run_with_maf(
                             "ba_role_governance_decision": _ba_role_governance_decision,
                             "ba_role_flow_policy_report": _ba_role_flow_policy_report,
                             "ba_finance_journey_remap_summary": _ba_finance_journey_remap_summary,
+                            "ba_ecommerce_role_repair_summary": _ba_ecommerce_role_repair_summary,
+                            "ba_ecommerce_journey_remap_summary": _ba_ecommerce_journey_remap_summary,
+                            "ba_persona_coverage_report": _ba_persona_coverage_report,
+                            "ba_actor_mismatch_report": _ba_actor_mismatch_report,
                             "story_role_consistency_report": _story_role_consistency_report,
 
                             "progress": (_dbg_ba_idx + 1) / _TOTAL_STEPS,
