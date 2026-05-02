@@ -1938,6 +1938,79 @@ def _append_warning(state: RunState, warning: str) -> RunState:
     return state.model_copy(update={"run_warnings": [*(state.run_warnings or []), warning]})
 
 
+def build_endpoint_reconciliation_report(dev_plan: dict[str, Any]) -> dict[str, Any]:
+    endpoints = list(dev_plan.get("api_endpoints") or [])
+    contracts = list(dev_plan.get("ui_contracts") or [])
+
+    endpoint_keys = {
+        (
+            str(ep.get("method") or "").upper(),
+            str(ep.get("path") or "").strip(),
+        )
+        for ep in endpoints
+    }
+
+    ui_call_keys: list[dict[str, Any]] = []
+    for contract in contracts:
+        for call in list(contract.get("api_calls") or []):
+            ui_call_keys.append({
+                "screen_name": str(contract.get("screen_name") or ""),
+                "contract_id": str(contract.get("contract_id") or ""),
+                "method": str(call.get("method") or "").upper(),
+                "path": str(call.get("path") or "").strip(),
+                "purpose": str(call.get("purpose") or ""),
+            })
+
+    missing_ui_contract_endpoints = [
+        call for call in ui_call_keys
+        if (call["method"], call["path"]) not in endpoint_keys
+    ]
+
+    ui_call_key_set = {(call["method"], call["path"]) for call in ui_call_keys}
+
+    unused_api_endpoints = [
+        {
+            "method": str(ep.get("method") or "").upper(),
+            "path": str(ep.get("path") or ""),
+            "resource": str(ep.get("resource") or ""),
+            "purpose": str(ep.get("purpose") or ""),
+            "generated_by": str(ep.get("generated_by") or ""),
+            "repair_reason": str(ep.get("repair_reason") or ""),
+        }
+        for ep in endpoints
+        if (str(ep.get("method") or "").upper(), str(ep.get("path") or "").strip()) not in ui_call_key_set
+    ]
+
+    path_prefix_violations = [
+        {
+            "method": str(ep.get("method") or "").upper(),
+            "path": str(ep.get("path") or ""),
+            "resource": str(ep.get("resource") or ""),
+        }
+        for ep in endpoints
+        if not str(ep.get("path") or "").startswith("/api/v1/")
+    ]
+
+    status = "pass"
+    if missing_ui_contract_endpoints or path_prefix_violations:
+        status = "warn"
+
+    return {
+        "summary": {
+            "status": status,
+            "api_endpoint_count": len(endpoints),
+            "ui_contract_count": len(contracts),
+            "ui_api_call_count": len(ui_call_keys),
+            "missing_ui_contract_endpoint_count": len(missing_ui_contract_endpoints),
+            "unused_api_endpoint_count": len(unused_api_endpoints),
+            "path_prefix_violation_count": len(path_prefix_violations),
+        },
+        "missing_ui_contract_endpoints": missing_ui_contract_endpoints,
+        "unused_api_endpoints": unused_api_endpoints,
+        "path_prefix_violations": path_prefix_violations,
+    }
+
+
 def _repair_story_personas_to_allowed(
     stories: list[dict[str, Any]],
     *,
@@ -4923,6 +4996,14 @@ async def run_with_maf(
                             f"UIUX semantic warnings remain: {int(selected_validation.get('semantic_warning_count') or 0)} warning(s)."
                         )
                     uiux_pack["risks"] = _risks
+                    _uiux_semantic_warnings = list(selected_validation.get("semantic_warnings") or [])
+                    if _uiux_semantic_warnings:
+                        state = state.model_copy(update={
+                            "run_warnings": [
+                                *(state.run_warnings or []),
+                                *[f"UIUX semantic warning: {str(w)}" for w in _uiux_semantic_warnings],
+                            ],
+                        })
                     _native_summary = summarize_uiux_pack(native_uiux_pack)
                     _af_summary = summarize_uiux_pack(af_output) if af_output else None
                     _native_validation_compact = {
@@ -5490,6 +5571,16 @@ async def run_with_maf(
                         dev_plan=dev_plan,
                         valid_story_ids=_valid_story_ids,
                     )
+                    _reconciliation_report = build_endpoint_reconciliation_report(dev_plan)
+                    await emit_trace(
+                        db=db,
+                        session_id=session_id,
+                        run_id=run_id,
+                        agent="leaddev",
+                        type="leaddev.cross_artifact_reconciliation",
+                        data=_reconciliation_report,
+                        node_id=LEADDEV_PLAN,
+                    )
                     _leaddev_trace_summary = build_traceability_summary(
                         stories=_leaddev_story_snapshot,
                         dev_plan=dev_plan,
@@ -5636,6 +5727,17 @@ async def run_with_maf(
                             "schema_valid": bool(isinstance((af_res or {}).get("output"), dict)),
                         }
                     )
+
+                    if _reconciliation_report["summary"]["status"] != "pass":
+                        _recon_summary = _reconciliation_report["summary"]
+                        state = state.model_copy(update={
+                            "run_warnings": [
+                                *(state.run_warnings or []),
+                                f"Cross-artifact reconciliation: "
+                                f"{_recon_summary['missing_ui_contract_endpoint_count']} missing UI contract endpoint(s), "
+                                f"{_recon_summary['path_prefix_violation_count']} path prefix violation(s).",
+                            ],
+                        })
 
                     state = state.model_copy(
                         update={
