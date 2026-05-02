@@ -65,11 +65,11 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
       {/* ── Story text card ──────────────────────────────────────── */}
       <div className="rounded-lg bg-slate-800/50 border border-slate-700/30 p-5">
         <div className="flex items-start justify-between gap-6">
-          <p className="text-base text-slate-100 leading-relaxed italic flex-1">
+          <p className="text-[10px] text-slate-100 leading-relaxed italic flex-1">
             &ldquo;{story.story}&rdquo;
           </p>
           <span
-            className={`shrink-0 text-xs font-bold px-3 py-1 rounded-md border ${priority.className}`}
+            className={`shrink-0 text-[8px] font-bold px-3 py-1 rounded-md border ${priority.className}`}
           >
             {priority.label}
           </span>
@@ -83,10 +83,10 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
             <Target className="h-3.5 w-3.5 text-emerald-400" />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            <p className="text-[8px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
               Objective
             </p>
-            <p className="text-sm text-slate-200 leading-relaxed">{story.objective}</p>
+            <p className="text-[10px] text-slate-200 leading-relaxed">{story.objective}</p>
           </div>
         </div>
       )}
@@ -99,15 +99,15 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
           <div className="rounded-lg border border-slate-700/30 bg-slate-800/30 p-4">
             <div className="flex items-center gap-2 mb-3">
               <Footprints className="h-4 w-4 text-indigo-400" />
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <p className="text-[8px] font-semibold uppercase tracking-wider text-slate-400">
                 User Flow
               </p>
-              <span className="text-xs text-slate-600 ml-auto">{story.flow.length} steps</span>
+              <span className="text-[8px] text-slate-600 ml-auto">{story.flow.length} steps</span>
             </div>
             <ol className="space-y-2.5">
               {story.flow.map((step, i) => (
-                <li key={i} className="flex gap-3 text-sm text-slate-200 leading-snug">
-                  <span className="shrink-0 w-6 h-6 rounded-full bg-indigo-500/15 text-indigo-300 flex items-center justify-center text-xs font-bold border border-indigo-500/20">
+                <li key={i} className="flex gap-3 text-[10px] text-slate-200 leading-snug">
+                  <span className="shrink-0 w-6 h-6 rounded-full bg-indigo-500/15 text-indigo-300 flex items-center justify-center text-[8px] font-bold border border-indigo-500/20">
                     {i + 1}
                   </span>
                   <span className="pt-0.5">{step}</span>
@@ -122,22 +122,22 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
           <div className="rounded-lg border border-slate-700/30 bg-slate-800/30 p-4">
             <div className="flex items-center gap-2 mb-3">
               <ListChecks className="h-4 w-4 text-emerald-400" />
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <p className="text-[8px] font-semibold uppercase tracking-wider text-slate-400">
                 Acceptance Criteria
               </p>
-              <span className="text-xs text-slate-600 ml-auto">{story.ac.length} items</span>
+              <span className="text-[8px] text-slate-600 ml-auto">{story.ac.length} items</span>
             </div>
             <ul className="space-y-2.5">
               {story.ac.slice(0, 8).map((criterion, i) => (
-                <li key={i} className="flex gap-3 text-sm text-slate-200 leading-snug">
-                  <span className="shrink-0 w-6 h-6 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-xs border border-emerald-500/20">
+                <li key={i} className="flex gap-3 text-[10px] text-slate-200 leading-snug">
+                  <span className="shrink-0 w-6 h-6 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-[8px] border border-emerald-500/20">
                     ✓
                   </span>
                   <span className="pt-0.5">{criterion}</span>
                 </li>
               ))}
               {story.ac.length > 8 && (
-                <li className="text-sm text-slate-500 italic pl-9">
+                <li className="text-[10px] text-slate-500 italic pl-9">
                   +{story.ac.length - 8} more criteria
                 </li>
               )}
@@ -154,7 +154,7 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
             {story.tags.map((tag) => (
               <span
                 key={tag}
-                className={`text-xs px-2.5 py-1 rounded-md border font-medium ${tagColor(tag)}`}
+                className={`text-[8px] px-2.5 py-1 rounded-md border font-medium ${tagColor(tag)}`}
               >
                 {tag}
               </span>
@@ -170,7 +170,7 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
         <div className="rounded-lg border border-slate-700/30 bg-slate-800/30 p-4 space-y-4">
           <div className="flex items-center gap-2">
             <Link2 className="h-4 w-4 text-slate-500" />
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <p className="text-[8px] font-semibold uppercase tracking-wider text-slate-400">
               Cross-References
             </p>
           </div>
@@ -179,7 +179,7 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
 
             {story.linked_nfr_ids?.length > 0 && (
               <div>
-                <p className="text-xs font-medium text-purple-300/80 mb-2 flex items-center gap-1.5">
+                <p className="text-[8px] font-medium text-purple-300/80 mb-2 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-purple-400 inline-block" />
                   Linked NFRs ({story.linked_nfr_ids.length})
                 </p>
@@ -188,7 +188,7 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
                     <Badge
                       key={nfr}
                       variant="outline"
-                      className="text-xs border-purple-500/25 text-purple-300 bg-purple-500/8 py-0.5"
+                      className="text-[8px] border-purple-500/25 text-purple-300 bg-purple-500/8 py-0.5"
                     >
                       {nfr}
                     </Badge>
@@ -199,7 +199,7 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
 
             {linkedApis.length > 0 && (
               <div>
-                <p className="text-xs font-medium text-yellow-300/80 mb-2 flex items-center gap-1.5">
+                <p className="text-[8px] font-medium text-yellow-300/80 mb-2 flex items-center gap-1.5">
                   <Cpu className="h-3 w-3" />
                   API Calls ({linkedApis.length})
                 </p>
@@ -208,7 +208,7 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
                     <Badge
                       key={i}
                       variant="outline"
-                      className="text-xs border-yellow-500/25 text-yellow-300 bg-yellow-500/8 font-mono py-0.5"
+                      className="text-[8px] border-yellow-500/25 text-yellow-300 bg-yellow-500/8 font-mono py-0.5"
                     >
                       {api.method} {api.path}
                     </Badge>
@@ -219,7 +219,7 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
 
             {linkedTasks.length > 0 && (
               <div>
-                <p className="text-xs font-medium text-slate-300/80 mb-2 flex items-center gap-1.5">
+                <p className="text-[8px] font-medium text-slate-300/80 mb-2 flex items-center gap-1.5">
                   <Wrench className="h-3 w-3" />
                   Dev Tasks ({linkedTasks.length})
                 </p>
@@ -228,7 +228,7 @@ export function StoryDetail({ story, devPlan }: StoryDetailProps) {
                     <Badge
                       key={task.id ?? task.title ?? i}
                       variant="outline"
-                      className="text-xs border-slate-500/25 text-slate-300 bg-slate-700/30 py-0.5"
+                      className="text-[8px] border-slate-500/25 text-slate-300 bg-slate-700/30 py-0.5"
                     >
                       {task.title}
                     </Badge>

@@ -58,7 +58,7 @@ export function StepDomain({ value, onChange }: Props) {
                 style={active ? { boxShadow: "0 4px 24px rgba(59,130,246,0.10), inset 3px 0 0 var(--accent-solid)" } : undefined}
               >
                 {active && (
-                  <span className="absolute top-2 right-2 rounded-full px-2 py-0.5 text-lg font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/20">
+                  <span className="absolute top-2 right-2 rounded-full px-2 py-0.5 text-sm font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/20">
                     Selected
                   </span>
                 )}
@@ -68,13 +68,13 @@ export function StepDomain({ value, onChange }: Props) {
                 }`}>
                   <Icon className="w-5 h-5" strokeWidth={1.75} />
                 </div>
-                <span className={`text-2xl font-semibold ${active ? "text-blue-400" : "text-text-1"}`}>
+                <span className={`text-base font-semibold ${active ? "text-blue-400" : "text-text-1"}`}>
                   {cfg.label}
                 </span>
-                <span className="text-xl leading-relaxed text-text-4">
+                <span className="text-base leading-relaxed text-text-4">
                   {meta.tagline}
                 </span>
-                <span className="text-lg leading-relaxed text-text-5">
+                <span className="text-sm leading-relaxed text-text-5">
                   {meta.examples}
                 </span>
               </button>
@@ -83,45 +83,14 @@ export function StepDomain({ value, onChange }: Props) {
         </div>
 
         {!value && (
-          <p className="text-lg flex items-center gap-1.5 text-text-4">
+          <p className="text-sm flex items-center gap-1.5 text-text-4">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-text-5" />
             Select a domain above — it unlocks role suggestions, modules, and compliance defaults.
           </p>
         )}
       </StepCard>
 
-      {value && (
-        <StepCard
-          title={`${DOMAIN_CONFIGS[value].label} — What unlocks`}
-          hint="Once domain is selected, these capabilities and roles will be suggested in the next steps."
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <p className="text-xl font-semibold mb-2 text-text-3">SUGGESTED ROLES</p>
-              <div className="flex flex-wrap gap-1.5">
-                {DOMAIN_CONFIGS[value].suggested_roles.map(r => (
-                  <span key={r} className="px-2 py-0.5 rounded-full text-xl border bg-chip border-border-default text-text-2">
-                    {r}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div>
-              <p className="text-xl font-semibold mb-2 text-text-3">SUGGESTED MODULES</p>
-              <div className="flex flex-wrap gap-1.5">
-                {DOMAIN_CONFIGS[value].modules.map(m => (
-                  <span key={m.module_id} className="px-2 py-0.5 rounded-full text-xl border bg-chip border-border-default text-text-2">
-                    {m.label}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-          <p className="text-xl text-text-5">
-            Domain is locked unless you return here to change it.
-          </p>
-        </StepCard>
-      )}
+      {/* Domain unlocks panel removed per user request */}
     </div>
   );
 }

@@ -57,21 +57,21 @@ export function NativeAppShell({ blueprintData, activeScreenName, children }: Na
           >
             <Hexagon className="w-4 h-4 fill-white flex-shrink-0" />
           </div>
-          <span className="font-bold text-[15px] text-white truncate">
+          <span className="font-bold text-[13px] text-white truncate">
             {gc.app_name || "App"}
           </span>
         </div>
 
         {/* Navigation Items */}
         <div className="flex-1 overflow-y-auto px-3 py-6 space-y-1.5">
-          <p className="px-3 text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-3">Main Navigation</p>
+          <p className="px-3 text-[7px] font-bold uppercase tracking-widest text-zinc-500 mb-3">Main Navigation</p>
           {navItems.map((nav, i) => {
             const isActive = nav.label === rawActiveNav;
             return (
               <div 
                 key={i}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all",
+                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-[10px] font-medium transition-all",
                   isActive ? "text-white" : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5"
                 )}
                 style={isActive ? { backgroundColor: `${accentColor}1A`, color: accentColor } : {}}
@@ -88,8 +88,8 @@ export function NativeAppShell({ blueprintData, activeScreenName, children }: Na
           <div className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-white/5 transition-colors cursor-pointer">
             <UserCircle className="w-8 h-8 text-zinc-400" />
             <div className="flex-1 min-w-0">
-              <p className="text-[13px] font-bold text-white truncate">Demo User</p>
-              <p className="text-[11px] text-zinc-500 truncate">admin@{gc.domain || "app.com"}</p>
+              <p className="text-[10px] font-bold text-white truncate">Demo User</p>
+              <p className="text-[8px] text-zinc-500 truncate">admin@{gc.domain || "app.com"}</p>
             </div>
           </div>
         </div>
@@ -100,18 +100,18 @@ export function NativeAppShell({ blueprintData, activeScreenName, children }: Na
         {/* Top Header */}
         <header className="h-[60px] flex items-center justify-between px-8 border-b border-white/5 shrink-0 bg-transparent">
           <div className="flex items-center gap-4 text-zinc-400">
-            <h2 className="text-[15px] font-bold text-white">{gc.header_left || "Dashboard"}</h2>
+            <h2 className="text-[13px] font-bold text-white">{gc.header_left || "Dashboard"}</h2>
           </div>
           <div className="flex items-center gap-4">
             <div className="w-64 h-9 rounded-full bg-white/5 border border-white/10 flex items-center px-3 gap-2">
               <Search className="w-3.5 h-3.5 text-zinc-500" />
-              <span className="text-[12px] text-zinc-500">Search...</span>
+              <span className="text-[9px] text-zinc-500">Search...</span>
             </div>
             <button className="w-9 h-9 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-colors">
               <Bell className="w-4 h-4" />
             </button>
             <button 
-              className="px-4 py-1.5 rounded-full text-[12px] font-bold text-white transition-opacity hover:opacity-90"
+              className="px-4 py-1.5 rounded-full text-[9px] font-bold text-white transition-opacity hover:opacity-90"
               style={{ backgroundColor: accentColor }}
             >
               {gc.header_right || "New Action"}

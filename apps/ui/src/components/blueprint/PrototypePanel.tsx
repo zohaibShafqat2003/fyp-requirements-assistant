@@ -153,10 +153,10 @@ export function PrototypePanel({ data, apiBase }: { data: BlueprintData; apiBase
               <Sparkles className="w-12 h-12" />
             </div>
             
-            <h1 className="text-5xl font-black text-white tracking-tighter mb-4 uppercase leading-none">
+            <h1 className="text-4xl font-black text-white tracking-tighter mb-4 uppercase leading-none">
               Infinity <span className="text-blue-500">Pipeline</span>
             </h1>
-            <p className="text-zinc-500 text-sm font-medium mb-12 max-w-xs mx-auto">
+            <p className="text-zinc-500 text-[10px] font-medium mb-12 max-w-xs mx-auto">
               Initialize the Vercel v0 generation pipeline with your secure platform key.
             </p>
 
@@ -171,13 +171,13 @@ export function PrototypePanel({ data, apiBase }: { data: BlueprintData; apiBase
                     value={inputKey}
                     onChange={(e) => setInputKey(e.target.value)}
                     placeholder="v0_token_..."
-                    className="w-full h-16 bg-zinc-950/80 border border-white/10 rounded-2xl pl-14 pr-4 text-white placeholder:text-zinc-700 focus:border-blue-500/50 focus:ring-4 focus:ring-blue-500/10 transition-all font-mono text-sm"
+                    className="w-full h-16 bg-zinc-950/80 border border-white/10 rounded-2xl pl-14 pr-4 text-white placeholder:text-zinc-700 focus:border-blue-500/50 focus:ring-4 focus:ring-blue-500/10 transition-all font-mono text-[10px]"
                   />
                 </div>
                 <button 
                   onClick={handleUnlock}
                   disabled={isUnlocking}
-                  className="w-full h-16 bg-white text-black font-black uppercase tracking-[0.2em] text-xs rounded-2xl hover:bg-blue-50 transition-all flex items-center justify-center gap-3 shadow-[0_20px_40px_-15px_rgba(255,255,255,0.1)] active:scale-95 disabled:opacity-50"
+                  className="w-full h-16 bg-white text-black font-black uppercase tracking-[0.2em] text-[8px] rounded-2xl hover:bg-blue-50 transition-all flex items-center justify-center gap-3 shadow-[0_20px_40px_-15px_rgba(255,255,255,0.1)] active:scale-95 disabled:opacity-50"
                 >
                   {isUnlocking ? <Loader2 className="w-5 h-5 animate-spin" /> : "Access Pipeline"}
                 </button>
@@ -206,21 +206,21 @@ export function PrototypePanel({ data, apiBase }: { data: BlueprintData; apiBase
                    <CheckCircle2 className="w-5 h-5 text-blue-500" />
                 </div>
                 <div>
-                   <h2 className="text-sm font-black text-white uppercase tracking-widest">Infinity Sidecar</h2>
-                   <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-tighter">Legacy Window Bridge v2</p>
+                   <h2 className="text-[10px] font-black text-white uppercase tracking-widest">Infinity Sidecar</h2>
+                   <p className="text-[7px] font-bold text-zinc-500 uppercase tracking-tighter">Legacy Window Bridge v2</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <button 
                    onClick={handleGenerate}
-                   className="h-10 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-bold transition-all flex items-center gap-2"
+                   className="h-10 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-[8px] font-bold transition-all flex items-center gap-2"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   Regenerate
                 </button>
                 <div className="px-3 py-1.5 bg-blue-500/10 border border-blue-500/20 rounded-lg flex items-center gap-2">
                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" />
-                   <span className="text-[10px] font-bold text-blue-400">BRIDGE READY</span>
+                   <span className="text-[7px] font-bold text-blue-400">BRIDGE READY</span>
                 </div>
               </div>
             </div>
@@ -240,14 +240,14 @@ export function PrototypePanel({ data, apiBase }: { data: BlueprintData; apiBase
                     <ExternalLink className="w-10 h-10 text-blue-500" />
                  </div>
                  
-                 <h2 className="text-3xl font-black text-white tracking-tighter uppercase mb-4 leading-none">Launch Prototype</h2>
-                 <p className="text-zinc-500 text-xs font-medium mb-12">
+                 <h2 className="text-[10px] font-black text-white tracking-tighter uppercase mb-4 leading-none">Launch Prototype</h2>
+                 <p className="text-zinc-500 text-[8px] font-medium mb-12">
                    High-fidelity v0 orchestration complete. Your application is ready for interaction in a dedicated workspace.
                  </p>
 
                  <button 
                    onClick={handleOpenSidecar}
-                   className="w-full h-16 bg-white text-black font-black uppercase tracking-[0.2em] text-xs rounded-2xl hover:bg-blue-50 transition-all flex items-center justify-center gap-3 shadow-[0_20px_40px_-15px_rgba(255,255,255,0.1)] active:scale-95"
+                   className="w-full h-16 bg-white text-black font-black uppercase tracking-[0.2em] text-[8px] rounded-2xl hover:bg-blue-50 transition-all flex items-center justify-center gap-3 shadow-[0_20px_40px_-15px_rgba(255,255,255,0.1)] active:scale-95"
                  >
                    Launch Sidecar <Sparkles className="w-4 h-4" />
                  </button>
@@ -256,7 +256,7 @@ export function PrototypePanel({ data, apiBase }: { data: BlueprintData; apiBase
                     <a 
                       href={job.demoUrl || `https://v0.dev/chat/${job.chatId}`} 
                       target="_blank" 
-                      className="text-[10px] font-black text-zinc-600 hover:text-white transition-colors uppercase tracking-widest border-b border-transparent hover:border-zinc-700 pb-0.5"
+                      className="text-[7px] font-black text-zinc-600 hover:text-white transition-colors uppercase tracking-widest border-b border-transparent hover:border-zinc-700 pb-0.5"
                     >
                       Direct URL Access
                     </a>
@@ -290,26 +290,26 @@ export function PrototypePanel({ data, apiBase }: { data: BlueprintData; apiBase
                 )}
               </div>
 
-              <h2 className="text-4xl font-black text-white tracking-tighter uppercase mb-2 leading-none">
+              <h2 className="text-3xl font-black text-white tracking-tighter uppercase mb-2 leading-none">
                 {job.status === "generating" ? "Constructing Prototype" : "Prototype Orchestrator"}
               </h2>
               
               <div className="flex items-center justify-center gap-2 mb-8">
-                <div className="px-3 py-1 rounded-full bg-zinc-900 border border-white/5 text-[9px] font-black text-zinc-500 uppercase tracking-widest">
+                <div className="px-3 py-1 rounded-full bg-zinc-900 border border-white/5 text-[7px] font-black text-zinc-500 uppercase tracking-widest">
                   Focus: Top 15 Requirements
                 </div>
                 {statusMessage && (
                   <motion.div 
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    className="px-4 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-[9px] font-black uppercase tracking-widest"
+                    className="px-4 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-[7px] font-black uppercase tracking-widest"
                   >
                     {statusMessage}
                   </motion.div>
                 )}
               </div>
 
-              <p className="text-zinc-500 text-sm max-w-lg mx-auto mb-12 font-medium leading-relaxed">
+              <p className="text-zinc-500 text-[10px] max-w-lg mx-auto mb-12 font-medium leading-relaxed">
                 {job.status === "generating" 
                   ? "Our AI agents are currently translating your stories and IA into a live React application. This usually takes 30-60 seconds."
                   : "Ready to transform your technical requirements into a high-fidelity interactive prototype. This will include navigation, forms, and core functional flows."}
@@ -318,23 +318,23 @@ export function PrototypePanel({ data, apiBase }: { data: BlueprintData; apiBase
               <div className="grid grid-cols-2 gap-4 mb-8">
                 <div className="p-6 rounded-3xl bg-zinc-900/50 border border-white/5 text-left group hover:border-blue-500/30 transition-all cursor-help relative overflow-hidden">
                   <div className="absolute inset-0 bg-blue-500/0 group-hover:bg-blue-500/[0.02] transition-colors" />
-                  <h4 className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1 relative z-10">Functional Scope</h4>
-                  <p className="text-sm text-white font-bold relative z-10">{data.stories.length} User Stories Available</p>
-                  <p className="text-[9px] text-zinc-600 mt-1 font-bold uppercase tracking-tighter relative z-10">15 prioritized for launch.</p>
+                  <h4 className="text-[7px] font-black text-zinc-500 uppercase tracking-widest mb-1 relative z-10">Functional Scope</h4>
+                  <p className="text-[10px] text-white font-bold relative z-10">{data.stories.length} User Stories Available</p>
+                  <p className="text-[7px] text-zinc-600 mt-1 font-bold uppercase tracking-tighter relative z-10">15 prioritized for launch.</p>
                 </div>
                 <div className="p-6 rounded-3xl bg-zinc-900/50 border border-white/5 text-left group hover:border-blue-500/30 transition-all cursor-help relative overflow-hidden">
                   <div className="absolute inset-0 bg-blue-500/0 group-hover:bg-blue-500/[0.02] transition-colors" />
-                  <h4 className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1 relative z-10">Sitemap Mapping</h4>
-                  <p className="text-sm text-white font-bold relative z-10">{data.uiuxPack?.information_architecture?.navigation?.length || 0} Routes Extracted</p>
-                  <p className="text-[9px] text-zinc-600 mt-1 font-bold uppercase tracking-tighter relative z-10">Mapped from IA Pack.</p>
+                  <h4 className="text-[7px] font-black text-zinc-500 uppercase tracking-widest mb-1 relative z-10">Sitemap Mapping</h4>
+                  <p className="text-[10px] text-white font-bold relative z-10">{data.uiuxPack?.information_architecture?.navigation?.length || 0} Routes Extracted</p>
+                  <p className="text-[7px] text-zinc-600 mt-1 font-bold uppercase tracking-tighter relative z-10">Mapped from IA Pack.</p>
                 </div>
               </div>
 
               {job.status === "error" && (
-                <div className="mb-8 p-5 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center gap-4 text-red-500 text-xs font-bold text-left">
+                <div className="mb-8 p-5 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center gap-4 text-red-500 text-[8px] font-bold text-left">
                   <AlertCircle className="w-6 h-6 shrink-0" />
                   <div>
-                    <span className="uppercase tracking-widest block text-[10px] mb-0.5">Generation Pipeline Interrupted</span>
+                    <span className="uppercase tracking-widest block text-[7px] mb-0.5">Generation Pipeline Interrupted</span>
                     {job.error}
                   </div>
                 </div>
@@ -356,7 +356,7 @@ export function PrototypePanel({ data, apiBase }: { data: BlueprintData; apiBase
                 </button>
                 
                 <div className="flex items-center justify-center gap-6 mt-4">
-                  <button onClick={handleReset} className="text-[10px] font-black text-zinc-600 hover:text-white transition-colors uppercase tracking-widest">Rotate Key</button>
+                  <button onClick={handleReset} className="text-[7px] font-black text-zinc-600 hover:text-white transition-colors uppercase tracking-widest">Rotate Key</button>
                   <div className="w-1 h-1 rounded-full bg-zinc-800" />
                   <button 
                     onClick={() => {
@@ -373,12 +373,12 @@ export function PrototypePanel({ data, apiBase }: { data: BlueprintData; apiBase
                             });
                         }
                     }}
-                    className="text-[10px] font-black text-blue-500/50 hover:text-blue-400 transition-colors uppercase tracking-widest"
+                    className="text-[7px] font-black text-blue-500/50 hover:text-blue-400 transition-colors uppercase tracking-widest"
                   >
                     Manual Sync
                   </button>
                   <div className="w-1 h-1 rounded-full bg-zinc-800" />
-                  <a href="https://v0.dev/chat" target="_blank" className="text-[10px] font-black text-zinc-600 hover:text-white transition-colors uppercase tracking-widest">Dashboard</a>
+                  <a href="https://v0.dev/chat" target="_blank" className="text-[7px] font-black text-zinc-600 hover:text-white transition-colors uppercase tracking-widest">Dashboard</a>
                 </div>
               </div>
             </div>

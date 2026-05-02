@@ -9,9 +9,11 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import Image from "next/image";
 import {
-  ChevronLeft, ChevronRight, Trash2, Sparkles,
+  ChevronLeft, ChevronRight, Trash2,
   CheckCircle2, AlertCircle, Keyboard, X, Search, Command, Sun, Moon,
+  Target, Briefcase, Users, Layers, ShieldCheck, Eye, Hexagon, Sparkles
 } from "lucide-react";
 
 import { StepNorthStar }          from "./stepsV2/StepNorthStar";
@@ -22,7 +24,7 @@ import { StepQualityConstraints } from "./stepsV2/StepQualityConstraints";
 import { StepReviewGenerate }     from "./stepsV2/StepReviewGenerate";
 
 import { ExpertModeEditor }          from "./ExpertModeEditor";
-import { ModeToggle }                from "./ModeToggle";
+// ModeToggle removed — guided mode enforced in wizard
 import { DraftResumeBanner }         from "./DraftResumeBanner";
 import { useTheme }                  from "@/components/ThemeProvider";
 
@@ -81,7 +83,7 @@ function applyDomainDefaults(intake: IntakeV2, domain: DomainId): Partial<Intake
 
 // ── Step config ────────────────────────────────────────────────────────────────
 const STEPS = [
-  { label: "North Star",    short: "Objective", desc: "Define your project goal",       why: "A clear objective anchors every requirement that follows."          },
+  { label: "Objective", short: "Objective", desc: "Define your project goal",       why: "A clear objective anchors every requirement that follows."          },
   { label: "Domain",        short: "Domain",    desc: "Select your industry",           why: "Domain unlocks smart defaults for roles, modules, and compliance."  },
   { label: "Users & Roles", short: "Roles",     desc: "Who will use the system",        why: "User roles define access control, flows, and permission models."    },
   { label: "Capabilities",  short: "Modules",   desc: "Core feature modules",           why: "Capabilities become the functional scope your team builds to."     },
@@ -95,7 +97,7 @@ function getLiveDesc(idx: number, intake: IntakeV2, status: StepStatusV2): strin
   const roles = allRoles(intake.roles);
   switch (idx) {
     case 0: return intake.north_star.project_name.trim() ? intake.north_star.project_name.slice(0, 22) : STEPS[0].desc;
-    case 1: return intake.domain ? `${DOMAIN_CONFIGS[intake.domain as DomainId].emoji} ${DOMAIN_CONFIGS[intake.domain as DomainId].label}` : STEPS[1].desc;
+    case 1: return intake.domain ? `${DOMAIN_CONFIGS[intake.domain as DomainId].label}` : STEPS[1].desc;
     case 2: return roles.length > 0 ? `${roles.length} role${roles.length !== 1 ? "s" : ""} selected` : STEPS[2].desc;
     case 3: {
       const total = intake.domain ? DOMAIN_CONFIGS[intake.domain as DomainId].modules.length : 0;
@@ -117,7 +119,7 @@ function buildStepSummary(idx: number, intake: IntakeV2, status: StepStatusV2): 
   const roles = allRoles(intake.roles);
   const summaries = [
     intake.north_star.project_name ? `${intake.north_star.project_name.slice(0, 28)}` : "Name set",
-    intake.domain ? `${DOMAIN_CONFIGS[intake.domain as DomainId].emoji} ${DOMAIN_CONFIGS[intake.domain as DomainId].label}` : "",
+    intake.domain ? `${DOMAIN_CONFIGS[intake.domain as DomainId].label}` : "",
     `${roles.length} roles selected`,
     `${intake.capabilities.length} modules · ${intake.capabilities.filter(c => c.selected_flows.length > 0).length} with flows`,
     intake.quality.security.rbac || intake.quality.security.mfa ? "RBAC/MFA enabled" : `${intake.quality.reliability.availability}`,
@@ -237,16 +239,12 @@ function RailStep({ idx, label, status, isActive, onClick, summary, liveDesc, bl
   idx: number; label: string; status: StepStatusV2;
   isActive: boolean; onClick: () => void; summary: string; liveDesc: string; blocker?: string;
 }) {
-  const [showTip, setShowTip] = useState(false);
 
   return (
-    <div className="relative"
-      onMouseEnter={() => !isActive && setShowTip(true)}
-      onMouseLeave={() => setShowTip(false)}
-    >
+    <div className="relative">
       <button type="button" onClick={onClick}
         className={[
-          "group relative w-full flex items-start gap-3 px-3 py-2.5 rounded-lg text-left transition-all duration-150 cursor-pointer",
+          "group relative w-full flex items-start gap-2 px-2.5 py-2 rounded-lg text-left transition-all duration-150 cursor-pointer",
           isActive
             ? "bg-accent-bg/60 border-l-2 border-l-accent"
             : "border-l-2 border-l-transparent hover:bg-white/[0.03] hover:border-l-border-default/40",
@@ -289,30 +287,10 @@ function RailStep({ idx, label, status, isActive, onClick, summary, liveDesc, bl
           </AnimatePresence>
         </div>
         <div className="flex-1 min-w-0">
-          <p className={`text-base font-semibold truncate ${isActive ? "text-accent" : "text-text-3 group-hover:text-text-2"}`}>{label}</p>
-          <p className={`text-sm truncate mt-0.5 ${isActive ? "text-text-4" : "text-text-5"}`}>{liveDesc}</p>
+          <p className={`text-[11px] font-semibold truncate ${isActive ? "text-accent" : "text-text-3 group-hover:text-text-2"}`}>{label}</p>
+          <p className={`text-[10px] truncate mt-0.5 ${isActive ? "text-text-4" : "text-text-5"}`}>{liveDesc}</p>
         </div>
       </button>
-
-      {/* Hover tooltip */}
-      <AnimatePresence>
-        {showTip && !isActive && (
-          <motion.div
-            initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -4 }}
-            transition={{ duration: 0.13 }}
-            className="absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap hidden lg:block"
-          >
-            <div className="bg-card border border-border-default/60 rounded-xl px-3 py-2.5 shadow-xl min-w-[160px] max-w-[240px] whitespace-normal">
-              <p className="text-sm font-semibold text-text-3 mb-1">{label}</p>
-              {blocker ? (
-                <p className="text-base text-warning leading-snug">⚠ Complete {blocker} first</p>
-              ) : (
-                <p className="text-base text-text-2 leading-snug">{summary}</p>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
@@ -437,7 +415,7 @@ function LaunchOverlay({ phase, intake }: { phase: "compiling" | "sending"; inta
             boxShadow: "0 0 58px var(--btn-glow)",
           }}
         >
-          <Sparkles className="w-9 h-9 text-accent" />
+          <Image src="/aimares-mark.svg" alt="AIMARES" width={36} height={36} className="w-9 h-9" />
         </motion.div>
 
         <motion.p key={phase} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="text-2xl font-bold text-text-1 mb-2">
@@ -558,7 +536,7 @@ export function RequirementsIntakeWizard() {
   const isFirst       = step === 0;
   const isLast        = step === STEPS.length - 1;
   const domain        = intake.domain as DomainId | undefined;
-  const isGuidedMode  = intake.mode === "guided";
+  const isGuidedMode  = true;
   const projectName   = intake.north_star.project_name.trim();
 
   function updateIntake(patch: Partial<IntakeV2>) {
@@ -680,25 +658,19 @@ export function RequirementsIntakeWizard() {
             RAIL_TOP,
             RAIL_HEIGHT,
             "bg-nav overflow-y-auto transition-all duration-300",
-                    isRailClosed ? "w-0 opacity-0 pointer-events-none border-r-0" : "w-80 opacity-100 border-r border-border-default/25", 
+                    isRailClosed ? "w-0 opacity-0 pointer-events-none border-r-0" : "w-64 opacity-100 border-r border-border-default/25", 
           ].join(" ")}>
-            <div className="px-4 pt-4 pb-4 border-b border-border-default/25 shrink-0 space-y-3">
+            <div className="px-3 pt-4 pb-4 border-b border-border-default/25 shrink-0 space-y-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-accent-bg border border-accent/30 shrink-0" style={{ boxShadow: "0 0 10px var(--btn-glow)" }}>
-                  <Sparkles className="w-3.5 h-3.5 text-accent" />
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-accent-bg border border-accent/30 shrink-0" style={{ boxShadow: "0 0 10px var(--btn-glow)" }}>
+                  <Hexagon className="w-5 h-5 text-accent" fill="currentColor" />
                 </div>
-                        <p className="text-lg font-bold uppercase tracking-[0.18em] text-text-4 leading-tight">AIMARES</p>
-              </div>
-
-              <div className="px-0.5">
-                <p className="text-sm font-bold uppercase tracking-widest text-text-4">Project</p>
-                <p className="mt-1 text-lg font-semibold text-text-1 truncate leading-tight">{projectName}</p>
-                <div className="mt-2.5 h-px bg-gradient-to-r from-accent/40 via-border-default/40 to-transparent" />
+                        <p className="text-xs font-bold uppercase tracking-[0.16em] text-text-2 leading-tight">AIMARES</p>
               </div>
             </div>
 
-            <nav className="flex-1 px-2 pt-4 pb-2 space-y-0.5 overflow-y-auto overflow-x-visible">
-                      <p className="text-base font-bold uppercase tracking-widest text-text-4 px-3 pb-2">Steps</p>
+            <nav className="flex-1 px-2 pt-4 pb-2 space-y-1 overflow-y-auto overflow-x-visible">
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-text-4 px-2 pb-2 mt-0.5">Steps</p>
               {STEPS.map((s, i) => {
                 // A step is "blocked" if the previous step is still empty
                 const prevStep = i > 0 ? STEPS[i - 1] : null;
@@ -716,25 +688,25 @@ export function RequirementsIntakeWizard() {
               })}
             </nav>
 
-            <div className="px-3 pb-4 pt-3 border-t border-border-default/25 space-y-3 shrink-0 bg-nav/70">
-              <div className="grid grid-cols-3 gap-1.5 text-sm font-mono">
-                <span className="flex items-center justify-center gap-1 rounded-md border border-success/20 bg-success/5 text-success h-6">
-                  <CheckCircle2 className="w-3 h-3" /> {doneCount}
+            <div className="px-3 pb-4 pt-3 border-t border-border-default/25 space-y-3 shrink-0 bg-nav/50">
+              <div className="grid grid-cols-3 gap-1.5 text-[8px] font-mono">
+                <span className="flex items-center justify-center gap-1 rounded-md border border-success/20 bg-success/5 text-success h-5 text-[9px]">
+                  <CheckCircle2 className="w-2.5 h-2.5" /> {doneCount}
                 </span>
-                <span className="flex items-center justify-center gap-1 rounded-md border border-warning/20 bg-warning/5 text-warning h-6">
-                  <AlertCircle className="w-3 h-3" /> {warnCount}
+                <span className="flex items-center justify-center gap-1 rounded-md border border-warning/20 bg-warning/5 text-warning h-5 text-[9px]">
+                  <AlertCircle className="w-2.5 h-2.5" /> {warnCount}
                 </span>
-                <span className="flex items-center justify-center rounded-md border border-border-default/30 bg-chip text-text-5 h-6">
+                <span className="flex items-center justify-center rounded-md border border-border-default/30 bg-chip text-text-5 h-5 text-[9px]">
                   {leftCount} left
                 </span>
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-sm uppercase tracking-widest text-text-4 font-bold">Progress</p>
-                  <span className={`text-base font-mono tabular-nums font-bold ${isComplete ? "text-success" : "text-blue-500"}`}>{completionPct}%</span>
+                  <p className="text-[9px] uppercase tracking-widest text-text-4 font-bold">Progress</p>
+                  <span className={`text-[9px] font-mono tabular-nums font-bold ${isComplete ? "text-success" : "text-blue-500"}`}>{completionPct}%</span>
                 </div>
-                <div className="h-2 rounded-full overflow-hidden bg-white/[0.08]">
+                <div className="h-1.5 rounded-full overflow-hidden bg-white/[0.08]">
                   <motion.div
                     className={`h-full rounded-full ${isComplete ? "animate-shimmer-sweep" : ""}`}
                     animate={{ width: `${completionPct}%` }}
@@ -751,38 +723,38 @@ export function RequirementsIntakeWizard() {
                 </div>
               </div>
 
-              <ModeToggle mode={intake.mode} onChange={m => { updateIntake({ mode: m }); if (m === "guided") setStep(0); }} />
+              {/* ModeToggle removed — guided mode enforced */}
 
               <a
                 href="/"
-                className="w-full h-9 rounded-lg flex items-center justify-center gap-1.5 text-base font-semibold text-white bg-accent-solid hover:opacity-90 transition-opacity"
+                className="w-full h-7 rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold text-white bg-accent-solid hover:opacity-90 transition-opacity"
                 style={{ boxShadow: "0 0 12px var(--btn-glow)" }}
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 New Run
               </a>
 
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-4 gap-1">
                 <button type="button" onClick={handleClearAll}
-                  className="h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:bg-danger-bg hover:text-danger hover:border-danger/30 transition-all cursor-pointer" title="Clear all">
-                  <Trash2 className="w-3.5 h-3.5" />
+                  className="h-6 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:bg-danger-bg hover:text-danger hover:border-danger/30 transition-all cursor-pointer" title="Clear all">
+                  <Trash2 className="w-3 h-3" />
                 </button>
                 <button type="button" onClick={() => setShowPalette(true)}
-                  className="h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer" title="⌘K — Commands">
-                  <Search className="w-3.5 h-3.5" />
+                  className="h-6 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer" title="⌘K — Commands">
+                  <Search className="w-3 h-3" />
                 </button>
                 <button
                   type="button"
                   onClick={toggle}
                   aria-label="Toggle theme"
-                  className="h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer"
+                  className="h-6 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer"
                   title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
                 >
-                  {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                  {theme === "dark" ? <Sun className="w-3 h-3" /> : <Moon className="w-3 h-3" />}
                 </button>
                 <button type="button" onClick={() => setShowShortcuts(true)}
-                  className="h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer" title="? — Shortcuts">
-                  <Keyboard className="w-3.5 h-3.5" />
+                  className="h-6 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:text-text-1 transition-all cursor-pointer" title="? — Shortcuts">
+                  <Keyboard className="w-3 h-3" />
                 </button>
               </div>
 
@@ -793,12 +765,12 @@ export function RequirementsIntakeWizard() {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className={`text-sm text-center ${saveState === "saving" ? "text-text-5" : "text-success"}`}
+                    className={`text-xs text-center ${saveState === "saving" ? "text-text-5" : "text-success"}`}
                   >
                     {saveState === "saving" ? "Saving draft..." : "Draft saved"}
                   </motion.p>
                 ) : (
-                  <p className="text-sm text-center text-text-5">Tips: use Command palette and shortcuts</p>
+                  <p className="text-xs text-center text-text-5">Tips: use Command palette and shortcuts</p>
                 )}
               </AnimatePresence>
             </div>
@@ -837,16 +809,16 @@ export function RequirementsIntakeWizard() {
           }} />
 
           {/* Interactive Content Canvas */}
-          <div className="relative max-w-[1450px] mx-auto px-6 lg:px-10 py-10 pb-24 z-10 min-h-full">
+          <div className="relative max-w-[1000px] mx-auto px-4 lg:px-5 py-10 pb-24 z-10 min-h-full">
 
             {!isGuidedMode && (
               <div className="flex items-center justify-between mb-8 pb-6 border-b border-border-default/25">
                 <div>
-                  <p className="text-sm font-bold uppercase tracking-widest text-text-5">Expert Mode</p>
-                  <p className="text-2xl font-bold text-text-1 mt-1">Full Intake Payload</p>
+                  <p className="text-xs font-bold uppercase tracking-widest text-text-5">Expert Mode</p>
+                  <p className="text-sm font-bold text-text-1 mt-1">Full Intake Payload</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <ModeToggle mode={intake.mode} onChange={m => { updateIntake({ mode: m }); if (m === "guided") setStep(0); }} />
+                  {/* ModeToggle removed — always guided */}
                   <button type="button" onClick={handleClearAll} className="w-7 h-7 flex items-center justify-center rounded-md border border-border-default/40 bg-chip text-text-4 hover:bg-danger-bg hover:text-danger transition-all cursor-pointer">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -857,10 +829,10 @@ export function RequirementsIntakeWizard() {
             {isGuidedMode && (
               <div className="lg:hidden flex items-center justify-between mb-8">
                 <div>
-                  <p className="text-sm font-bold uppercase tracking-widest text-text-5">Step {step + 1} of {STEPS.length}</p>
-                  <p className="text-2xl font-bold text-text-1 mt-0.5">{STEPS[step].label}</p>
+                  <p className="text-xs font-bold uppercase tracking-widest text-text-5">Step {step + 1} of {STEPS.length}</p>
+                  <p className="text-base font-bold text-text-1 mt-0.5">{STEPS[step].label}</p>
                 </div>
-                <ModeToggle mode={intake.mode} onChange={m => { updateIntake({ mode: m }); if (m === "guided") setStep(0); }} />
+                {/* ModeToggle removed for mobile header */}
               </div>
             )}
 
@@ -881,9 +853,9 @@ export function RequirementsIntakeWizard() {
                       {String(step + 1).padStart(2, "0")}
                     </span>
                     <div className="relative z-10">
-                      <p className="text-sm font-bold uppercase tracking-widest text-accent/60 mb-1.5">Step {step + 1} of {STEPS.length}</p>
-                      <h1 className="text-4xl font-bold text-text-1 tracking-tight leading-snug">{STEPS[step].label}</h1>
-                      <p className="text-base text-text-4 mt-2 leading-relaxed max-w-md">{STEPS[step].why}</p>
+                      <p className="text-xs font-bold uppercase tracking-widest text-accent/60 mb-1.5">Step {step + 1} of {STEPS.length}</p>
+                      <h1 className="text-3xl font-bold text-text-1 tracking-tight leading-snug">{STEPS[step].label}</h1>
+                      <p className="text-sm text-text-4 mt-2 leading-relaxed max-w-md">{STEPS[step].why}</p>
                     </div>
                     <div className="mt-6 h-px bg-border-default/25 relative">
                       <motion.div className="absolute inset-y-0 left-0 rounded-full"
@@ -907,11 +879,11 @@ export function RequirementsIntakeWizard() {
             {isGuidedMode && (
               <div className="flex items-center justify-between mt-10 pt-5 border-t border-border-default/25">
                 <button type="button" onClick={() => goToStep(step - 1)} disabled={isFirst}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-base font-medium border border-border-default/40 bg-chip text-text-3 hover:bg-card hover:text-text-1 transition-all disabled:opacity-20 disabled:pointer-events-none cursor-pointer">
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium border border-border-default/40 bg-chip text-text-3 hover:bg-card hover:text-text-1 transition-all disabled:opacity-20 disabled:pointer-events-none cursor-pointer">
                   <ChevronLeft className="w-4 h-4" /> Back
                 </button>
-                <span className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-white/[0.07] bg-white/[0.03] text-sm text-text-5 select-none">
-                  <span className="text-sm font-mono text-text-5 border border-white/10 rounded px-1 py-px">⌘K</span>
+                <span className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-white/[0.07] bg-white/[0.03] text-xs text-text-5 select-none">
+                  <span className="text-xs font-mono text-text-5 border border-white/10 rounded px-1 py-px">⌘K</span>
                   Commands
                 </span>
                 {!isLast && (

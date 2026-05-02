@@ -54,11 +54,11 @@ export function NfrControlList({ controls }: { controls: NfrControl[] }) {
               <div className="p-1 rounded bg-blue-500/10 shadow-[0_0_8px_rgba(59,130,246,0.3)]">
                 {meta.icon}
               </div>
-              <span className="font-bold text-[13px] tracking-tight">{meta.label}</span>
+              <span className="font-bold text-[10px] tracking-tight">{meta.label}</span>
             </div>
 
             {/* Requirement statement */}
-            <p className="text-[12px] font-medium text-zinc-300 leading-relaxed bg-zinc-950/40 p-3 rounded-lg border border-white/5 shadow-inner">
+            <p className="text-[9px] font-medium text-zinc-300 leading-relaxed bg-zinc-950/40 p-3 rounded-lg border border-white/5 shadow-inner">
               {nfr.requirement}
             </p>
 
@@ -66,7 +66,7 @@ export function NfrControlList({ controls }: { controls: NfrControl[] }) {
             {(nfr.controls ?? []).length > 0 && (
               <ul className="space-y-1.5 pt-1">
                 {nfr.controls.map((ctrl: string, j: number) => (
-                  <li key={j} className="text-[12px] font-medium text-zinc-400 flex gap-2">
+                  <li key={j} className="text-[9px] font-medium text-zinc-400 flex gap-2">
                     <span className={`mt-[1px] shrink-0 font-bold ${meta.color}`}>•</span>
                     <span>{ctrl}</span>
                   </li>

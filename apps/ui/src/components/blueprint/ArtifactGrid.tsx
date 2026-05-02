@@ -105,8 +105,8 @@ export function ArtifactGrid({ artifacts, runId, apiBase }: Props) {
       {/* ─── Header ─────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-col gap-0.5">
-          <h2 className="text-[16px] font-black text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 tracking-tight drop-shadow-sm">Generated Artifacts</h2>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">
+          <h2 className="text-[14px] font-black text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 tracking-tight drop-shadow-sm">Generated Artifacts</h2>
+          <p className="text-[7px] font-bold uppercase tracking-[0.2em] text-zinc-500">
             {totalCount} file{totalCount !== 1 ? "s" : ""} securely traced
           </p>
         </div>
@@ -116,7 +116,7 @@ export function ArtifactGrid({ artifacts, runId, apiBase }: Props) {
       {/* ─── Bundle Download CTA ───────────────────────────────────── */}
       <BundleDownload runId={runId} apiBase={apiBase} bundleArtifact={bundleArtifact} />
       {displayArtifacts.length > 0 && displayArtifacts.every((artifact) => !artifact.url) && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[11px] font-semibold text-amber-300">
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[8px] font-semibold text-amber-300">
           Artifact metadata loaded, but no downloadable URLs returned.
         </div>
       )}
@@ -133,8 +133,8 @@ export function ArtifactGrid({ artifacts, runId, apiBase }: Props) {
             {/* Group header */}
             <div className="flex items-center gap-2.5 border-b border-white/5 pb-3">
               <GroupIcon className={`w-4 h-4 shrink-0 ${meta.colorClass}`} />
-              <h3 className="text-[12px] font-black uppercase tracking-[0.2em] text-zinc-300">{meta.label}</h3>
-              <span className="text-[12px] font-medium text-zinc-600 truncate">— {meta.description}</span>
+              <h3 className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-300">{meta.label}</h3>
+              <span className="text-[9px] font-medium text-zinc-600 truncate">— {meta.description}</span>
             </div>
 
             {/* Cards grid */}
@@ -170,7 +170,7 @@ export function ArtifactGrid({ artifacts, runId, apiBase }: Props) {
       {totalCount === 0 && (
         <div className="flex flex-col items-center justify-center py-12 rounded-xl border-2 border-dashed border-white/5 bg-zinc-900/20">
           <PackageOpen className="w-8 h-8 mb-3 text-zinc-700" />
-          <p className="text-[12px] font-black uppercase tracking-widest text-zinc-500">No output packages generated</p>
+          <p className="text-[9px] font-black uppercase tracking-widest text-zinc-500">No output packages generated</p>
         </div>
       )}
     </div>

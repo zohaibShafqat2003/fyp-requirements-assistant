@@ -46,9 +46,9 @@ function StepSummaryCard({
           <Icon className="w-3.5 h-3.5" style={{ color }} />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-base font-bold uppercase tracking-widest text-text-5 mb-0.5">{title}</p>
-          <p className="text-xl font-semibold text-text-1 truncate leading-tight">{value}</p>
-          {sub && <p className="text-lg text-text-4 mt-0.5 truncate">{sub}</p>}
+          <p className="text-xs font-bold uppercase tracking-widest text-text-5 mb-0.5">{title}</p>
+          <p className="text-sm font-semibold text-text-1 truncate leading-tight">{value}</p>
+          {sub && <p className="text-xs text-text-4 mt-0.5 truncate">{sub}</p>}
         </div>
         <ChevronRight className="w-3.5 h-3.5 text-text-5 mt-0.5 shrink-0" />
       </div>
@@ -156,7 +156,7 @@ export function StepReviewGenerate({ intake, isSubmitting, onGenerate, onJumpToS
     {
       icon: Globe, color: "#06b6d4",
       title: "Domain", stepIdx: 1,
-      value: domain ? `${domain.emoji} ${domain.label}` : "Not selected",
+      value: domain ? domain.label : "Not selected",
       sub: domain ? domain.suggested_roles.slice(0,3).join(", ") : undefined,
       done: !!intake.domain,
     },
@@ -188,7 +188,7 @@ export function StepReviewGenerate({ intake, isSubmitting, onGenerate, onJumpToS
 
       {/* Visual step summary grid */}
       <div className="min-w-0 max-w-full">
-        <p className="text-base font-bold uppercase tracking-widest text-text-5 mb-3">Brief Summary — click any card to edit</p>
+        <p className="text-xs font-bold uppercase tracking-widest text-text-5 mb-3">Brief Summary — click any card to edit</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {stepCards.map(card => (
             <StepSummaryCard key={card.title} {...card} onJump={onJumpToStep} />
@@ -199,7 +199,7 @@ export function StepReviewGenerate({ intake, isSubmitting, onGenerate, onJumpToS
       {/* Readiness checklist */}
       <div className="rounded-xl border border-border-default/40 overflow-hidden min-w-0 max-w-full">
         <div className="px-4 py-2.5 border-b border-border-default/30 bg-card/30">
-          <p className="text-lg font-bold uppercase tracking-widest text-text-4">Readiness Check</p>
+          <p className="text-sm font-bold uppercase tracking-widest text-text-4">Readiness Check</p>
         </div>
         <div className="divide-y divide-border-default/20">
           {checks.map(({ ok, label, step }) => (
@@ -209,7 +209,7 @@ export function StepReviewGenerate({ intake, isSubmitting, onGenerate, onJumpToS
               {ok
                 ? <CheckCircle2 className="w-4 h-4 shrink-0 text-success" />
                 : <AlertCircle  className="w-4 h-4 shrink-0 text-danger"  />}
-              <p className={`text-lg font-medium flex-1 ${ok ? "text-text-2" : "text-danger"}`}>{label}</p>
+              <p className={`text-xs font-medium flex-1 ${ok ? "text-text-2" : "text-danger"}`}>{label}</p>
               {!ok && <ChevronRight className="w-3.5 h-3.5 text-warning shrink-0" />}
             </button>
           ))}
@@ -220,47 +220,24 @@ export function StepReviewGenerate({ intake, isSubmitting, onGenerate, onJumpToS
       <div className={`flex items-start gap-3 p-3 rounded-xl border min-w-0 max-w-full ${ready ? "border-success/40 bg-success-bg/40" : "border-warning/40 bg-warning-bg/30"}`}>
         {ready ? <CheckCircle2 className="w-5 h-5 shrink-0 text-success" /> : <AlertCircle className="w-5 h-5 shrink-0 text-warning" />}
         <div className="min-w-0">
-          <p className={`text-lg font-semibold ${ready ? "text-success" : "text-warning"}`}>
+          <p className={`text-xs font-semibold ${ready ? "text-success" : "text-warning"}`}>
             {ready ? "All required fields complete — ready to generate" : "Complete the checklist above to enable generation"}
           </p>
         </div>
       </div>
 
-      {/* Review-time quality risks */}
-      {reviewRisks.length > 0 && (
-        <div className="rounded-xl border border-warning/30 bg-warning-bg/20 overflow-hidden min-w-0 max-w-full">
-          <div className="px-4 py-2.5 border-b border-warning/20">
-            <p className="text-base font-bold uppercase tracking-widest text-warning">Quality Risk Check</p>
-          </div>
-          <div className="divide-y divide-warning/15 max-h-60 overflow-y-auto">
-            {reviewRisks.map((risk) => (
-              <button
-                key={risk.id}
-                type="button"
-                onClick={() => onJumpToStep(risk.step)}
-                className="w-full flex items-start gap-2.5 px-4 py-3 text-left hover:bg-warning-bg/30 transition-colors cursor-pointer"
-              >
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-warning" />
-                <span className="text-lg leading-relaxed text-text-3 break-words min-w-0 flex-1">{risk.text}</span>
-                <ChevronRight className="w-3.5 h-3.5 shrink-0 text-warning/80 mt-0.5" />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* JSON preview */}
       <div className="flex items-center gap-2 min-w-0 max-w-full">
         <details className="group flex-1 min-w-0 max-w-full">
-          <summary className="cursor-pointer text-base font-medium px-3 py-2 rounded-lg border select-none border-border-default bg-chip text-text-3">
+          <summary className="cursor-pointer text-[10px] font-medium px-3 py-2 rounded-lg border select-none border-border-default bg-chip text-text-3">
             View raw payload JSON
           </summary>
-          <pre className="mt-2 p-3 rounded-xl text-lg leading-relaxed overflow-auto max-h-72 max-w-full font-mono bg-card border border-border-default text-text-3">
+          <pre className="mt-2 p-3 rounded-xl text-xs leading-relaxed overflow-auto max-h-72 max-w-full font-mono bg-card border border-border-default text-text-3">
             {JSON.stringify(brief, null, 2)}
           </pre>
         </details>
         <button type="button" onClick={copyBrief}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-base font-medium border transition-all shrink-0 border-border-default bg-chip text-text-3 hover:bg-card-hover hover:text-text-1 cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[10px] font-medium border transition-all shrink-0 border-border-default bg-chip text-text-3 hover:bg-card-hover hover:text-text-1 cursor-pointer"
           title="Copy brief JSON">
           {copied
             ? <><ClipboardCheck className="w-3.5 h-3.5 text-success" /><span className="text-success">Copied ✓</span></>
@@ -286,7 +263,7 @@ export function StepReviewGenerate({ intake, isSubmitting, onGenerate, onJumpToS
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           whileHover={ready ? { scale: 1.01 } : {}}
           whileTap={ready ? { scale: 0.98 } : {}}
-          className={`w-full flex items-center justify-center gap-2.5 py-4 rounded-xl text-xl font-bold text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+          className={`w-full flex items-center justify-center gap-2.5 py-4 rounded-xl text-sm font-bold text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
             ready ? "bg-accent-solid" : "bg-chip border border-border-default"
           }`}
           style={{ boxShadow: ready ? "0 0 24px var(--btn-glow)" : "none" }}

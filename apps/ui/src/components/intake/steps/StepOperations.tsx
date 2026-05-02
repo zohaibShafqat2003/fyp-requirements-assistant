@@ -34,7 +34,7 @@ export function StepOperations({ data, onChange }: Props) {
                             {AVAILABILITY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </select>
                         {data.availability === "24x7" && (
-                            <p className="text-xs text-amber-400 mt-1.5">💡 24×7 will add HA, failover, and monitoring requirements.</p>
+                            <p className="text-sm text-amber-400 mt-1.5">💡 24×7 will add HA, failover, and monitoring requirements.</p>
                         )}
                     </FieldGroup>
 

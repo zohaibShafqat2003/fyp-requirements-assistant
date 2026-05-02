@@ -28,7 +28,7 @@ function StoryCard({ story }: StoryCardProps) {
     >
       {/* Top Header Row (ID + Priority + NFR) */}
       <div className="flex items-start justify-between gap-2">
-        <span className="shrink-0 font-mono text-[10px] text-zinc-500 bg-zinc-950/40 px-2 py-0.5 rounded-md border border-white/5 font-black uppercase tracking-widest group-hover:text-blue-400 group-hover:border-blue-500/30 transition-colors">
+        <span className="shrink-0 font-mono text-[7px] text-zinc-500 bg-zinc-950/40 px-2 py-0.5 rounded-md border border-white/5 font-black uppercase tracking-widest group-hover:text-blue-400 group-hover:border-blue-500/30 transition-colors">
           {story.id}
         </span>
         <div className="flex items-center gap-2">
@@ -40,19 +40,19 @@ function StoryCard({ story }: StoryCardProps) {
               <Shield className="h-3 w-3 drop-shadow-[0_0_6px_rgba(239,68,68,0.5)]" />
             </span>
           )}
-          <span className={pBadge.className + " px-2 py-0.5 rounded-md text-[9px] uppercase tracking-[0.15em] font-black border border-white/5 p-0"}>
+          <span className={pBadge.className + " px-2 py-0.5 rounded-md text-[7px] uppercase tracking-[0.15em] font-black border border-white/5 p-0"}>
             {pBadge.label}
           </span>
         </div>
       </div>
 
-      <p className="text-[12px] font-bold text-zinc-200 leading-snug line-clamp-3 group-hover:text-white transition-colors">
+      <p className="text-[9px] font-bold text-zinc-200 leading-snug line-clamp-3 group-hover:text-white transition-colors">
         {story.title ?? (story.story ? story.story.replace(/^As an? [^,]+,?\s*/i, "").slice(0, 100) + "…" : "Untitled")}
       </p>
 
       {/* Persona & Tags Footer */}
       <div className="flex items-center justify-between pt-2.5 border-t border-white/5 mt-1">
-        <div className="flex items-center gap-2 text-[10px]">
+        <div className="flex items-center gap-2 text-[7px]">
           <div className="px-2.5 py-1 rounded-md bg-teal-500/10 border border-teal-500/20 shadow-[inset_0_1px_0_rgba(45,212,191,0.2)] flex items-center gap-1.5">
             <User className="h-3 w-3 text-teal-400" />
             <span className="font-black uppercase tracking-widest text-teal-300 truncate max-w-[120px]">{story.persona}</span>
@@ -72,7 +72,7 @@ function StoryCard({ story }: StoryCardProps) {
               </div>
             ))}
             {story.tags.length > 3 && (
-              <div className="w-5 h-5 rounded-full bg-zinc-800 border-2 border-zinc-900 flex items-center justify-center z-0 text-[8px] text-zinc-400 font-black tracking-tighter">
+              <div className="w-5 h-5 rounded-full bg-zinc-800 border-2 border-zinc-900 flex items-center justify-center z-0 text-[7px] text-zinc-400 font-black tracking-tighter">
                 +{story.tags.length - 3}
               </div>
             )}
@@ -102,7 +102,7 @@ export function StoryBoardView({ stories }: StoryBoardViewProps) {
         <div className="w-12 h-12 rounded-2xl bg-zinc-900/60 border border-zinc-800 flex items-center justify-center mb-4">
           <MoreHorizontal className="w-5 h-5 text-zinc-600" />
         </div>
-        <p className="text-[12px] font-black uppercase tracking-widest text-zinc-600">No stories mapped to board</p>
+        <p className="text-[9px] font-black uppercase tracking-widest text-zinc-600">No stories mapped to board</p>
       </div>
     );
   }
@@ -121,10 +121,10 @@ export function StoryBoardView({ stories }: StoryBoardViewProps) {
             {/* Column header */}
             <div className="flex items-center justify-between px-1 mb-2">
               <div className="flex flex-col gap-2">
-                <span className="flex items-center justify-center px-2 py-0.5 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-400 text-[10px] font-black tracking-widest shadow-[0_0_8px_rgba(59,130,246,0.2)] w-fit">
+                <span className="flex items-center justify-center px-2 py-0.5 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-400 text-[7px] font-black tracking-widest shadow-[0_0_8px_rgba(59,130,246,0.2)] w-fit">
                   {cols.length} TIX
                 </span>
-                <h3 className="text-[13px] font-black text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 uppercase tracking-[0.1em] truncate w-[240px]" title={journey}>
+                <h3 className="text-[10px] font-black text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 uppercase tracking-[0.1em] truncate w-[240px]" title={journey}>
                   {journey}
                 </h3>
               </div>

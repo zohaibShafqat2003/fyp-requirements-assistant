@@ -47,11 +47,11 @@ function RoutingBanner({
       <div className="flex-1 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-5 py-4 flex flex-col justify-center items-start gap-1 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]">
         <div className="flex items-center gap-2 mb-1 text-emerald-400">
           <CheckCircle2 className="h-5 w-5 drop-shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
-          <p className="text-[14px] font-bold tracking-tight">Passed Validation</p>
+          <p className="text-[12px] font-bold tracking-tight">Passed Validation</p>
         </div>
-        <p className="text-[11px] font-black uppercase tracking-[0.2em] text-emerald-500/50">Iteration {iterNo}</p>
+        <p className="text-[8px] font-black uppercase tracking-[0.2em] text-emerald-500/50">Iteration {iterNo}</p>
         {stopReason && (
-          <p className="text-[12px] font-medium text-emerald-200/60 mt-2 leading-relaxed bg-zinc-950/40 px-3 py-2 rounded-lg border border-emerald-500/10 shadow-inner w-full">
+          <p className="text-[9px] font-medium text-emerald-200/60 mt-2 leading-relaxed bg-zinc-950/40 px-3 py-2 rounded-lg border border-emerald-500/10 shadow-inner w-full">
             {stopReason}
           </p>
         )}
@@ -66,11 +66,11 @@ function RoutingBanner({
       <div className="flex-1 rounded-xl border border-amber-500/20 bg-amber-500/5 px-5 py-4 flex flex-col justify-center items-start gap-1 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]">
         <div className="flex items-center gap-2 mb-1 text-amber-400">
           <AlertTriangle className="h-5 w-5 drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]" />
-          <p className="text-[14px] font-bold tracking-tight">Max Iterations ({iterNo})</p>
+          <p className="text-[12px] font-bold tracking-tight">Max Iterations ({iterNo})</p>
         </div>
-        <p className="text-[11px] font-black uppercase tracking-[0.2em] text-amber-500/50">Forced Exit</p>
+        <p className="text-[8px] font-black uppercase tracking-[0.2em] text-amber-500/50">Forced Exit</p>
         {stopReason && (
-          <p className="text-[12px] font-medium text-amber-200/60 mt-2 leading-relaxed bg-zinc-950/40 px-3 py-2 rounded-lg border border-amber-500/10 shadow-inner w-full">
+          <p className="text-[9px] font-medium text-amber-200/60 mt-2 leading-relaxed bg-zinc-950/40 px-3 py-2 rounded-lg border border-amber-500/10 shadow-inner w-full">
             {stopReason}
           </p>
         )}
@@ -82,11 +82,11 @@ function RoutingBanner({
     <div className="flex-1 rounded-xl border border-rose-500/20 bg-rose-500/5 px-5 py-4 flex flex-col justify-center items-start gap-1 shadow-[inset_1px_1px_2px_rgba(255,255,255,0.02)]">
       <div className="flex items-center gap-2 mb-1 text-rose-400">
         <XCircle className="h-5 w-5 drop-shadow-[0_0_8px_rgba(244,63,94,0.5)]" />
-        <p className="text-[14px] font-bold tracking-tight">Validation Failed</p>
+        <p className="text-[12px] font-bold tracking-tight">Validation Failed</p>
       </div>
-      <p className="text-[11px] font-black uppercase tracking-[0.2em] text-rose-500/50">Loop Terminated</p>
+      <p className="text-[8px] font-black uppercase tracking-[0.2em] text-rose-500/50">Loop Terminated</p>
       {stopReason && (
-        <p className="text-[12px] font-medium text-rose-200/60 mt-2 leading-relaxed bg-zinc-950/40 px-3 py-2 rounded-lg border border-rose-500/10 shadow-inner w-full">
+        <p className="text-[9px] font-medium text-rose-200/60 mt-2 leading-relaxed bg-zinc-950/40 px-3 py-2 rounded-lg border border-rose-500/10 shadow-inner w-full">
           {stopReason}
         </p>
       )}
@@ -116,8 +116,8 @@ export function QualitySection({
             <Activity className="h-5 w-5 text-blue-400" />
           </div>
           <div>
-            <h2 className="quality-heading text-[16px] font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 drop-shadow-sm">Mission Health</h2>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-500/70">
+            <h2 className="quality-heading text-[14px] font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 drop-shadow-sm">Mission Health</h2>
+            <p className="text-[7px] font-bold uppercase tracking-[0.2em] text-blue-500/70">
               {iterNo} iteration{iterNo !== 1 ? "s" : ""} · {loopHistory.length} Record{loopHistory.length !== 1 ? "s" : ""}
             </p>
           </div>
@@ -151,10 +151,10 @@ export function QualitySection({
                 <ChevronRight className="h-3 w-3 text-zinc-400" />
               )}
             </div>
-            <span className="font-bold text-[13px] text-zinc-300 flex-1 tracking-tight">
+            <span className="font-bold text-[10px] text-zinc-300 flex-1 tracking-tight">
               Validation Protocol History
             </span>
-            <span className="quality-timeline-badge text-[10px] font-black uppercase tracking-[0.2em] px-2 py-0.5 rounded-md bg-zinc-800 border border-white/5 text-zinc-500">
+            <span className="quality-timeline-badge text-[7px] font-black uppercase tracking-[0.2em] px-2 py-0.5 rounded-md bg-zinc-800 border border-white/5 text-zinc-500">
               {loopHistory.length} Tix
             </span>
           </button>
@@ -175,7 +175,7 @@ export function QualitySection({
         {!qualityReport && !gapReport && (
           <div className="quality-empty flex flex-col items-center justify-center py-12 rounded-xl border-2 border-dashed border-white/5 bg-zinc-900/20">
              <ShieldCheck className="h-8 w-8 text-zinc-700 mb-3" />
-             <p className="text-[12px] font-black uppercase tracking-widest text-zinc-600">No telemetry recorded</p>
+             <p className="text-[9px] font-black uppercase tracking-widest text-zinc-600">No telemetry recorded</p>
           </div>
         )}
       </div>

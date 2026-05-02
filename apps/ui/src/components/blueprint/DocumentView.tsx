@@ -46,8 +46,8 @@ export function DocumentView({ artifacts }: DocumentViewProps) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-500">
         <FileText className="h-10 w-10 opacity-40" />
-        <p className="text-sm font-medium">No SRS document generated yet</p>
-        <p className="text-xs text-slate-600">
+        <p className="text-[10px] font-medium">No SRS document generated yet</p>
+        <p className="text-[8px] text-slate-600">
           The <code className="font-mono text-slate-400">srs_md</code> artifact was not found for this run.
         </p>
       </div>
@@ -59,7 +59,7 @@ export function DocumentView({ artifacts }: DocumentViewProps) {
     return (
       <div className="flex items-center justify-center h-full gap-2 text-slate-500">
         <Loader2 className="h-5 w-5 animate-spin" />
-        <span className="text-sm">Loading document…</span>
+        <span className="text-[10px]">Loading document…</span>
       </div>
     );
   }
@@ -69,8 +69,8 @@ export function DocumentView({ artifacts }: DocumentViewProps) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3 text-red-400">
         <AlertCircle className="h-8 w-8" />
-        <p className="text-sm font-medium">Failed to load document</p>
-        <p className="text-xs text-red-300/70">{fetchError ?? "No content returned"}</p>
+        <p className="text-[10px] font-medium">Failed to load document</p>
+        <p className="text-[8px] text-red-300/70">{fetchError ?? "No content returned"}</p>
       </div>
     );
   }

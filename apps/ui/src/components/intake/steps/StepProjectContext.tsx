@@ -95,7 +95,7 @@ export function StepProjectContext({ data, onChange }: Props) {
                     <div className="flex gap-2">
                         {ORG_TYPES.map(o => (
                             <button key={o.value} type="button"
-                                className="flex-1 py-2 rounded-lg text-sm font-medium border transition-all"
+                                className="flex-1 py-2 rounded-lg text-base font-medium border transition-all"
                                 style={data.org_type === o.value
                                     ? { backgroundColor: "var(--accent-solid)", borderColor: "var(--chip-active-bd)", color: "#fff" }
                                     : { backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}

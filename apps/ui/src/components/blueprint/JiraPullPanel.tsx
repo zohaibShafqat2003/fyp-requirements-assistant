@@ -136,8 +136,8 @@ export function JiraPullPanel({ runId, apiBase }: Props) {
     <section className="mx-6 mt-4 rounded-lg border border-slate-700 bg-slate-900/70 p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-slate-100">Jira Pull Controls</h3>
-          <p className="text-xs text-slate-400">
+          <h3 className="text-[10px] font-semibold text-slate-100">Jira Pull Controls</h3>
+          <p className="text-[8px] text-slate-400">
             {status?.already_pulled
               ? "This run has already been pulled to Jira."
               : canPull
@@ -155,7 +155,7 @@ export function JiraPullPanel({ runId, apiBase }: Props) {
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-slate-400">
+      <div className="mt-3 flex flex-wrap items-center gap-4 text-[8px] text-slate-400">
         <span>Eligible: {String(status?.eligible ?? false)}</span>
         <span>Already pulled: {String(status?.already_pulled ?? false)}</span>
         {status?.artifacts?.jira_pull_report?.url && (
@@ -175,10 +175,10 @@ export function JiraPullPanel({ runId, apiBase }: Props) {
         )}
       </div>
 
-      {message && <p className="mt-2 text-xs text-amber-300">{message}</p>}
+      {message && <p className="mt-2 text-[8px] text-amber-300">{message}</p>}
 
       {dryRunData && (
-        <div className="mt-3 rounded-md border border-slate-700 bg-slate-950/70 p-3 text-xs text-slate-300">
+        <div className="mt-3 rounded-md border border-slate-700 bg-slate-950/70 p-3 text-[8px] text-slate-300">
           <p className="font-medium text-slate-100">Dry-run Preview</p>
           <p className="mt-1">Proposed epics: {dryRunData.proposed_epics?.length ?? 0}</p>
           <p>Proposed sprints: {dryRunData.proposed_sprints?.length ?? 0}</p>
@@ -194,7 +194,7 @@ export function JiraPullPanel({ runId, apiBase }: Props) {
       )}
 
       {pullData && (
-        <div className="mt-3 rounded-md border border-slate-700 bg-slate-950/70 p-3 text-xs text-slate-300">
+        <div className="mt-3 rounded-md border border-slate-700 bg-slate-950/70 p-3 text-[8px] text-slate-300">
           <p className="font-medium text-slate-100">Pull Results</p>
           <p className="mt-1">Created stories: {pullData.created_count}</p>
           <p>Created epics: {pullData.created_epics?.length ?? 0}</p>
@@ -202,7 +202,7 @@ export function JiraPullPanel({ runId, apiBase }: Props) {
           <p>Assignments tracked: {pullData.story_assignments?.length ?? 0}</p>
           {(pullData.story_assignments?.length ?? 0) > 0 && (
             <div className="mt-2 max-h-44 overflow-auto rounded border border-slate-800">
-              <table className="w-full text-left text-[11px]">
+              <table className="w-full text-left text-[8px]">
                 <thead className="bg-slate-900 text-slate-400">
                   <tr>
                     <th className="px-2 py-1">Story</th>

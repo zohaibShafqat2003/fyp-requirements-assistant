@@ -8,6 +8,7 @@ import {
   Package,
   Network,
   PieChart,
+  Zap,
 } from "lucide-react";
 
 interface ModuleInfo {
@@ -49,6 +50,14 @@ const MODULE_INFO: Record<ModuleId, ModuleInfo> = {
     phase: "Phase 4",
     icon: <Code2 className="w-8 h-8" />,
     color: "text-amber-400",
+  },
+  prototype: {
+    title: "Prototype Orchestrator",
+    subtitle:
+      "Transform technical requirements into a high-fidelity interactive prototype with navigation, forms, and core flows.",
+    phase: "Phase 4.5",
+    icon: <Zap className="w-8 h-8" />,
+    color: "text-yellow-400",
   },
   quality: {
     title: "Quality Report",
@@ -95,15 +104,15 @@ export function PlaceholderPanel({ moduleId, count }: PlaceholderPanelProps) {
     <div className="flex h-full flex-col items-center justify-center gap-4 text-center px-12 py-16">
       <div className={info.color}>{info.icon}</div>
       <div className="space-y-2">
-        <p className="text-lg font-semibold text-slate-100">{info.title}</p>
-        <p className="text-sm text-slate-400 max-w-md leading-relaxed">
+        <p className="text-[10px] font-semibold text-slate-100">{info.title}</p>
+        <p className="text-[10px] text-slate-400 max-w-md leading-relaxed">
           {info.subtitle}
         </p>
       </div>
       {count !== undefined && count > 0 && (
-        <p className="text-3xl font-bold tabular-nums text-slate-200">{count}</p>
+        <p className="text-[10px] font-bold tabular-nums text-slate-200">{count}</p>
       )}
-      <span className="mt-2 rounded-full border border-slate-700 bg-slate-800/60 px-4 py-1.5 text-xs text-slate-400">
+      <span className="mt-2 rounded-full border border-slate-700 bg-slate-800/60 px-4 py-1.5 text-[8px] text-slate-400">
         Coming in {info.phase}
       </span>
     </div>
