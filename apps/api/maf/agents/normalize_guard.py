@@ -78,7 +78,7 @@ ROLE_ALIAS_MAP: dict[str, str] = {
     "it administrator":      "Admin",
     "staff member":          "Staff",
     "hospital staff":        "Staff",
-    "compliance officer":    "Auditor",
+    # Do not collapse user-provided "Compliance Officer" to "Auditor".
 }
 
 DOMAIN_ROLE_ALIAS_OVERRIDES: dict[str, dict[str, set[str]]] = {
