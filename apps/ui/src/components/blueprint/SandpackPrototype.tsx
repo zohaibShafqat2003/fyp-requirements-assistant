@@ -80,10 +80,10 @@ body {
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 px-3 py-1 bg-blue-600/10 border border-blue-500/20 rounded-lg">
             <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-            <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">Sandpack Engine</span>
+            <span className="text-[7px] font-black text-blue-400 uppercase tracking-widest">Sandpack Engine</span>
           </div>
           <div className="h-4 w-px bg-white/10" />
-          <p className="text-xs font-bold text-zinc-400 font-mono truncate max-w-[200px]">{chatId}</p>
+          <p className="text-[8px] font-bold text-zinc-400 font-mono truncate max-w-[200px]">{chatId}</p>
         </div>
 
         <div className="flex items-center gap-1.5 p-1 bg-black/40 rounded-xl border border-white/5">
@@ -156,7 +156,7 @@ body {
               <SandpackCodeEditor 
                 showLineNumbers 
                 showTabs={false}
-                className="flex-1 h-full !bg-black font-mono text-[13px]" 
+                className="flex-1 h-full !bg-black font-mono text-[10px]" 
               />
             )}
             {(viewMode === "preview" || viewMode === "both") && (
@@ -174,15 +174,15 @@ body {
       <div className="h-10 bg-zinc-950 border-t border-white/5 flex items-center justify-between px-6">
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2">
-            <span className="text-[9px] font-black text-zinc-600 uppercase tracking-widest">Runtime</span>
-            <span className="text-[9px] font-black text-blue-500 uppercase tracking-widest bg-blue-500/10 px-1.5 py-0.5 rounded border border-blue-500/20">V0-Native</span>
+            <span className="text-[7px] font-black text-zinc-600 uppercase tracking-widest">Runtime</span>
+            <span className="text-[7px] font-black text-blue-500 uppercase tracking-widest bg-blue-500/10 px-1.5 py-0.5 rounded border border-blue-500/20">V0-Native</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[9px] font-black text-zinc-600 uppercase tracking-widest">Compiler</span>
-            <span className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">Infinity-Sandpack v1.0</span>
+            <span className="text-[7px] font-black text-zinc-600 uppercase tracking-widest">Compiler</span>
+            <span className="text-[7px] font-black text-zinc-400 uppercase tracking-widest">Infinity-Sandpack v1.0</span>
           </div>
         </div>
-        <p className="text-[9px] font-black text-zinc-600 uppercase tracking-widest flex items-center gap-2">
+        <p className="text-[7px] font-black text-zinc-600 uppercase tracking-widest flex items-center gap-2">
           <CheckCircle2 className="w-3 h-3" />
           Synchronized with Project State
         </p>
@@ -196,7 +196,7 @@ function ToggleButton({ active, onClick, icon: Icon, label }: { active: boolean,
     <button 
       onClick={onClick}
       className={cn(
-        "flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all",
+        "flex items-center gap-2 px-3 py-1.5 rounded-lg text-[7px] font-black uppercase tracking-widest transition-all",
         active 
           ? "bg-blue-600 text-white shadow-[0_4px_12px_rgba(37,99,235,0.3)] border border-blue-400/20" 
           : "text-zinc-500 hover:text-zinc-300 hover:bg-white/5"

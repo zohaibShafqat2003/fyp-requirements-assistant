@@ -165,8 +165,8 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
               <ClipboardList className="h-5 w-5 text-blue-400 drop-shadow-sm" />
             </div>
             <div>
-              <h2 className="text-sm font-black text-white tracking-[0.1em] uppercase">Requirements Engine</h2>
-              <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mt-1">
+              <h2 className="text-[10px] font-black text-white tracking-[0.1em] uppercase">Requirements Engine</h2>
+              <p className="text-[7px] font-bold text-zinc-500 uppercase tracking-widest mt-1">
                 {journeyGroups.length} Active Journeys &middot; {stories.length} Unit Specs
               </p>
             </div>
@@ -176,7 +176,7 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
               size="sm"
               variant="outline"
               onClick={() => setShowJiraForm((v) => !v)}
-              className="bg-blue-500/5 border-blue-500/30 text-blue-400 hover:bg-blue-500/10 hover:border-blue-500/50 font-black text-[10px] tracking-widest uppercase transition-all"
+              className="bg-blue-500/5 border-blue-500/30 text-blue-400 hover:bg-blue-500/10 hover:border-blue-500/50 font-black text-[7px] tracking-widest uppercase transition-all"
             >
               JIRA SYNC
             </Button>
@@ -191,7 +191,7 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
 
         {showJiraForm && (
           <div className="mt-4 rounded-lg border border-slate-700 bg-slate-900/70 p-3 space-y-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-[8px]">
               <span className="text-slate-300">Jira Workflow:</span>
               <Button
                 size="sm"
@@ -219,50 +219,50 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
               </Button>
             </div>
 
-            <p className="text-xs text-slate-300">
+            <p className="text-[8px] text-slate-300">
               Required Jira REST credentials: Base URL, Atlassian email, API token, project key.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               <input
-                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-[8px] text-slate-100"
                 placeholder="JIRA_BASE_URL (https://yourorg.atlassian.net)"
                 value={jiraCreds.jira_base_url}
                 onChange={(e) => setJiraCreds((p) => ({ ...p, jira_base_url: e.target.value }))}
               />
               <input
-                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-[8px] text-slate-100"
                 placeholder="JIRA_EMAIL"
                 value={jiraCreds.jira_email}
                 onChange={(e) => setJiraCreds((p) => ({ ...p, jira_email: e.target.value }))}
               />
               <input
-                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-[8px] text-slate-100"
                 placeholder="JIRA_API_TOKEN"
                 type="password"
                 value={jiraCreds.jira_api_token}
                 onChange={(e) => setJiraCreds((p) => ({ ...p, jira_api_token: e.target.value }))}
               />
               <input
-                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-[8px] text-slate-100"
                 placeholder="JIRA_PROJECT_KEY (e.g. HE)"
                 value={jiraCreds.jira_project_key}
                 onChange={(e) => setJiraCreds((p) => ({ ...p, jira_project_key: e.target.value.toUpperCase() }))}
               />
               <input
-                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-[8px] text-slate-100"
                 placeholder="JIRA_STORY_ISSUE_TYPE (default Story)"
                 value={jiraCreds.jira_story_issue_type}
                 onChange={(e) => setJiraCreds((p) => ({ ...p, jira_story_issue_type: e.target.value }))}
               />
               <input
-                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                className="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-[8px] text-slate-100"
                 placeholder="X-User-Role (RBAC, e.g. admin)"
                 value={jiraCreds.role}
                 onChange={(e) => setJiraCreds((p) => ({ ...p, role: e.target.value }))}
               />
             </div>
 
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[8px] text-slate-400">
               {jiraMode === "scrum"
                 ? "Scrum mode: creates epics and sprints, then assigns stories."
                 : jiraMode === "kanban"
@@ -279,10 +279,10 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
               </Button>
             </div>
 
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[8px] text-slate-400">
               REST auth used by backend: Basic auth with Atlassian email + API token to POST /rest/api/3/issue.
             </p>
-            {jiraMessage && <p className="text-xs text-amber-300">{jiraMessage}</p>}
+            {jiraMessage && <p className="text-[8px] text-amber-300">{jiraMessage}</p>}
           </div>
         )}
       </div>
@@ -292,7 +292,7 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
         {journeyGroups.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-56 text-slate-500 gap-3">
             <ClipboardList className="h-10 w-10 opacity-20" />
-            <p className="text-sm">No stories match &ldquo;{filter}&rdquo;</p>
+            <p className="text-[10px]">No stories match &ldquo;{filter}&rdquo;</p>
           </div>
         ) : (
           journeyGroups.map(([journey, journeyStories]) => {
@@ -315,10 +315,10 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
                     )}
                   </div>
                   <Layers className="h-3.5 w-3.5 text-blue-500/50 group-hover/journey:text-blue-400 transition-colors" />
-                  <span className="text-sm font-black tracking-widest uppercase text-zinc-100 drop-shadow-sm">
+                  <span className="text-[10px] font-black tracking-widest uppercase text-zinc-100 drop-shadow-sm">
                     {formatJourney(journey)}
                   </span>
-                  <span className="ml-auto text-[10px] font-black tabular-nums text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-lg shadow-sm">
+                  <span className="ml-auto text-[7px] font-black tabular-nums text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-lg shadow-sm">
                     {journeyStories.length}{" "}
                     {journeyStories.length !== 1 ? "UNITS" : "UNIT"}
                   </span>
@@ -332,7 +332,7 @@ export function StoryTable({ stories, devPlan, runId, apiBase }: StoryTableProps
                       {(["UID", "SPECIFICATION", "STATUS", ""] as const).map((h) => (
                         <span
                           key={h}
-                          className="text-[9px] font-black tracking-[0.2em] text-zinc-500 uppercase relative z-10"
+                          className="text-[7px] font-black tracking-[0.2em] text-zinc-500 uppercase relative z-10"
                         >
                           {h}
                         </span>

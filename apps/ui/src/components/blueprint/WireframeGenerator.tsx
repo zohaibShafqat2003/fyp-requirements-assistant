@@ -131,7 +131,7 @@ export const WireframeGenerator = memo(function WireframeGenerator({
     return (
       <div className={`flex items-center justify-center bg-slate-900/50 rounded-xl border border-dashed border-slate-700/50 flex-col gap-2 text-slate-600 ${className}`}>
         <Layout className="w-6 h-6" />
-        <span className="text-[10px] uppercase tracking-widest font-black">Empty Layout</span>
+        <span className="text-[7px] uppercase tracking-widest font-black">Empty Layout</span>
       </div>
     );
   }
@@ -146,7 +146,7 @@ export const WireframeGenerator = memo(function WireframeGenerator({
       {/* Pro Terminal Window chrome */}
       <div className="h-6 w-full bg-zinc-950 border-b border-white/5 flex items-center px-4 gap-2 shrink-0 shadow-sm relative z-10">
         <div className="flex items-center justify-center w-2 h-2 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.6)] animate-pulse" />
-        <span className="text-[10px] font-black uppercase tracking-widest text-zinc-600 ml-1">UI Engine</span>
+        <span className="text-[7px] font-black uppercase tracking-widest text-zinc-600 ml-1">UI Engine</span>
       </div>
 
       {hasNav && <NavSkeleton />}

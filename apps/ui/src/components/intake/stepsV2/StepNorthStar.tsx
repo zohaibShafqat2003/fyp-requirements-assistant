@@ -63,20 +63,20 @@ export function StepNorthStar({ data, onChange }: Props) {
             value={data.project_name}
             onChange={e => onChange({ project_name: e.target.value })}
             placeholder="e.g. HMIS — Hospital Management Information System"
-            className="w-full rounded-xl px-4 py-3 text-2xl bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
+            className="w-full rounded-xl px-4 py-3 text-base bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
           />
         </FieldGroup>
 
         <FieldGroup
           label="Primary Objective"
           required
-          hint="Describe the core purpose in 1–3 sentences. Avoid implementation details."
+          hint="Describe the core purpose in 1–3 sentences."
         >
           <textarea
             value={data.primary_objective}
             onChange={e => onChange({ primary_objective: e.target.value })}
             placeholder="e.g. Enable clinic staff to manage patient records, appointments, and prescriptions digitally — eliminating paper-based inefficiencies and improving care coordination."
-            className="w-full rounded-xl px-4 py-3 text-2xl bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner resize-none min-h-[100px]"
+            className="w-full rounded-xl px-5 py-3 text-base bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner resize-none min-h-[130px]"
           />
           {/* Character progress bar */}
           <div className="flex items-center gap-2 mt-1">
@@ -86,14 +86,14 @@ export function StepNorthStar({ data, onChange }: Props) {
                 style={{ width: `${objFillPct}%`, backgroundColor: objColor }}
               />
             </div>
-            <span className={`text-xl tabular-nums shrink-0 ${objLen < objMinTarget && objLen > 0 ? "text-warning" : "text-text-5"}`}>
+            <span className={`text-sm tabular-nums shrink-0 ${objLen < objMinTarget && objLen > 0 ? "text-warning" : "text-text-5"}`}>
               {objLen} {objLen < objMinTarget && objLen > 0 ? `/ ${objMinTarget} min` : "chars"}
             </span>
           </div>
           {objectiveIdle && objectiveHints.length > 0 && (
             <div className="mt-2 rounded-lg border border-warning/25 bg-warning-bg/20 px-3 py-2 space-y-1">
               {objectiveHints.map((hint) => (
-                <p key={hint} className="text-xl leading-relaxed text-warning">{hint}</p>
+                <p key={hint} className="text-sm leading-relaxed text-warning">{hint}</p>
               ))}
             </div>
           )}
@@ -101,14 +101,14 @@ export function StepNorthStar({ data, onChange }: Props) {
 
       </StepCard>
 
-      <StepCard title="Region" hint="Deployment region determines compliance defaults.">
-        <FieldGroup label="Deployment Region" hint="Controls compliance reminder defaults in the Architectural Consequences panel.">
+      <StepCard title="Region" hint="Deployment region determines compliance.">
+        <FieldGroup label="Deployment Region">
           {/* Custom select with chevron icon overlay */}
           <div className="relative">
             <select
               value={data.region ?? ""}
               onChange={e => onChange({ region: (e.target.value as NorthStar["region"]) || undefined })}
-              className="w-full rounded-xl px-4 py-3 text-2xl appearance-none pr-9 bg-card border border-white/10 hover:border-white/20 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner cursor-pointer"
+              className="w-full rounded-xl px-4 py-3 text-base appearance-none pr-9 bg-card border border-white/10 hover:border-white/20 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner cursor-pointer"
               style={{ colorScheme: "dark" }}
             >
               <option value="" className="bg-card text-text-4">— Select region (optional) —</option>

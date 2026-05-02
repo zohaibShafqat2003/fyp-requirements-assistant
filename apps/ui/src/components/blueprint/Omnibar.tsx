@@ -105,14 +105,14 @@ export function Omnibar({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search stories, APIs, or screens..."
-              className="flex-1 bg-transparent border-none text-slate-200 text-lg focus:outline-none placeholder:text-slate-600"
+              className="flex-1 bg-transparent border-none text-slate-200 text-[10px] focus:outline-none placeholder:text-slate-600"
             />
-            <div className="px-2 py-1 bg-slate-800 rounded text-[10px] font-mono text-slate-400 border border-slate-700">ESC</div>
+            <div className="px-2 py-1 bg-slate-800 rounded text-[7px] font-mono text-slate-400 border border-slate-700">ESC</div>
           </div>
 
           <div className="max-h-[50vh] overflow-y-auto p-2 custom-scrollbar">
             {items.length === 0 ? (
-              <div className="px-4 py-12 text-center text-slate-500 text-sm">
+              <div className="px-4 py-12 text-center text-slate-500 text-[10px]">
                 No results found for "{query}"
               </div>
             ) : (
@@ -129,20 +129,20 @@ export function Omnibar({
                       }`}
                     >
                       <div className="flex items-center gap-4 truncate">
-                        <span className={`text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded text-white shrink-0 ${
+                        <span className={`text-[7px] font-bold uppercase tracking-widest px-2 py-1 rounded text-white shrink-0 ${
                           item.type === "story" ? "bg-indigo-600" : item.type === "screen" ? "bg-violet-600" : "bg-teal-600"
                         }`}>
                           {item.type}
                         </span>
                         <div className="text-left truncate">
-                          <p className={`text-sm font-semibold truncate transition-colors ${i === selectedIndex ? "text-indigo-200" : "text-slate-200"}`}>
+                          <p className={`text-[10px] font-semibold truncate transition-colors ${i === selectedIndex ? "text-indigo-200" : "text-slate-200"}`}>
                             {item.title}
                           </p>
-                          <p className="text-xs text-slate-500 truncate">{item.sub}</p>
+                          <p className="text-[8px] text-slate-500 truncate">{item.sub}</p>
                         </div>
                       </div>
                       {i === selectedIndex && (
-                        <span className="text-[10px] text-indigo-400 font-bold shrink-0">↵ Select</span>
+                        <span className="text-[7px] text-indigo-400 font-bold shrink-0">↵ Select</span>
                       )}
                     </button>
                   </li>

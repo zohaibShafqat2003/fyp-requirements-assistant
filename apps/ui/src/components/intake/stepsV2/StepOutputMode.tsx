@@ -85,12 +85,12 @@ export function StepOutputMode({ data, onChange }: Props) {
                       {label}
                     </p>
                     {badge && (
-                      <span className="text-xs px-1.5 py-0.5 rounded font-semibold bg-warning/10 text-warning/80 border border-warning/20">
+                      <span className="text-sm px-1.5 py-0.5 rounded font-semibold bg-warning/10 text-warning/80 border border-warning/20">
                         {badge}
                       </span>
                     )}
                   </div>
-                  <p className="text-sm leading-relaxed text-text-4">
+                  <p className="text-base leading-relaxed text-text-4">
                     {description}
                   </p>
                 </div>
@@ -125,8 +125,8 @@ export function StepOutputMode({ data, onChange }: Props) {
                   style={active ? { boxShadow: "0 0 12px var(--btn-glow)" } : undefined}
                 >
                   <Icon className={`w-4 h-4 ${active ? "text-accent" : "text-text-4"}`} />
-                  <span className={`text-xs font-semibold ${active ? "text-accent" : "text-text-2"}`}>{label}</span>
-                  <span className="text-xs text-center leading-relaxed text-text-5">{hint}</span>
+                  <span className={`text-sm font-semibold ${active ? "text-accent" : "text-text-2"}`}>{label}</span>
+                  <span className="text-sm text-center leading-relaxed text-text-5">{hint}</span>
                 </button>
               );
             })}
@@ -153,7 +153,7 @@ export function StepOutputMode({ data, onChange }: Props) {
                   style={active ? { boxShadow: "0 0 12px var(--btn-glow)" } : undefined}
                 >
                   <span className={`text-2xl font-bold tabular-nums ${active ? "text-accent" : "text-text-1"}`}>{n}</span>
-                  <span className="text-xs font-medium">{n === 10 ? "Quick" : n === 20 ? "Standard" : n === 30 ? "Detailed" : "Full"}</span>
+                  <span className="text-sm font-medium">{n === 10 ? "Quick" : n === 20 ? "Standard" : n === 30 ? "Detailed" : "Full"}</span>
                 </button>
               );
             })}

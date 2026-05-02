@@ -40,12 +40,12 @@ const DEFAULT_THEME = { Icon: Settings, iconColor: "text-slate-400", card: "bord
 // ── Micro primitives ──────────────────────────────────────────────────────────
 function Chip({ children, color = "default" }: { children: React.ReactNode; color?: "blue" | "green" | "purple" | "amber" | "pink" | "default" }) {
   const cls = {
-    default: "bg-slate-800/80 text-slate-300 border-slate-700/60",
-    blue: "bg-blue-900/50 text-blue-300 border-blue-700/60",
-    green: "bg-emerald-900/50 text-emerald-300 border-emerald-700/60",
-    purple: "bg-purple-900/50 text-purple-300 border-purple-700/60",
-    amber: "bg-amber-900/50 text-amber-300 border-amber-700/60",
-    pink: "bg-pink-900/50 text-pink-300 border-pink-700/60",
+    default: "bg-slate-200/50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-300/60 dark:border-slate-700/60",
+    blue: "bg-blue-100/50 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 border-border-default/40",
+    green: "bg-emerald-100/50 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border-border-default/40",
+    purple: "bg-purple-100/50 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 border-border-default/40",
+    amber: "bg-amber-100/50 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 border-border-default/40",
+    pink: "bg-pink-100/50 dark:bg-pink-900/50 text-pink-700 dark:text-pink-300 border-border-default/40",
   }[color];
   return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${cls}`}>{children}</span>;
 }
@@ -60,14 +60,14 @@ function MiniBar({ value, max, color = "bg-indigo-500" }: { value: number; max: 
 }
 
 function Lbl({ children }: { children: React.ReactNode }) {
-  return <p className="text-[9px] font-bold uppercase tracking-widest text-slate-600 mb-1.5">{children}</p>;
+  return <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-600 mb-1.5">{children}</p>;
 }
 
 function SourceProof({ sourceLabel, state }: { sourceLabel: string; state: RS }) {
   const fp = getCheckpointFingerprint(state);
   return (
-    <div className="rounded-lg border border-slate-700/40 bg-slate-900/30 px-3 py-2">
-      <p className="text-[10px] text-slate-400">Source: {sourceLabel} checkpoint</p>
+    <div className="rounded-lg border border-border-default/40 bg-chip px-3 py-2">
+      <p className="text-[10px] text-slate-600 dark:text-slate-400">Source: {sourceLabel} checkpoint</p>
       <p className="text-[9px] font-mono text-slate-600">
         idx={fp.idx ?? "-"} · sha={fp.sha ? fp.sha.slice(0, 8) : "-"}
       </p>
@@ -94,7 +94,7 @@ function BriefCard({ state }: { state: RS }) {
       {scope && (
         <div>
           <Lbl>Scope extracted</Lbl>
-          <p className="text-xs text-slate-300 leading-relaxed line-clamp-3">{scope}</p>
+          <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed line-clamp-3">{scope}</p>
         </div>
       )}
       {constraints.length > 0 && (
@@ -122,7 +122,7 @@ function DomainCard({ state }: { state: RS }) {
     <div className="space-y-3">
       <div className="flex items-center gap-3">
         <span className="text-2xl font-bold text-indigo-300 capitalize">{domain}</span>
-        <span className="text-[10px] font-mono font-bold text-indigo-400 bg-indigo-900/30 border border-indigo-700/50 px-2 py-0.5 rounded-full">EXPLICITLY SET</span>
+        <span className="text-[10px] font-mono font-bold text-indigo-400 bg-indigo-100/50 dark:bg-indigo-900/30 border border-border-default/40 px-2 py-0.5 rounded-full">EXPLICITLY SET</span>
       </div>
       <p className="text-xs text-slate-500 italic">Domain context will strictly bind all downstream agents.</p>
     </div>
@@ -180,7 +180,7 @@ function ContextCard({ state }: { state: RS }) {
           <Lbl>Main Goals</Lbl>
           <ul className="space-y-1">
             {goals.slice(0, 3).map((g, i) => (
-              <li key={i} className="flex items-start gap-1.5 text-xs text-slate-300">
+              <li key={i} className="flex items-start gap-1.5 text-xs text-slate-700 dark:text-slate-300">
                 <span className="text-slate-600 mt-0.5 shrink-0">›</span>
                 <span className="line-clamp-1">{g}</span>
               </li>
@@ -237,7 +237,7 @@ function StoriesCard({ state }: { state: RS }) {
           <Lbl>Journey: {journey.replace(/_/g, " ")}</Lbl>
           <div className="space-y-1.5">
             {byJourney[journey].slice(0, 2).map((s, i) => (
-              <div key={i} className="flex items-start gap-2.5 rounded-lg bg-fuchsia-950/30 border border-fuchsia-800/30 px-3 py-2">
+              <div key={i} className="flex items-start gap-2.5 rounded-lg bg-chip border border-border-default/40 px-3 py-2">
                 <span className="text-[10px] font-mono font-bold text-fuchsia-400 shrink-0 mt-0.5">{s.id}</span>
                 <div className="min-w-0">
                   <p className="text-[10px] text-slate-500">{s.persona}</p>
@@ -302,7 +302,7 @@ function UIUXCard({ state }: { state: RS }) {
           <Lbl>Screen Inventory</Lbl>
           <div className="grid grid-cols-2 gap-1.5">
             {screens.slice(0, 4).map((sc, i) => (
-              <div key={i} className="rounded-lg bg-pink-950/30 border border-pink-800/30 p-2.5">
+              <div key={i} className="rounded-lg bg-chip border border-border-default/40 p-2.5">
                 <p className="text-[10px] font-bold text-pink-300 truncate">{sc.name.replace(/_/g, " ")}</p>
                 <p className="text-[10px] text-slate-500 truncate mt-0.5">{sc.journey || sc.purpose.slice(0, 30)}</p>
                 {sc.components.length > 0 && (
@@ -333,9 +333,9 @@ function UIUXCard({ state }: { state: RS }) {
         </div>
       )}
       {risks.length > 0 && (
-        <div className="flex items-start gap-2 rounded-lg bg-amber-950/20 border border-amber-800/30 px-3 py-2">
+        <div className="flex items-start gap-2 rounded-lg bg-chip border border-border-default/40 px-3 py-2">
           <span className="text-amber-400 shrink-0 text-sm">⚠</span>
-          <p className="text-[11px] text-amber-300/80 italic leading-snug">{risks[0]}</p>
+          <p className="text-[11px] text-amber-700 dark:text-amber-300/80 italic leading-snug">{risks[0]}</p>
         </div>
       )}
     </div>
@@ -368,19 +368,19 @@ function DevPlanCard({ state }: { state: RS }) {
       {/* Summary row */}
       <div className="grid grid-cols-3 gap-2">
         {apis.length > 0 && (
-          <div className="rounded-lg bg-rose-950/30 border border-rose-800/30 p-2.5 text-center">
+          <div className="rounded-lg bg-chip border border-border-default/40 p-2.5 text-center">
             <p className="text-xl font-bold text-rose-300">{apis.length}</p>
             <p className="text-[9px] text-slate-500 uppercase tracking-wide">API Endpoints</p>
           </div>
         )}
         {models.length > 0 && (
-          <div className="rounded-lg bg-purple-950/30 border border-purple-800/30 p-2.5 text-center">
+          <div className="rounded-lg bg-chip border border-border-default/40 p-2.5 text-center">
             <p className="text-xl font-bold text-purple-300">{models.length}</p>
             <p className="text-[9px] text-slate-500 uppercase tracking-wide">Data Models</p>
           </div>
         )}
         {nfrs.length > 0 && (
-          <div className="rounded-lg bg-amber-950/30 border border-amber-800/30 p-2.5 text-center">
+          <div className="rounded-lg bg-chip border border-border-default/40 p-2.5 text-center">
             <p className="text-xl font-bold text-amber-300">{nfrs.length}</p>
             <p className="text-[9px] text-slate-500 uppercase tracking-wide">NFR Controls</p>
           </div>
@@ -436,7 +436,7 @@ function DevPlanCard({ state }: { state: RS }) {
       )}
 
       {notes.length > 0 && (
-        <div className="rounded-lg bg-slate-900/50 border border-slate-700/40 px-3 py-2">
+        <div className="rounded-lg bg-chip border border-border-default/40 px-3 py-2">
           <Lbl>Architecture Note</Lbl>
           <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-2">{notes[0]}</p>
         </div>
@@ -468,16 +468,16 @@ function ValidateCard({ state }: { state: RS }) {
   const ambiguities = ga<unknown>(qr, "ambiguity_findings");
 
   const statusCls =
-    status === "pass" ? "text-emerald-400 border-emerald-700/40 bg-emerald-900/20"
-      : status === "warn" ? "text-yellow-400 border-yellow-700/40 bg-yellow-900/20"
-        : status === "fail" ? "text-red-400 border-red-700/40 bg-red-900/20"
-          : "text-slate-400 border-slate-700/40 bg-slate-800/20";
+    status === "pass" ? "text-emerald-400 border-emerald-700/40 bg-emerald-100 dark:bg-emerald-900/20"
+      : status === "warn" ? "text-yellow-400 border-yellow-700/40 bg-yellow-100 dark:bg-yellow-900/20"
+        : status === "fail" ? "text-red-400 border-red-700/40 bg-red-100 dark:bg-red-900/20"
+          : "text-slate-400 border-slate-700/40 bg-slate-100 dark:bg-slate-800/20";
 
   return (
     <div className="space-y-3">
-      <div className="rounded-lg border border-slate-700/40 bg-slate-900/30 px-3 py-2">
+      <div className="rounded-lg border border-border-default/40 bg-chip px-3 py-2">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] text-slate-400">Official Quality Score</span>
+          <span className="text-[10px] text-slate-600 dark:text-slate-400">Official Quality Score</span>
           <span className="text-[11px] font-mono text-emerald-300">
             {metrics.officialQualityScore != null ? `${Math.round(metrics.officialQualityScore * 100)}%` : "-"}
           </span>
@@ -562,9 +562,9 @@ function ValidateCard({ state }: { state: RS }) {
         </p>
       )}
 
-      <div className="rounded-lg border border-slate-700/40 bg-slate-900/30 px-3 py-2">
+      <div className="rounded-lg border border-border-default/40 bg-chip px-3 py-2">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] text-slate-400">Final Decision</span>
+          <span className="text-[10px] text-slate-600 dark:text-slate-400">Final Decision</span>
           <span className={`text-[10px] font-semibold ${metrics.bestEffort ? "text-amber-300" : "text-emerald-300"}`}>
             {metrics.finalDecision ?? "-"}{metrics.bestEffort ? " (best-effort)" : ""}
           </span>
@@ -594,9 +594,9 @@ function GapApplyCard({ state }: { state: RS }) {
 
   return (
     <div className="space-y-3">
-      <div className="rounded-lg border border-slate-700/40 bg-slate-900/30 px-3 py-2">
+      <div className="rounded-lg border border-border-default/40 bg-chip px-3 py-2">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] text-slate-400">Patch Evaluation</span>
+          <span className="text-[10px] text-slate-600 dark:text-slate-400">Patch Evaluation</span>
           <span className={`text-[10px] font-semibold ${metrics.patchAccepted ? "text-emerald-300" : "text-amber-300"}`}>
             {metrics.patchAccepted == null ? "-" : metrics.patchAccepted ? "accepted" : "rejected"}
           </span>
@@ -625,7 +625,7 @@ function GapApplyCard({ state }: { state: RS }) {
           <Lbl>Validation Loop History</Lbl>
           <div className="space-y-1.5">
             {loops.map((loop, i) => (
-              <div key={i} className="flex items-center gap-3 text-xs rounded-lg bg-orange-950/20 border border-orange-800/20 px-3 py-2">
+              <div key={i} className="flex items-center gap-3 text-xs rounded-lg bg-chip border border-border-default/40 px-3 py-2">
                 <span className="text-slate-500 font-mono text-[10px] shrink-0">Iter #{loop.iter_no}</span>
                 <span className={`font-semibold shrink-0 ${loop.decision === "pass" ? "text-emerald-400" : "text-amber-400"}`}>
                   {loop.decision.toUpperCase()}
@@ -642,7 +642,7 @@ function GapApplyCard({ state }: { state: RS }) {
       )}
 
       {prevPct != null && curPct != null && (
-        <div className="flex items-center gap-2 rounded-lg bg-emerald-950/20 border border-emerald-800/30 px-3 py-2">
+        <div className="flex items-center gap-2 rounded-lg bg-chip border border-border-default/40 px-3 py-2">
           <span className="text-xs text-slate-500">Quality improvement:</span>
           <span className="text-sm font-mono text-slate-400">{prevPct}%</span>
           <span className="text-slate-600">→</span>
@@ -654,7 +654,7 @@ function GapApplyCard({ state }: { state: RS }) {
       )}
 
       {lastLoop?.reason && (
-        <div className="rounded-lg bg-orange-950/20 border border-orange-700/30 px-3 py-2">
+        <div className="rounded-lg bg-chip border border-border-default/40 px-3 py-2">
           <p className="text-[10px] text-slate-500 mb-0.5">Loop rationale</p>
           <p className="text-xs text-orange-300 italic leading-snug">"{lastLoop.reason}"</p>
         </div>
@@ -702,7 +702,7 @@ function ComposeCard({ state }: { state: RS }) {
           {primary.map((a, i) => {
             const kb = a.size_bytes ? `${(a.size_bytes / 1024).toFixed(0)} KB` : null;
             return (
-              <div key={i} className="flex items-center gap-2 rounded-lg bg-emerald-950/30 border border-emerald-800/40 px-2.5 py-2">
+              <div key={i} className="flex items-center gap-2 rounded-lg bg-chip border border-border-default/40 px-2.5 py-2">
                 <span className="text-base shrink-0">{KIND_ICONS[a.kind] ?? "📄"}</span>
                 <div className="min-w-0">
                   <p className="text-[10px] font-semibold text-emerald-300 truncate">
@@ -787,9 +787,9 @@ function RunningContent({
       )}
 
       {/* Live Terminal Telemetry Skeleton */}
-      <div className="relative overflow-hidden rounded-lg bg-black/40 border border-white/5 p-4 mt-2">
+      <div className="relative overflow-hidden rounded-lg bg-card border border-border-default/40 p-4 mt-2">
         {/* Fake window controls */}
-        <div className="flex items-center gap-2 mb-3 border-b border-white/10 pb-2">
+        <div className="flex items-center gap-2 mb-3 border-b border-border-default/40 pb-2">
           <div className="flex gap-1.5">
             <div className="w-2 h-2 rounded-full bg-red-500/50" />
             <div className="w-2 h-2 rounded-full bg-yellow-500/50" />
@@ -1028,16 +1028,15 @@ export function AgentOutputFeed({
 
               {/* ── Card header ── */}
               <div 
-                className="sticky top-0 z-10 flex items-center gap-4 px-5 py-4 border-b border-border-default/40 rounded-t-xl"
-                style={{ backgroundColor: "rgba(20, 20, 20, 0.85)", backdropFilter: "blur(12px)" }}
+                className="sticky top-0 z-10 flex items-center gap-4 px-5 py-4 border-b border-border-default/40 rounded-t-xl bg-card backdrop-blur-md"
               >
                 <div className={`w-8 h-8 flex items-center justify-center shrink-0 ${theme.iconColor}`}>
                   <theme.Icon className="w-4 h-4" strokeWidth={1.75} />
                 </div>
                 <div className="flex-[2] min-w-0">
                   <div className="flex items-center gap-3">
-                    <span className="text-base font-bold text-slate-100 tracking-tight">{meta.label}</span>
-                    <span className="text-[10px] font-mono text-slate-500 uppercase tracking-widest border border-white/10 px-1.5 py-0.5 rounded bg-white/5">{meta.layer}</span>
+                    <span className="text-base font-bold text-text-1 tracking-tight">{meta.label}</span>
+                    <span className="text-[10px] font-mono text-text-3 uppercase tracking-widest border border-border-default/40 px-1.5 py-0.5 rounded bg-chip">{meta.layer}</span>
                   </div>
                 </div>
 
@@ -1056,13 +1055,13 @@ export function AgentOutputFeed({
                   {isCompleted && (
                     <>
                       {latencyStr && <span className="text-[10px] font-mono text-slate-600">{latencyStr}</span>}
-                      <span className="text-[10px] px-2 py-0.5 rounded-full border font-bold text-emerald-300 border-emerald-700/40 bg-emerald-900/20">
+                      <span className="text-[10px] px-2 py-0.5 rounded-full border font-bold text-emerald-300 border-emerald-700/40 bg-emerald-100 dark:bg-emerald-900/20">
                         ✓ DONE
                       </span>
                     </>
                   )}
                   {isFailed && (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full border font-bold text-red-300 border-red-700/40 bg-red-900/20">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full border font-bold text-red-300 border-red-700/40 bg-red-100 dark:bg-red-900/20">
                       ✗ FAILED
                     </span>
                   )}
@@ -1098,7 +1097,7 @@ export function AgentOutputFeed({
                       <div className="relative">
                         <button
                           onClick={() => copyJson(node.id, jsonData!)}
-                          className="absolute top-2 right-2 z-10 flex items-center gap-1.5 px-2 py-1 rounded text-[10px] border border-white/10 bg-black/40 text-slate-400 hover:text-slate-200 hover:border-white/20 transition-all outline-none"
+                          className="absolute top-2 right-2 z-10 flex items-center gap-1.5 px-2 py-1 rounded text-[10px] border border-border-default/40 bg-chip text-text-3 hover:text-text-1 hover:border-border-default transition-all outline-none"
                         >
                           {copiedId === node.id
                             ? <><Check className="w-3 h-3 text-emerald-400" /> Copied</>
@@ -1111,7 +1110,7 @@ export function AgentOutputFeed({
                             LIVE — updating as agent writes state
                           </div>
                         )}
-                        <div className="overflow-auto max-h-[480px] rounded-lg bg-black/40 border border-white/[0.06] p-4">
+                        <div className="overflow-auto max-h-[480px] rounded-lg bg-card border border-border-default/40 p-4">
                           <JsonDataMatrix data={jsonData} />
                         </div>
                       </div>
@@ -1152,8 +1151,8 @@ export function AgentOutputFeed({
 
               {/* ── Checkpoint hash footer ── */}
               {isCompleted && node.stateSha256 && (
-                <div className="px-4 pb-2.5 border-t border-white/5 pt-2">
-                  <p className="text-[9px] font-mono text-slate-700 select-all">
+                <div className="px-4 pb-2.5 border-t border-border-default/40 pt-2">
+                  <p className="text-[9px] font-mono text-text-4 select-all">
                     checkpoint sha256: {node.stateSha256.slice(0, 20)}…
                   </p>
                 </div>

@@ -39,10 +39,10 @@ export function StepCard({ title, hint, children, className = "", accent = false
             <div>
                 <div className="flex items-center gap-2">
                   {icon && <span className="shrink-0">{icon}</span>}
-                  <h3 className={`${accent ? "text-lg" : "text-base"} font-semibold text-text-1 tracking-tight`}>{title}</h3>
+                                    <h3 className={`${accent ? "text-[1.375rem]" : "text-xl"} font-semibold text-text-1 tracking-tight`}>{title}</h3>
                 </div>
                 {hint && (
-                    <p className="text-sm mt-1 leading-relaxed text-text-4">{hint}</p>
+                                        <p className="text-lg mt-1 leading-relaxed text-text-4">{hint}</p>
                 )}
             </div>
             {children}
@@ -60,12 +60,12 @@ interface FieldProps {
 export function FieldGroup({ label, hint, required, children }: FieldProps) {
     return (
         <div className="space-y-1.5">
-            <label className="flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase text-text-3">
+            <label className="flex items-center gap-1.5 text-base font-semibold tracking-wide uppercase text-text-3">
                 {label}
-                {required && <span className="text-xs font-bold px-1.5 py-[1px] rounded bg-white/[0.04] border border-border-default/40 text-text-4 normal-case tracking-wider">Required</span>}
+                {required && <span className="text-base font-bold px-1.5 py-[1px] rounded bg-white/[0.04] border border-border-default/40 text-text-4 normal-case tracking-wider">Required</span>}
             </label>
             {hint && (
-                <p className="text-sm leading-relaxed text-text-5">{hint}</p>
+                <p className="text-lg leading-relaxed text-text-5">{hint}</p>
             )}
             {children}
         </div>

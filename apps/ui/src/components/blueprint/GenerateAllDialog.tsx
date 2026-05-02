@@ -75,10 +75,10 @@ export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAll
               <Sparkles className="w-4 h-4 text-emerald-400" />
             </div>
             <div>
-              <h2 className="text-[13px] font-black uppercase tracking-[0.25em] text-zinc-100">
+              <h2 className="text-[10px] font-black uppercase tracking-[0.25em] text-zinc-100">
                 Generate All Mockups
               </h2>
-              <p className="text-[11px] text-zinc-500 mt-0.5">
+              <p className="text-[8px] text-zinc-500 mt-0.5">
                 {contracts.length} screen contracts detected
               </p>
             </div>
@@ -95,7 +95,7 @@ export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAll
         {contracts.length > 10 && (
           <div className="mx-6 mt-5 px-4 py-3 rounded-xl bg-amber-500/8 border border-amber-500/20 flex items-start gap-3">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <p className="text-[11px] text-amber-300/80 leading-relaxed">
+            <p className="text-[8px] text-amber-300/80 leading-relaxed">
               You have <span className="font-bold text-amber-300">{contracts.length} screens</span> — generation runs in the background.
               You don't need to keep this tab open.
             </p>
@@ -105,7 +105,7 @@ export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAll
         {/* Concurrency selector */}
         <div className="px-6 pt-5 pb-4">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-black uppercase tracking-[0.2em] text-zinc-500 flex items-center gap-2">
+            <span className="text-[8px] font-black uppercase tracking-[0.2em] text-zinc-500 flex items-center gap-2">
               <Zap className="w-3 h-3 text-emerald-500" />
               Concurrent Jobs
             </span>
@@ -115,7 +115,7 @@ export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAll
                   key={n}
                   onClick={() => setConcurrency(n)}
                   className={cn(
-                    "w-10 h-7 rounded-lg text-[11px] font-bold transition-all border",
+                    "w-10 h-7 rounded-lg text-[8px] font-bold transition-all border",
                     concurrency === n
                       ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.2)]"
                       : "bg-white/5 border-white/8 text-zinc-500 hover:text-zinc-300 hover:border-white/15"
@@ -130,7 +130,7 @@ export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAll
           {/* Time estimate */}
           <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900/60 border border-white/5">
             <Clock className="w-3.5 h-3.5 text-sky-400" />
-            <span className="text-[11px] text-zinc-400">
+            <span className="text-[8px] text-zinc-400">
               <span className="text-zinc-200 font-semibold">{selected.size}</span> selected ×{" "}
               <span className="text-zinc-200 font-semibold">~{MINS_PER_SCREEN} min</span> ÷{" "}
               <span className="text-zinc-200 font-semibold">{concurrency === 99 ? "ALL workers" : `${concurrency} workers`}</span> ={" "}
@@ -142,12 +142,12 @@ export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAll
         {/* Screen checklist */}
         <div className="px-6 pb-2">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-black uppercase tracking-[0.2em] text-zinc-500">
+            <span className="text-[8px] font-black uppercase tracking-[0.2em] text-zinc-500">
               Screens
             </span>
             <button
               onClick={toggleAll}
-              className="text-[10px] text-emerald-400 hover:text-emerald-300 transition-colors font-semibold"
+              className="text-[7px] text-emerald-400 hover:text-emerald-300 transition-colors font-semibold"
             >
               {allSelected ? "Deselect all" : "Select all"}
             </button>
@@ -172,13 +172,13 @@ export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAll
                     : <Square className="w-4 h-4 text-zinc-600 shrink-0" />
                   }
                   <span className={cn(
-                    "text-[11px] font-semibold tracking-wide truncate",
+                    "text-[8px] font-semibold tracking-wide truncate",
                     isSelected ? "text-zinc-200" : "text-zinc-500"
                   )}>
                     {contract.screen_name.replace(/_/g, " ")}
                   </span>
                   {contract.derived_from_story_ids?.length > 0 && (
-                    <span className="ml-auto text-[10px] text-zinc-600 shrink-0">
+                    <span className="ml-auto text-[7px] text-zinc-600 shrink-0">
                       {contract.derived_from_story_ids.length} stories
                     </span>
                   )}
@@ -192,7 +192,7 @@ export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAll
         <div className="flex items-center gap-3 px-6 py-5 border-t border-white/5 mt-3">
           <button
             onClick={onClose}
-            className="flex-1 py-2.5 rounded-xl bg-white/5 border border-white/8 text-zinc-400 text-[11px] font-bold uppercase tracking-widest hover:bg-white/8 transition-colors"
+            className="flex-1 py-2.5 rounded-xl bg-white/5 border border-white/8 text-zinc-400 text-[8px] font-bold uppercase tracking-widest hover:bg-white/8 transition-colors"
           >
             Cancel
           </button>
@@ -200,7 +200,7 @@ export function GenerateAllDialog({ contracts, onConfirm, onClose }: GenerateAll
             onClick={handleStart}
             disabled={noneSelected}
             className={cn(
-              "flex-[2] py-2.5 rounded-xl text-[11px] font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition-all",
+              "flex-[2] py-2.5 rounded-xl text-[8px] font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition-all",
               noneSelected
                 ? "bg-zinc-800 text-zinc-600 cursor-not-allowed border border-transparent"
                 : "bg-emerald-500 hover:bg-emerald-400 text-black border border-emerald-400/50 shadow-[0_0_20px_rgba(16,185,129,0.25)] hover:shadow-[0_0_28px_rgba(16,185,129,0.4)]"

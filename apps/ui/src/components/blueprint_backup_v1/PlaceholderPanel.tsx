@@ -82,6 +82,13 @@ const MODULE_INFO: Record<ModuleId, ModuleInfo> = {
     icon: <Network className="w-8 h-8" />,
     color: "text-teal-400",
   },
+  prototype: {
+    title: "Interactive Prototype",
+    subtitle: "High-fidelity interactive prototype stitched from generated UI specs.",
+    phase: "Phase 8",
+    icon: <Monitor className="w-8 h-8" />,
+    color: "text-blue-500",
+  },
 };
 
 interface PlaceholderPanelProps {

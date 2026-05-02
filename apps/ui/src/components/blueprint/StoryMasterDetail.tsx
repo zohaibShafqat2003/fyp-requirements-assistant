@@ -189,14 +189,14 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
         {/* Header & Controls */}
         <div className="px-4 sm:px-5 py-4 sm:py-5 border-b border-zinc-800/60 flex flex-col gap-4 shrink-0 bg-zinc-900/20">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-[16px] font-bold text-zinc-100 flex items-center gap-2.5">
+            <h2 className="text-[14px] font-bold text-zinc-100 flex items-center gap-2.5">
               <ClipboardList className="w-4 h-4 text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]" />
               Requirements
             </h2>
             <Button
               size="sm"
               onClick={() => setShowJiraForm(true)}
-              className="jira-sync-button text-[12px] h-10 px-4 border border-cyan-400/50 text-cyan-100 bg-cyan-400/20 hover:bg-cyan-400/30 hover:border-cyan-300/70 hover:text-white transition-all shadow-[0_0_16px_rgba(34,211,238,0.35)]"
+              className="jira-sync-button text-[9px] h-10 px-4 border border-cyan-400/50 text-cyan-100 bg-cyan-400/20 hover:bg-cyan-400/30 hover:border-cyan-300/70 hover:text-white transition-all shadow-[0_0_16px_rgba(34,211,238,0.35)]"
             >
               <Link2 className="w-3.5 h-3.5 mr-1.5" />
               Jira Sync
@@ -210,14 +210,14 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
               placeholder="Search stories, personas, tags..."
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              className="w-full bg-zinc-950/50 border border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-[13px] font-medium text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-blue-500/40 focus:ring-1 focus:ring-blue-500/20 transition-all shadow-inner"
+              className="w-full bg-zinc-950/50 border border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-[10px] font-medium text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-blue-500/40 focus:ring-1 focus:ring-blue-500/20 transition-all shadow-inner"
             />
           </div>
 
           {jiraMessage && (
             <div
               className={cn(
-                "rounded-xl border px-3 py-2 text-[10px] font-semibold tracking-[0.03em]",
+                "rounded-xl border px-3 py-2 text-[7px] font-semibold tracking-[0.03em]",
                 jiraStatusTone === "success"
                   ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-300"
                   : jiraStatusTone === "error"
@@ -240,7 +240,7 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
         {/* List of Stories */}
         <div className="flex-1 overflow-y-auto w-full scrollbar-none pb-12">
           {filteredStories.length === 0 ? (
-            <div className="p-8 text-center text-[13px] font-medium text-zinc-500">No stories found.</div>
+            <div className="p-8 text-center text-[10px] font-medium text-zinc-500">No stories found.</div>
           ) : (
             journeyGroups.map(([journey, groupStories], idx) => {
               const isActiveJourney = journeyKey(journey) === journeyKey(selectedStory?.journey ?? "Uncategorized");
@@ -253,10 +253,10 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                 <div className={cn("sticky top-0 bg-zinc-950/98 backdrop-blur-xl z-20 px-5 py-3 flex items-center gap-3", idx > 0 && "mt-5") }>
                   <div className="flex items-center gap-2.5 px-0.5">
                     <div className="w-1.5 h-1.5 rounded-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.8)] border border-white/10 ring-1 ring-blue-500/20" />
-                    <span className="text-[13px] font-semibold tracking-[0.08em] text-blue-300/90 drop-shadow-sm">{formatJourney(journey)}</span>
+                    <span className="text-[10px] font-semibold tracking-[0.08em] text-blue-300/90 drop-shadow-sm">{formatJourney(journey)}</span>
                   </div>
                   <div className="h-px flex-1 bg-gradient-to-r from-blue-500/20 via-blue-500/5 to-transparent" />
-                  <span className="text-[11px] font-black bg-blue-500/10 border border-blue-500/20 text-blue-400 px-2 py-0.5 rounded shadow-sm">{groupStories.length}</span>
+                  <span className="text-[8px] font-black bg-blue-500/10 border border-blue-500/20 text-blue-400 px-2 py-0.5 rounded shadow-sm">{groupStories.length}</span>
                 </div>
 
                 <div className="flex flex-col gap-1 py-1 px-1.5">
@@ -286,16 +286,16 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                         )}
 
                         <div className="flex-1 min-w-0 flex flex-col gap-2 relative z-10 mx-1">
-                          <span className={cn("text-[17px] font-semibold leading-tight tracking-tight transition-colors", isSelected ? "text-white" : "text-zinc-400 group-hover:text-zinc-200")}>
+                          <span className={cn("text-[15px] font-semibold leading-tight tracking-tight transition-colors", isSelected ? "text-white" : "text-zinc-400 group-hover:text-zinc-200")}>
                             {displayTitle}
                           </span>
-                          <div className="flex items-center gap-3 text-[13px] font-semibold tracking-[0.04em] text-zinc-500">
+                          <div className="flex items-center gap-3 text-[10px] font-semibold tracking-[0.04em] text-zinc-500">
                             <span className="flex items-center gap-2 truncate">
                               <User className="w-3.5 h-3.5 opacity-60 text-blue-500/50" />
                               {story.persona}
                             </span>
                             <span className="text-zinc-800 tracking-[0.5em]">&middot;</span>
-                            <span className={cn(pBadge.className, "px-2 py-0.5 rounded-md border text-[12px] font-semibold tracking-[0.06em] bg-opacity-10 border-opacity-30 shadow-sm")}>
+                            <span className={cn(pBadge.className, "px-2 py-0.5 rounded-md border text-[9px] font-semibold tracking-[0.06em] bg-opacity-10 border-opacity-30 shadow-sm")}>
                               {pBadge.label}
                             </span>
                           </div>
@@ -331,11 +331,11 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
               {/* Header */}
               <div className="space-y-5">
                 <div className="flex flex-wrap gap-3 items-center">
-                  <span className="text-[10px] font-black font-mono bg-zinc-900 border border-white/5 text-zinc-500 px-2.5 py-1 rounded-md shadow-[0_6px_18px_rgba(15,23,42,0.45)] select-all uppercase tracking-widest">{selectedStory.id}</span>
-                  <span className="text-[9px] font-black uppercase tracking-[0.25em] bg-blue-500/10 border border-blue-500/20 text-blue-400 px-3 py-1 rounded-full shadow-[0_8px_20px_rgba(59,130,246,0.15)] ring-1 ring-blue-500/20">{formatJourney(selectedStory.journey)}</span>
+                  <span className="text-[7px] font-black font-mono bg-zinc-900 border border-white/5 text-zinc-500 px-2.5 py-1 rounded-md shadow-[0_6px_18px_rgba(15,23,42,0.45)] select-all uppercase tracking-widest">{selectedStory.id}</span>
+                  <span className="text-[7px] font-black uppercase tracking-[0.25em] bg-blue-500/10 border border-blue-500/20 text-blue-400 px-3 py-1 rounded-full shadow-[0_8px_20px_rgba(59,130,246,0.15)] ring-1 ring-blue-500/20">{formatJourney(selectedStory.journey)}</span>
                 </div>
                 
-                <h1 className="text-[24px] sm:text-[30px] lg:text-[34px] font-black text-white tracking-tight leading-[1.1] drop-shadow-2xl">
+                <h1 className="text-[20px] sm:text-[30px] lg:text-[34px] font-black text-white tracking-tight leading-[1.1] drop-shadow-2xl">
                   {selectedStory.title || "User Story"}
                 </h1>
                 
@@ -343,7 +343,7 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                   <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 shadow-sm ring-1 ring-blue-500/10">
                     <User className="w-3.5 h-3.5 text-blue-400" />
                   </div>
-                  <span className="font-black text-[12px] sm:text-[14px] text-zinc-300 uppercase tracking-widest">{selectedStory.persona}</span>
+                  <span className="font-black text-[9px] sm:text-[13px] text-zinc-300 uppercase tracking-widest">{selectedStory.persona}</span>
                 </div>
               </div>
 
@@ -351,15 +351,15 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
               <div className="p-6 md:p-8 rounded-3xl border border-white/10 bg-zinc-900/60 backdrop-blur-2xl relative overflow-hidden shadow-[0_24px_60px_rgba(2,6,23,0.42),0_8px_22px_rgba(34,211,238,0.06),inset_0_1px_0_rgba(255,255,255,0.05)] ring-1 ring-white/5 group/panel">
                 <div className="absolute inset-0 bg-gradient-to-br from-blue-500/10 via-transparent to-transparent opacity-0 group-hover/panel:opacity-100 transition-opacity duration-700 pointer-events-none" />
                 {/* Background Giant Quote Icon */}
-                <div className="absolute -top-10 -left-6 text-[160px] font-serif text-blue-500/5 leading-none select-none pointer-events-none drop-shadow-[0_0_30px_rgba(59,130,246,0.2)] transition-transform group-hover/panel:scale-110 duration-700">
+                <div className="absolute -top-10 -left-6 text-[154px] font-serif text-blue-500/5 leading-none select-none pointer-events-none drop-shadow-[0_0_30px_rgba(59,130,246,0.2)] transition-transform group-hover/panel:scale-110 duration-700">
                   &ldquo;
                 </div>
                 <div className="relative z-10">
-                  <span className="inline-flex items-center gap-2 bg-blue-500/10 border border-blue-500/30 px-3 py-1.5 rounded-lg mb-6 text-[10px] font-black uppercase tracking-[0.3em] text-blue-400 shadow-lg ring-1 ring-blue-500/20">
+                  <span className="inline-flex items-center gap-2 bg-blue-500/10 border border-blue-500/30 px-3 py-1.5 rounded-lg mb-6 text-[7px] font-black uppercase tracking-[0.3em] text-blue-400 shadow-lg ring-1 ring-blue-500/20">
                     <div className="w-1.5 h-1.5 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(59,130,246,1)] animate-pulse" />
                     Requirement Specification
                   </span>
-                  <p className="text-[18px] sm:text-[22px] text-white leading-relaxed font-black tracking-tight drop-shadow-sm">
+                  <p className="text-[16px] sm:text-[22px] text-white leading-relaxed font-black tracking-tight drop-shadow-sm">
                     <span className="text-blue-500 mr-2 italic opacity-60">&ldquo;</span>
                     {selectedStory.story}
                     <span className="text-blue-500 ml-2 italic opacity-60">&rdquo;</span>
@@ -371,7 +371,7 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
               {selectedStory.ac && selectedStory.ac.length > 0 && (
                 <div className="space-y-6">
                   <div className="flex items-center justify-between px-1">
-                    <h3 className="text-[11px] font-black uppercase tracking-[0.3em] text-zinc-500 flex items-center gap-3">
+                    <h3 className="text-[8px] font-black uppercase tracking-[0.3em] text-zinc-500 flex items-center gap-3">
                       <CheckCircle2 className="w-4 h-4 text-blue-500 drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]" />
                       Acceptance Criteria
                     </h3>
@@ -381,10 +381,10 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                     {selectedStory.ac.map((crit, i) => (
                       <div key={i} className="flex gap-5 group p-5 rounded-2xl border border-white/5 bg-zinc-900/30 hover:bg-zinc-900/50 hover:border-blue-500/30 transition-all duration-500 shadow-[0_18px_40px_rgba(2,6,23,0.34)] ring-1 ring-white/5">
                         {/* Glorified Number Badge */}
-                        <span className="shrink-0 w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 shadow-[0_0_15px_rgba(59,130,246,0.1)] flex items-center justify-center text-[13px] font-black text-blue-400 group-hover:scale-110 group-hover:bg-blue-500/20 group-hover:text-white transition-all duration-300">
+                        <span className="shrink-0 w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 shadow-[0_0_15px_rgba(59,130,246,0.1)] flex items-center justify-center text-[10px] font-black text-blue-400 group-hover:scale-110 group-hover:bg-blue-500/20 group-hover:text-white transition-all duration-300">
                           {i + 1}
                         </span>
-                        <span className="pt-0.5 text-[15px] font-bold text-zinc-300 leading-relaxed group-hover:text-zinc-100 transition-colors">
+                        <span className="pt-0.5 text-[13px] font-bold text-zinc-300 leading-relaxed group-hover:text-zinc-100 transition-colors">
                           {crit}
                         </span>
                       </div>
@@ -398,10 +398,10 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                 
                 {selectedStory.tags && selectedStory.tags.length > 0 && (
                   <div className="space-y-3.5">
-                    <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Taxonomy & Tags</h3>
+                    <h3 className="text-[7px] font-black uppercase tracking-[0.2em] text-zinc-500">Taxonomy & Tags</h3>
                     <div className="flex flex-wrap gap-2">
                       {selectedStory.tags.map(tag => (
-                        <span key={tag} className="text-[11px] font-bold bg-zinc-900 text-zinc-400 border border-zinc-800/80 px-2.5 py-1 rounded-md hover:bg-zinc-800 transition-colors shadow-sm">{tag}</span>
+                        <span key={tag} className="text-[8px] font-bold bg-zinc-900 text-zinc-400 border border-zinc-800/80 px-2.5 py-1 rounded-md hover:bg-zinc-800 transition-colors shadow-sm">{tag}</span>
                       ))}
                     </div>
                   </div>
@@ -409,28 +409,28 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
 
                 {coverage && (
                   <div className="space-y-3.5">
-                    <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Related Assets</h3>
+                    <h3 className="text-[7px] font-black uppercase tracking-[0.2em] text-zinc-500">Related Assets</h3>
                     <div className="space-y-2.5">
                       {(coverage.screens?.length ?? 0) > 0 && (
-                        <div className="flex items-center gap-2.5 text-[12px] font-semibold text-emerald-400 bg-emerald-500/5 border border-emerald-500/10 p-2.5 rounded-lg shadow-sm">
+                        <div className="flex items-center gap-2.5 text-[9px] font-semibold text-emerald-400 bg-emerald-500/5 border border-emerald-500/10 p-2.5 rounded-lg shadow-sm">
                           <MonitorSmartphone className="w-4 h-4 drop-shadow-[0_0_8px_rgba(52,211,153,0.5)]" />
                           <span>Linked to {coverage.screens?.length} UI Contract{coverage.screens?.length !== 1 ? "s" : ""}</span>
                         </div>
                       )}
                       {(coverage.apis?.length ?? 0) > 0 && (
-                        <div className="flex items-center gap-2.5 text-[12px] font-semibold text-teal-400 bg-teal-500/5 border border-teal-500/10 p-2.5 rounded-lg shadow-sm">
+                        <div className="flex items-center gap-2.5 text-[9px] font-semibold text-teal-400 bg-teal-500/5 border border-teal-500/10 p-2.5 rounded-lg shadow-sm">
                           <Server className="w-4 h-4 drop-shadow-[0_0_8px_rgba(45,212,191,0.5)]" />
                           <span>Linked to {coverage.apis?.length} API Endpoint{coverage.apis?.length !== 1 ? "s" : ""}</span>
                         </div>
                       )}
                       {coverage.nfrs.length > 0 && (
-                        <div className="flex items-center gap-2.5 text-[12px] font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 p-2.5 rounded-lg shadow-sm">
+                        <div className="flex items-center gap-2.5 text-[9px] font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 p-2.5 rounded-lg shadow-sm">
                           <ShieldAlert className="w-4 h-4 tracking-wider animate-pulse drop-shadow-[0_0_8px_rgba(244,63,94,0.6)]" />
                           <span>Enforces {coverage.nfrs.length} NFR Control{coverage.nfrs.length !== 1 ? "s" : ""}</span>
                         </div>
                       )}
                       {!(coverage.screens?.length) && !(coverage.apis?.length) && !coverage.nfrs.length && (
-                        <p className="text-[12px] text-zinc-500 italic bg-zinc-900/50 border border-zinc-800/50 p-2.5 rounded-lg">No assets linked in current plan.</p>
+                        <p className="text-[9px] text-zinc-500 italic bg-zinc-900/50 border border-zinc-800/50 p-2.5 rounded-lg">No assets linked in current plan.</p>
                       )}
                     </div>
                   </div>
@@ -443,8 +443,8 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
               <div className="w-16 h-16 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-5 shadow-inner">
                 <ClipboardList className="w-8 h-8 opacity-40 text-zinc-500" />
               </div>
-              <p className="text-[15px] font-bold text-zinc-400">No story selected</p>
-              <p className="text-[12px] font-medium text-zinc-600 mt-1 max-w-[250px] text-center">Select a requirement from the master list to view its blueprint details</p>
+              <p className="text-[13px] font-bold text-zinc-400">No story selected</p>
+              <p className="text-[9px] font-medium text-zinc-600 mt-1 max-w-[250px] text-center">Select a requirement from the master list to view its blueprint details</p>
             </div>
           )}
         </AnimatePresence>
@@ -467,8 +467,8 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
             >
               <div className="flex items-center justify-between px-6 py-5 border-b border-white/10">
                 <div>
-                  <h3 className="text-[14px] font-black uppercase tracking-[0.22em] text-cyan-200">Jira Sync</h3>
-                  <p className="text-[11px] text-zinc-400 mt-1">Configure connection and submit this run to Jira.</p>
+                  <h3 className="text-[12px] font-black uppercase tracking-[0.22em] text-cyan-200">Jira Sync</h3>
+                  <p className="text-[8px] text-zinc-400 mt-1">Configure connection and submit this run to Jira.</p>
                 </div>
                 <button
                   onClick={() => setShowJiraForm(false)}
@@ -486,7 +486,7 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                       key={mode}
                       onClick={() => setJiraMode(mode)}
                       className={cn(
-                        "text-[11px] uppercase font-black px-4 py-2 rounded-lg border tracking-widest",
+                        "text-[8px] uppercase font-black px-4 py-2 rounded-lg border tracking-widest",
                         jiraMode === mode
                           ? "bg-cyan-400/20 border-cyan-400/40 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.25)]"
                           : "bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-zinc-200"
@@ -502,26 +502,26 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                     placeholder="Jira Base URL"
                     value={jiraCreds.jira_base_url}
                     onChange={(e) => setJiraCreds({ ...jiraCreds, jira_base_url: e.target.value })}
-                    className="jira-modal-input bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[12px] text-zinc-200"
+                    className="jira-modal-input bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[9px] text-zinc-200"
                   />
                   <input
                     placeholder="Project Key"
                     value={jiraCreds.jira_project_key}
                     onChange={(e) => setJiraCreds({ ...jiraCreds, jira_project_key: e.target.value })}
-                    className="jira-modal-input bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[12px] text-zinc-200"
+                    className="jira-modal-input bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[9px] text-zinc-200"
                   />
                   <input
                     placeholder="Jira Email"
                     value={jiraCreds.jira_email}
                     onChange={(e) => setJiraCreds({ ...jiraCreds, jira_email: e.target.value })}
-                    className="jira-modal-input bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[12px] text-zinc-200"
+                    className="jira-modal-input bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[9px] text-zinc-200"
                   />
                   <input
                     type="password"
                     placeholder="Jira API Token"
                     value={jiraCreds.jira_api_token}
                     onChange={(e) => setJiraCreds({ ...jiraCreds, jira_api_token: e.target.value })}
-                    className="jira-modal-input bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[12px] text-zinc-200"
+                    className="jira-modal-input bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-[9px] text-zinc-200"
                   />
                 </div>
 
@@ -530,7 +530,7 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                     size="sm"
                     onClick={() => triggerJira("dry-run")}
                     disabled={!!jiraBusy}
-                    className="jira-modal-button h-9 text-[12px] border border-white/15 bg-zinc-900 hover:bg-zinc-800 text-zinc-200"
+                    className="jira-modal-button h-9 text-[9px] border border-white/15 bg-zinc-900 hover:bg-zinc-800 text-zinc-200"
                   >
                     {jiraBusy === "dry-run" && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
                     Dry Run
@@ -539,7 +539,7 @@ export function StoryMasterDetail({ stories, devPlan, runId, apiBase }: Props) {
                     size="sm"
                     onClick={() => triggerJira("pull")}
                     disabled={!!jiraBusy}
-                    className="jira-modal-primary h-9 text-[12px] bg-cyan-500 hover:bg-cyan-400 text-black font-black"
+                    className="jira-modal-primary h-9 text-[9px] bg-cyan-500 hover:bg-cyan-400 text-black font-black"
                   >
                     {jiraBusy === "pull" ? (
                       <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />

@@ -15,28 +15,28 @@ function StatusBadge({ status }: { status: RunMeta["status"] }) {
   switch (status) {
     case "complete":
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+        <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[8px] font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
           <CheckCircle2 className="w-3 h-3" />
           Generation Complete
         </span>
       );
     case "running":
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold bg-blue-500/20 text-blue-400 border border-blue-500/40">
+        <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[8px] font-semibold bg-blue-500/20 text-blue-400 border border-blue-500/40">
           <Loader2 className="w-3 h-3 animate-spin" />
           Running
         </span>
       );
     case "error":
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold bg-red-500/20 text-red-400 border border-red-500/40">
+        <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[8px] font-semibold bg-red-500/20 text-red-400 border border-red-500/40">
           <AlertCircle className="w-3 h-3" />
           Error
         </span>
       );
     default:
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold bg-slate-700/60 text-slate-400 border border-slate-600">
+        <span className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[8px] font-semibold bg-slate-700/60 text-slate-400 border border-slate-600">
           <Clock className="w-3 h-3" />
           Pending
         </span>
@@ -59,11 +59,11 @@ export function BlueprintHeader({
       {/* Top row: branding + status */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <span className="text-[10px] font-bold tracking-widest text-slate-500 uppercase">
+          <span className="text-[7px] font-bold tracking-widest text-slate-500 uppercase">
             AIMARES
           </span>
           <span className="text-slate-600">·</span>
-          <h1 className="text-sm font-semibold text-slate-100">
+          <h1 className="text-[10px] font-semibold text-slate-100">
             {projectTitle ?? "Project Blueprint"}
           </h1>
         </div>
@@ -74,7 +74,7 @@ export function BlueprintHeader({
       </div>
 
       {/* Bottom row: metadata pills */}
-      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[8px] text-slate-500">
         <span>
           Run:{" "}
           <code className="font-mono text-slate-300 select-all">{shortRunId}</code>

@@ -49,8 +49,8 @@ export function StepQualityRisk({ data, onChange }: Props) {
         <div className="space-y-5">
             <StepCard title="Quality Priorities" hint="Pick up to 3 — these directly affect story acceptance criteria and NFR generation.">
                 <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs" style={{ color: "var(--text-3)" }}>Select up to 3 quality attributes</span>
-                    <span className="text-xs font-medium" style={{ color: remaining === 0 ? "var(--success)" : "var(--text-3)" }}>
+                    <span className="text-sm" style={{ color: "var(--text-3)" }}>Select up to 3 quality attributes</span>
+                    <span className="text-sm font-medium" style={{ color: remaining === 0 ? "var(--success)" : "var(--text-3)" }}>
                         {remaining === 0 ? "✓ Max selected" : `${remaining} remaining`}
                     </span>
                 </div>
@@ -113,8 +113,8 @@ export function StepQualityRisk({ data, onChange }: Props) {
                                     style={{ accentColor: "var(--accent-solid)" }}
                                 />
                                 <div>
-                                    <p className="text-sm font-medium" style={{ color: "var(--text-1)" }}>{opt.label}</p>
-                                    <p className="text-xs" style={{ color: "var(--text-4)" }}>{opt.desc}</p>
+                                    <p className="text-base font-medium" style={{ color: "var(--text-1)" }}>{opt.label}</p>
+                                    <p className="text-sm" style={{ color: "var(--text-4)" }}>{opt.desc}</p>
                                 </div>
                             </label>
                         ))}

@@ -79,13 +79,13 @@ export function ArtifactCard({ artifact, runId, apiBase }: Props) {
           {meta.icon}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-bold text-zinc-200 tracking-tight leading-snug">{meta.label}</p>
+          <p className="text-[10px] font-bold text-zinc-200 tracking-tight leading-snug">{meta.label}</p>
         </div>
       </div>
 
       {/* Filename */}
       <p
-        className="text-[11px] font-mono font-medium text-zinc-500 truncate"
+        className="text-[8px] font-mono font-medium text-zinc-500 truncate"
         title={artifact.filename}
       >
         {artifact.filename}
@@ -93,10 +93,10 @@ export function ArtifactCard({ artifact, runId, apiBase }: Props) {
 
       {/* Size + SHA */}
       <div className="flex justify-between items-center mt-1">
-        <span className="text-[10px] font-black uppercase tracking-widest text-zinc-600 bg-zinc-950/40 px-2 py-0.5 rounded-md border border-white/5">{formatBytes(artifact.size_bytes)}</span>
+        <span className="text-[7px] font-black uppercase tracking-widest text-zinc-600 bg-zinc-950/40 px-2 py-0.5 rounded-md border border-white/5">{formatBytes(artifact.size_bytes)}</span>
         {sha && (
           <span
-            className="text-[10px] font-mono font-bold uppercase tracking-widest text-zinc-500"
+            className="text-[7px] font-mono font-bold uppercase tracking-widest text-zinc-500"
             title={artifact.sha256}
           >
             SHA:{sha}
@@ -108,7 +108,7 @@ export function ArtifactCard({ artifact, runId, apiBase }: Props) {
       <a
         href={href}
         download={artifact.filename}
-        className="mt-auto flex items-center justify-center gap-2 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 text-blue-400 text-[11px] font-black uppercase tracking-[0.2em] px-3 py-2 transition-colors shadow-sm"
+        className="mt-auto flex items-center justify-center gap-2 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 text-blue-400 text-[8px] font-black uppercase tracking-[0.2em] px-3 py-2 transition-colors shadow-sm"
       >
         <Download className="w-3.5 h-3.5" /> Fetch
       </a>

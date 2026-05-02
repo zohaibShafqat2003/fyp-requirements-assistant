@@ -32,7 +32,7 @@ export function DesignTokens({ tokens }: DesignTokensProps) {
           <div className="space-y-6">
             <div className="flex items-center gap-3 px-1">
               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,1)]" />
-              <h3 className="text-[11px] font-black text-zinc-500 uppercase tracking-[0.3em]">Chromatic Core</h3>
+              <h3 className="text-[8px] font-black text-zinc-500 uppercase tracking-[0.3em]">Chromatic Core</h3>
             </div>
             
             <div className="grid grid-cols-1 gap-2.5">
@@ -57,10 +57,10 @@ export function DesignTokens({ tokens }: DesignTokensProps) {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[11px] font-black text-zinc-200 uppercase tracking-widest truncate group-hover:text-white transition-colors">
+                      <p className="text-[8px] font-black text-zinc-200 uppercase tracking-widest truncate group-hover:text-white transition-colors">
                         {token.split(":")[0]}
                       </p>
-                      <p className="text-[10px] font-mono text-zinc-500 mt-1 uppercase tracking-wider truncate">
+                      <p className="text-[7px] font-mono text-zinc-500 mt-1 uppercase tracking-wider truncate">
                         {token.split(":")[1] ?? token}
                       </p>
                     </div>
@@ -76,7 +76,7 @@ export function DesignTokens({ tokens }: DesignTokensProps) {
           <div className="space-y-6">
             <div className="flex items-center gap-3 px-1">
               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,1)]" />
-              <h3 className="text-[11px] font-black text-zinc-500 uppercase tracking-[0.3em]">Type Geometry</h3>
+              <h3 className="text-[8px] font-black text-zinc-500 uppercase tracking-[0.3em]">Type Geometry</h3>
             </div>
             
             <div className="grid grid-cols-1 gap-2.5">
@@ -89,7 +89,7 @@ export function DesignTokens({ tokens }: DesignTokensProps) {
                     <Type className="w-4 h-4 text-emerald-400 opacity-60 group-hover:opacity-100 transition-opacity" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[13px] font-bold text-zinc-300 uppercase tracking-tight truncate group-hover:text-white transition-colors">
+                    <p className="text-[10px] font-bold text-zinc-300 uppercase tracking-tight truncate group-hover:text-white transition-colors">
                       {token}
                     </p>
                   </div>
@@ -104,7 +104,7 @@ export function DesignTokens({ tokens }: DesignTokensProps) {
           <div className="space-y-6">
             <div className="flex items-center gap-3 px-1">
               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,1)]" />
-              <h3 className="text-[11px] font-black text-zinc-500 uppercase tracking-[0.3em]">Spatial Tokens</h3>
+              <h3 className="text-[8px] font-black text-zinc-500 uppercase tracking-[0.3em]">Spatial Tokens</h3>
             </div>
             
             <div className="grid grid-cols-1 gap-2.5">
@@ -117,7 +117,7 @@ export function DesignTokens({ tokens }: DesignTokensProps) {
                     <Ruler className="w-3.5 h-3.5 text-zinc-600 group-hover:text-emerald-500 transition-colors" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[12px] font-mono text-zinc-400 uppercase tracking-widest truncate group-hover:text-emerald-400 transition-colors">
+                    <p className="text-[9px] font-mono text-zinc-400 uppercase tracking-widest truncate group-hover:text-emerald-400 transition-colors">
                       {token}
                     </p>
                   </div>

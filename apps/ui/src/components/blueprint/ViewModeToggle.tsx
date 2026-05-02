@@ -27,7 +27,7 @@ export function ViewModeToggle({ current, onChange }: ViewModeToggleProps) {
             key={id}
             onClick={() => onChange(id)}
             className={[
-              "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+              "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[8px] font-medium transition-colors",
               active
                 ? "bg-indigo-600 text-white shadow-sm"
                 : "text-slate-400 hover:text-slate-200 hover:bg-slate-800",

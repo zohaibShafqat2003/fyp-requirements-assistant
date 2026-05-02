@@ -59,22 +59,22 @@ export function StoryRow({ story, devPlan }: StoryRowProps) {
         className="w-full text-left px-5 py-4 hover:bg-zinc-800/40 transition-all grid grid-cols-[90px_1fr_64px_28px] items-center gap-4 group/row"
       >
         {/* ID */}
-        <span className="text-[10px] font-black font-mono text-blue-400/90 bg-blue-500/10 border border-blue-500/20 rounded-md px-1.5 py-0.5 truncate text-center shadow-sm">
+        <span className="text-[7px] font-black font-mono text-blue-400/90 bg-blue-500/10 border border-blue-500/20 rounded-md px-1.5 py-0.5 truncate text-center shadow-sm">
           {story.id.length > 10 ? story.id.slice(0, 10) + "…" : story.id}
         </span>
 
         {/* Title + Persona row */}
         <div className="min-w-0">
-          <p className="text-[13px] font-black text-zinc-100 truncate tracking-tight group-hover/row:text-white transition-colors">
+          <p className="text-[10px] font-black text-zinc-100 truncate tracking-tight group-hover/row:text-white transition-colors">
             {displayTitle}
           </p>
           <div className="flex items-center gap-2 mt-1">
             <User className="h-3 w-3 text-zinc-500 shrink-0" />
-            <span className="text-[11px] font-bold text-zinc-500/80 truncate uppercase tracking-wider">{story.persona}</span>
+            <span className="text-[8px] font-bold text-zinc-500/80 truncate uppercase tracking-wider">{story.persona}</span>
             {story.tags?.length > 0 && (
               <>
                 <span className="text-zinc-700 mx-1">&middot;</span>
-                <span className="text-[10px] font-bold text-zinc-600 truncate uppercase tracking-widest">
+                <span className="text-[7px] font-bold text-zinc-600 truncate uppercase tracking-widest">
                   {story.tags.slice(0, 3).join(", ")}
                 </span>
               </>
@@ -84,7 +84,7 @@ export function StoryRow({ story, devPlan }: StoryRowProps) {
 
         {/* Priority badge */}
         <span
-          className={`text-[10px] font-black px-2 py-1 rounded-md border text-center uppercase tracking-tighter shadow-sm ${priority.className}`}
+          className={`text-[7px] font-black px-2 py-1 rounded-md border text-center uppercase tracking-tighter shadow-sm ${priority.className}`}
         >
           {priority.label}
         </span>
