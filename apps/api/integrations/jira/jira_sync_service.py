@@ -844,8 +844,6 @@ def _build_issue_description(*, run_id: str, story: Any, external_sync_key: str)
 
     body_lines = [
         f"Story ID: {story.story_id}",
-        f"Run ID: {run_id}",
-        f"External Sync Key: {external_sync_key}",
         "",
         "Objective:",
         story.objective or "",
@@ -861,7 +859,6 @@ def _build_issue_description(*, run_id: str, story: Any, external_sync_key: str)
 
 def _build_epic_description(*, run_id: str, planned_epic: JiraProposedEpic) -> str:
     body_lines = [
-        f"Run ID: {run_id}",
         f"Planned Epic ID: {planned_epic.epic_id}",
         "",
         "Planned Story IDs:",

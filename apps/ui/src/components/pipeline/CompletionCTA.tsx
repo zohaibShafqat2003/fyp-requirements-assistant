@@ -8,6 +8,7 @@ import {
   CheckCircle2, ExternalLink, Download, Network,
   BookOpen, Cpu, Layers, Sparkles,
 } from "lucide-react";
+import { API_ROUTES, withApiBase } from "@/lib/api/routes";
 
 interface CompletionCTAProps {
   runId: string;
@@ -146,7 +147,7 @@ export function CompletionCTA({ runId, apiBase, stats }: CompletionCTAProps) {
                 </a>
 
                 <a
-                  href={`${apiBase}/maf/runs/${runId}/bundle`}
+                  href={withApiBase(apiBase, API_ROUTES.maf.bundle(runId))}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium border transition-colors hover:bg-card-hover"

@@ -36,14 +36,14 @@ function ToggleRow({ label, hint, checked, onChange, recommended }: {
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
-          <p className="text-sm font-medium text-text-1">{label}</p>
+          <p className="text-xl font-medium text-text-1">{label}</p>
           {recommended && (
-            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-warning-bg text-warning border border-warning/20">
+            <span className="text-base font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-warning-bg text-warning border border-warning/20">
               Recommended
             </span>
           )}
         </div>
-        {hint && <p className="text-[11px] mt-0.5 text-text-4">{hint}</p>}
+        {hint && <p className="text-xl mt-0.5 text-text-4">{hint}</p>}
       </div>
     </label>
   );
@@ -74,7 +74,7 @@ function DomainAdvisory({ domain }: { domain: DomainId }) {
   return (
     <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-lg bg-accent-bg/60 border border-accent/25 mb-1">
       <Info className="w-3.5 h-3.5 text-accent shrink-0 mt-0.5" />
-      <p className="text-[11px] text-accent/90 leading-relaxed">{msg}</p>
+      <p className="text-xl text-accent/90 leading-relaxed">{msg}</p>
     </div>
   );
 }
@@ -111,7 +111,7 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
           {(isDomainHealthcare || isDomainFinance) && !sec.audit_logs && (
             <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-warning-bg border border-warning/20">
               <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />
-              <p className="text-[11px] text-warning">Audit logging is strongly recommended for {isDomainHealthcare ? "healthcare" : "finance"} systems.</p>
+              <p className="text-sm text-warning">Audit logging is strongly recommended for {isDomainHealthcare ? "healthcare" : "finance"} systems.</p>
             </div>
           )}
         </div>
@@ -126,9 +126,9 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
               <input type="number" min={0} placeholder="e.g. 300"
                 value={perf.latency_ms ?? ""}
                 onChange={e => onChange({ ...data, performance: { ...perf, latency_ms: e.target.value ? parseInt(e.target.value) : undefined } })}
-                className="w-full rounded-lg px-4 py-2.5 text-sm pr-12 bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
+                className="w-full rounded-lg px-4 py-2.5 text-2xl pr-12 bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-text-4 font-mono pointer-events-none">ms</span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xl text-text-4 font-mono pointer-events-none">ms</span>
             </div>
           </FieldGroup>
           <FieldGroup label="Expected Concurrent Users" hint="Peak simultaneous active users. Drives caching and scaling.">
@@ -136,9 +136,9 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
               <input type="number" min={1} placeholder="e.g. 500"
                 value={perf.concurrent_users ?? ""}
                 onChange={e => onChange({ ...data, performance: { ...perf, concurrent_users: e.target.value ? parseInt(e.target.value) : undefined } })}
-                className="w-full rounded-lg px-4 py-2.5 text-sm pr-14 bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
+                className="w-full rounded-lg px-4 py-2.5 text-2xl pr-14 bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-text-4 font-mono pointer-events-none">users</span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xl text-text-4 font-mono pointer-events-none">users</span>
             </div>
           </FieldGroup>
           <ToggleRow label="Caching Required" hint="API response caching, Redis, or CDN" checked={perf.caching} onChange={v => onChange({ ...data, performance: { ...perf, caching: v } })} />
@@ -163,8 +163,8 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
                   >
                     <div className={`w-3.5 h-3.5 rounded-full shrink-0 mt-0.5 border-2 transition-all ${active ? "border-accent-solid bg-accent-solid" : "border-border-strong bg-transparent"}`} />
                     <div>
-                      <p className={`text-sm font-medium ${active ? "text-accent" : "text-text-1"}`}>{opt.label}</p>
-                      <p className="text-[11px] text-text-4 mt-0.5">{opt.sub}</p>
+                      <p className={`text-xl font-medium ${active ? "text-accent" : "text-text-1"}`}>{opt.label}</p>
+                      <p className="text-xl text-text-4 mt-0.5">{opt.sub}</p>
                     </div>
                   </button>
                 );
@@ -200,8 +200,8 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
                 >
                   <div className={`w-3.5 h-3.5 rounded-full shrink-0 mt-0.5 border-2 transition-all ${active ? "border-accent-solid bg-accent-solid" : "border-border-strong"}`} />
                   <div>
-                    <p className={`text-sm font-semibold ${active ? "text-accent" : "text-text-1"}`}>{opt.label}</p>
-                    <p className="text-[11px] text-text-4 mt-0.5">{opt.sub}</p>
+                    <p className={`text-xl font-semibold ${active ? "text-accent" : "text-text-1"}`}>{opt.label}</p>
+                    <p className="text-xl text-text-4 mt-0.5">{opt.sub}</p>
                   </div>
                 </button>
               );
@@ -218,7 +218,7 @@ export function StepQualityConstraints({ data, domain, onChange }: Props) {
           <ToggleRow label="External API Dependencies" hint="Third-party REST/GraphQL services this system calls" checked={ints.external_api}     onChange={v => onChange({ ...data, integrations: { ...ints, external_api:     v } })} />
           <FieldGroup label="Additional Notes" hint="Specific providers, versions, or constraints.">
             <textarea value={ints.notes ?? ""} onChange={e => onChange({ ...data, integrations: { ...ints, notes: e.target.value } })}
-              placeholder="e.g. Must use Stripe; currently using Mailgun for email" className="w-full rounded-lg px-4 py-2.5 text-sm resize-none min-h-[60px] bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner" />
+              placeholder="e.g. Must use Stripe; currently using Mailgun for email" className="w-full rounded-lg px-4 py-2.5 text-2xl resize-none min-h-[60px] bg-card border border-white/10 hover:border-white/20 placeholder:text-text-5 text-text-1 focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner" />
           </FieldGroup>
         </div>
       </StepCard>

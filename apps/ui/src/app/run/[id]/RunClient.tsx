@@ -1,9 +1,9 @@
 "use client";
 
 import { useEventSource } from "@/hooks/useEventSource";
-import type { TraceEvent, BundleLinks } from "@aimares/contracts";
+import type { TraceEvent } from "@aimares/contracts";
 import { useEffect, useState } from "react";
-import { getBundleLinks } from "@aimares/client";
+import { API_ROUTES, withApiBase } from "@/lib/api/routes";
 import { QualityPanel } from "@/components/QualityPanel";
 import { GapPanel } from "@/components/GapPanel";
 import type { QualityReport } from "@/types/quality";
@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 
 type Props = {
-  sessionId: string;
+  runId: string;
   apiBase: string;
 };
 
@@ -51,6 +51,23 @@ type RunInfo = {
     url: string;
   }>;
 };
+
+export function resolveSessionIdFromRunMetaPayload(
+  runId: string,
+  payload: unknown
+): { sessionId: string; resolvedFromMeta: boolean } {
+  const json = (payload ?? {}) as Record<string, unknown>;
+  const data = (json.data ?? json) as { session_id?: unknown };
+  const sessionId =
+    typeof data?.session_id === "string" && data.session_id.trim()
+      ? data.session_id.trim()
+      : runId;
+  return {
+    sessionId,
+    resolvedFromMeta:
+      typeof data?.session_id === "string" && data.session_id.trim().length > 0,
+  };
+}
 
 // Agent color mapping for visual distinction
 const getAgentColor = (agent: string) => {
@@ -77,14 +94,42 @@ const getAgentVariant = (agent: string): "default" | "secondary" | "destructive"
   return variants[agent] || "outline";
 };
 
-export function RunClient({ sessionId, apiBase }: Props) {
-  const [links, setLinks] = useState<BundleLinks | null>(null);
+export function RunClient({ runId, apiBase }: Props) {
   const [status, setStatus] = useState<"running" | "done">("running");
   const [runInfo, setRunInfo] = useState<RunInfo | null>(null);
   const [activeTab, setActiveTab] = useState<"trace" | "quality" | "gaps">("trace");
+  const [resolvedSessionId, setResolvedSessionId] = useState<string>(runId);
+  const [sessionResolvedFromRunMeta, setSessionResolvedFromRunMeta] = useState<boolean>(false);
 
+  useEffect(() => {
+    let cancelled = false;
+    const resolveSessionId = async () => {
+      try {
+        const res = await fetch(withApiBase(apiBase, API_ROUTES.runs.meta(runId)));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const resolved = resolveSessionIdFromRunMetaPayload(runId, json);
+        if (!cancelled) {
+          setResolvedSessionId(resolved.sessionId);
+          setSessionResolvedFromRunMeta(resolved.resolvedFromMeta);
+        }
+      } catch {
+        if (!cancelled) {
+          setResolvedSessionId(runId);
+          setSessionResolvedFromRunMeta(false);
+        }
+      }
+    };
+
+    void resolveSessionId();
+    return () => {
+      cancelled = true;
+    };
+  }, [runId, apiBase]);
+
+  const effectiveSessionId = resolvedSessionId || runId;
   const events: TraceEvent[] = useEventSource(
-    `${apiBase}/trace/${sessionId}/stream`
+    withApiBase(apiBase, API_ROUTES.trace.stream(effectiveSessionId))
   );
 
   // Check for run completion events and fetch run info
@@ -92,13 +137,11 @@ export function RunClient({ sessionId, apiBase }: Props) {
     const lastEvent = events[events.length - 1];
     if (lastEvent?.type === "run_completed" || lastEvent?.type === "run_failed") {
       (async () => {
-        const data = await getBundleLinks(sessionId);
-        setLinks(data);
         setStatus("done");
 
         // Fetch extended run info with L4 reports
         try {
-          const infoRes = await fetch(`${apiBase}/download/${sessionId}/info`);
+          const infoRes = await fetch(withApiBase(apiBase, `/download/${effectiveSessionId}/info`));
           const infoJson = await infoRes.json();
           if (infoJson.ok && infoJson.data) {
             setRunInfo(infoJson.data);
@@ -108,7 +151,7 @@ export function RunClient({ sessionId, apiBase }: Props) {
         }
       })();
     }
-  }, [events, sessionId, status, apiBase]);
+  }, [events, effectiveSessionId, status, apiBase]);
 
   return (
     <div className="min-h-screen bg-linear-to-b from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-950">
@@ -123,7 +166,10 @@ export function RunClient({ sessionId, apiBase }: Props) {
                   L3 Orchestrator Run
                 </CardTitle>
                 <CardDescription className="mt-2 font-mono dark:text-slate-300">
-                  Session: {sessionId}
+                  Run: {runId}
+                </CardDescription>
+                <CardDescription className="font-mono dark:text-slate-300">
+                  Session: {effectiveSessionId}
                 </CardDescription>
               </div>
               <div className="flex items-center gap-3">
@@ -142,6 +188,13 @@ export function RunClient({ sessionId, apiBase }: Props) {
             </div>
           </CardHeader>
         </Card>
+        {!sessionResolvedFromRunMeta && (
+          <Card className="border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-900/40">
+            <CardContent className="py-3 text-xs font-semibold text-amber-800 dark:text-amber-200">
+              Session ID resolution fallback active: using run ID for legacy trace/download endpoints.
+            </CardContent>
+          </Card>
+        )}
 
         {/* Tabs */}
         <Card className="dark:bg-slate-800 dark:border-slate-700">

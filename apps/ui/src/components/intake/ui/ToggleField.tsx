@@ -13,7 +13,7 @@ export function ToggleField({ label, hint, checked, onChange }: Props) {
             style={{ backgroundColor: "var(--input)", borderColor: "var(--border)" }}>
             <div>
                 <p className="text-sm font-medium" style={{ color: "var(--text-1)" }}>{label}</p>
-                {hint && <p className="text-[11px] mt-0.5" style={{ color: "var(--text-3)" }}>{hint}</p>}
+                {hint && <p className="text-sm mt-0.5" style={{ color: "var(--text-3)" }}>{hint}</p>}
             </div>
             <button
                 type="button"

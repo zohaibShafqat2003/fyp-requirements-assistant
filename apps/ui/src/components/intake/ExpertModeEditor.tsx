@@ -132,7 +132,7 @@ export function ExpertModeEditor({ intake, onChange, isSubmitting, onGenerate }:
                 key={d}
                 type="button"
                 onClick={() => onChange({ domain: d })}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-medium transition-all"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl border text-base font-medium transition-all"
                 style={{
                   backgroundColor: active ? "var(--accent-bg)"  : "var(--chip)",
                   borderColor:     active ? "var(--accent)"     : "var(--border)",
@@ -149,7 +149,7 @@ export function ExpertModeEditor({ intake, onChange, isSubmitting, onGenerate }:
         {!domain && (
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />
-            <p className="text-[11px] text-warning">Domain required before generating</p>
+              <p className="text-base text-warning">Domain required before generating</p>
           </div>
         )}
       </StepCard>
@@ -169,7 +169,7 @@ export function ExpertModeEditor({ intake, onChange, isSubmitting, onGenerate }:
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {/* Left: editor */}
         <div className="space-y-2">
-          <p className="text-xs font-semibold" style={{ color: "var(--text-2)" }}>
+          <p className="text-sm font-semibold" style={{ color: "var(--text-2)" }}>
             Paste PRD / Notes / Jira Epics
           </p>
           <textarea
@@ -186,7 +186,7 @@ Requirements:
 - RBAC with role-specific dashboards
 - Stripe payment integration for billing
 - Audit logging for all clinical actions"
-            className="w-full rounded-xl border px-4 py-3 text-sm font-mono resize-none min-h-[360px] transition-colors"
+            className="w-full rounded-xl border px-4 py-3 text-base font-mono resize-none min-h-[360px] transition-colors"
           />
 
           <div className="flex gap-2">
@@ -194,7 +194,7 @@ Requirements:
               type="button"
               onClick={handleNormalize}
               disabled={!intake.expert_raw?.trim() || !domain}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition-all disabled:opacity-40 cursor-pointer hover:bg-card-hover"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg text-base font-medium border transition-all disabled:opacity-40 cursor-pointer hover:bg-card-hover"
               style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}
             >
               <Wand2 className="w-4 h-4" />
@@ -203,7 +203,7 @@ Requirements:
           </div>
 
           {/* Disclaimer */}
-          <div className="flex gap-2 items-start text-[11px] px-3 py-2 rounded-lg" style={{ backgroundColor: "var(--chip)", color: "var(--text-4)" }}>
+          <div className="flex gap-2 items-start text-sm px-3 py-2 rounded-lg" style={{ backgroundColor: "var(--chip)", color: "var(--text-4)" }}>
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             <span>Normalize extracts suggestions using keyword matching — you confirm them before they apply.</span>
           </div>
@@ -211,7 +211,7 @@ Requirements:
 
         {/* Right: structured preview */}
         <div className="space-y-2">
-          <p className="text-xs font-semibold" style={{ color: "var(--text-2)" }}>
+          <p className="text-sm font-semibold" style={{ color: "var(--text-2)" }}>
             Structured Preview
           </p>
           <div
@@ -219,7 +219,7 @@ Requirements:
             style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
           >
             {!preview && !roles.length && !intake.capabilities.length && (
-              <p className="text-[12px] text-center pt-12" style={{ color: "var(--text-5)" }}>
+              <p className="text-base text-center pt-12" style={{ color: "var(--text-5)" }}>
                 Click "Normalize" to extract roles, modules, and quality flags from your text.
               </p>
             )}
@@ -228,11 +228,11 @@ Requirements:
             {preview && normalized && (
               <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold" style={{ color: "var(--accent)" }}>Extracted Suggestions</p>
+                  <p className="text-sm font-semibold" style={{ color: "var(--accent)" }}>Extracted Suggestions</p>
                   <button
                     type="button"
                     onClick={applyNormalized}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-white"
                     style={{ backgroundColor: "var(--accent-solid)" }}
                   >
                     Apply All →
@@ -241,17 +241,17 @@ Requirements:
 
                 {preview.title && (
                   <div>
-                    <p className="text-[10px] uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Title</p>
-                    <p className="text-sm" style={{ color: "var(--text-1)" }}>{preview.title}</p>
+                    <p className="text-xs uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Title</p>
+                    <p className="text-base" style={{ color: "var(--text-1)" }}>{preview.title}</p>
                   </div>
                 )}
 
                 {preview.roles.length > 0 && (
                   <div>
-                    <p className="text-[10px] uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Roles ({preview.roles.length})</p>
+                    <p className="text-xs uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Roles ({preview.roles.length})</p>
                     <div className="flex flex-wrap gap-1.5">
                       {preview.roles.map(r => (
-                        <span key={r} className="px-2 py-0.5 rounded-full text-[11px] border"
+                        <span key={r} className="px-2 py-0.5 rounded-full text-sm border"
                           style={{ backgroundColor: "var(--accent-bg)", borderColor: "var(--accent)", color: "var(--accent)" }}>
                           {r}
                         </span>
@@ -262,10 +262,10 @@ Requirements:
 
                 {preview.modules.length > 0 && (
                   <div>
-                    <p className="text-[10px] uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Modules ({preview.modules.length})</p>
+                    <p className="text-xs uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Modules ({preview.modules.length})</p>
                     <div className="flex flex-wrap gap-1.5">
                       {preview.modules.map(m => (
-                        <span key={m} className="px-2 py-0.5 rounded-full text-[11px] border"
+                        <span key={m} className="px-2 py-0.5 rounded-full text-sm border"
                           style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}>
                           {m}
                         </span>
@@ -276,10 +276,10 @@ Requirements:
 
                 {preview.quality_hints.length > 0 && (
                   <div>
-                    <p className="text-[10px] uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Quality Hints</p>
+                    <p className="text-xs uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Quality Hints</p>
                     <div className="flex flex-wrap gap-1.5">
                       {preview.quality_hints.map(q => (
-                        <span key={q} className="px-2 py-0.5 rounded-full text-[11px] border"
+                        <span key={q} className="px-2 py-0.5 rounded-full text-sm border"
                           style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}>
                           {q}
                         </span>
@@ -288,7 +288,7 @@ Requirements:
                   </div>
                 )}
 
-                <p className="text-[11px]" style={{ color: "var(--text-5)" }}>
+                <p className="text-sm" style={{ color: "var(--text-5)" }}>
                   These are suggestions only. Go to Guided mode to refine individual steps.
                 </p>
               </motion.div>
@@ -297,21 +297,21 @@ Requirements:
             {/* Current applied state */}
             {(roles.length > 0 || intake.capabilities.length > 0) && (
               <div className="space-y-3">
-                {!normalized && <p className="text-[10px] font-semibold uppercase" style={{ color: "var(--text-5)" }}>Applied State</p>}
+                {!normalized && <p className="text-xs font-semibold uppercase" style={{ color: "var(--text-5)" }}>Applied State</p>}
                 {roles.length > 0 && (
                   <div>
-                    <p className="text-[10px] uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Roles ({roles.length})</p>
+                    <p className="text-xs uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Roles ({roles.length})</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {roles.map(r => <span key={r} className="px-2 py-0.5 rounded-full text-[11px] border"
+                      {roles.map(r => <span key={r} className="px-2 py-0.5 rounded-full text-sm border"
                         style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}>{r}</span>)}
                     </div>
                   </div>
                 )}
                 {intake.capabilities.length > 0 && (
                   <div>
-                    <p className="text-[10px] uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Capabilities ({intake.capabilities.length})</p>
+                    <p className="text-xs uppercase font-semibold mb-1" style={{ color: "var(--text-5)" }}>Capabilities ({intake.capabilities.length})</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {intake.capabilities.map(c => <span key={c.module_id} className="px-2 py-0.5 rounded-full text-[11px] border"
+                      {intake.capabilities.map(c => <span key={c.module_id} className="px-2 py-0.5 rounded-full text-sm border"
                         style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}>{c.label ?? c.module_id}</span>)}
                     </div>
                   </div>

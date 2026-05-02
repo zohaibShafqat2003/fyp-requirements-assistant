@@ -1,7 +1,7 @@
 // apps/ui/src/components/blueprint/BlueprintSidebar.tsx
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
 import type { ModuleId, BlueprintData, ViewMode } from "@/types/blueprint";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,7 @@ const MODULE_GROUPS: ModuleGroup[] = [
   {
     groupLabel: "ENGINEER LAYER",
     items: [
-      { id: "overview",  label: "Overview",        description: "Command Center",       icon: PieChart },
+      { id: "overview",  label: "Dashboard",      description: "",                     icon: PieChart },
       { id: "stories",   label: "User Stories",    description: "Requirements Layer",   icon: ClipboardList },
     ]
   },
@@ -65,7 +65,7 @@ const MODULE_GROUPS: ModuleGroup[] = [
     items: [
       { id: "board",        label: "Story Board",     description: "Kanban View",   icon: ClipboardList, isViewMode: true },
       { id: "traceability", label: "Trace Canvas",    description: "Node Graph",    icon: Network,       isViewMode: true },
-      { id: "heatmap",      label: "Quality Map",     description: "Matrix View",   icon: PieChart,      isViewMode: true },
+      { id: "heatmap",      label: "Quality Map",     description: "",              icon: PieChart,      isViewMode: true },
     ]
   }
 ];
@@ -80,6 +80,12 @@ interface BlueprintSidebarProps {
 
 export function BlueprintSidebar({ active, onSelect, data, viewMode, onViewChange }: BlueprintSidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setIsCollapsed(true);
+    }
+  }, []);
 
   const storyCount = data?.stories?.length ?? 0;
   const screenCount = data?.uiuxPack?.screens?.length ?? 0;
@@ -97,13 +103,13 @@ export function BlueprintSidebar({ active, onSelect, data, viewMode, onViewChang
   return (
     <motion.aside 
       initial={false}
-      animate={{ width: isCollapsed ? 80 : 260 }}
-      transition={{ type: "spring", stiffness: 300, damping: 32 }}
-      className="flex h-full shrink-0 flex-col bg-gradient-to-b from-zinc-900 via-zinc-950 to-black border-r border-white/5 backdrop-blur-2xl relative z-40 transition-colors"
+      animate={{ width: isCollapsed ? 90 : 320 }}
+      transition={{ type: "spring", stiffness: 300, damping: 38 }}
+      className="blueprint-sidebar flex h-full shrink-0 flex-col bg-gradient-to-b from-zinc-900 via-zinc-950 to-black border-r border-white/5 backdrop-blur-2xl relative z-40 transition-colors"
     >
       {/* Branding Header */}
       <div className={cn(
-        "h-20 flex items-center border-b border-white/5 px-6 shrink-0 relative overflow-hidden",
+        "h-22 flex items-center border-b border-white/5 px-6 shrink-0 relative overflow-hidden",
         isCollapsed ? "justify-center px-0" : ""
       )}>
         <div className="absolute inset-0 bg-blue-500/5 animate-pulse pointer-events-none" />
@@ -113,7 +119,7 @@ export function BlueprintSidebar({ active, onSelect, data, viewMode, onViewChang
           </div>
           {!isCollapsed && (
             <div className="min-w-0">
-              <h1 className="text-sm font-black text-white tracking-[0.12em] leading-none">
+              <h1 className="text-[13px] font-black text-white tracking-[0.14em] leading-none">
                 AIMARES
               </h1>
             </div>
@@ -124,9 +130,9 @@ export function BlueprintSidebar({ active, onSelect, data, viewMode, onViewChang
       {/* Collapse Toggle */}
       <button 
         onClick={() => setIsCollapsed(!isCollapsed)}
-        className="absolute -right-3 top-[88px] w-6 h-6 rounded-lg bg-zinc-900 border border-white/10 flex items-center justify-center text-zinc-500 hover:text-white hover:bg-zinc-800 transition-all z-50 shadow-2xl focus:outline-none ring-1 ring-white/5"
+        className="blueprint-sidebar-toggle absolute -right-3 top-[96px] w-7 h-7 rounded-lg bg-zinc-900 border border-white/10 flex items-center justify-center text-zinc-500 hover:text-white hover:bg-zinc-800 transition-all z-50 shadow-2xl focus:outline-none ring-1 ring-white/5"
       >
-        {isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+        {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
       </button>
 
       {/* Module list */}
@@ -166,7 +172,7 @@ export function BlueprintSidebar({ active, onSelect, data, viewMode, onViewChang
                     }}
                     className={cn(
                       "w-full flex items-center rounded-xl transition-all text-left cursor-pointer border relative overflow-hidden group/item",
-                      isCollapsed ? "justify-center p-3" : "gap-3 px-3 py-2.5",
+                      isCollapsed ? "justify-center p-3.5" : "gap-3 px-3 py-3",
                       isActive
                         ? "bg-zinc-800/80 border-white/10 shadow-[0_4px_20px_rgba(0,0,0,0.4)] text-zinc-100"
                         : "border-transparent text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800/40"
@@ -181,14 +187,14 @@ export function BlueprintSidebar({ active, onSelect, data, viewMode, onViewChang
 
                     <span className={cn(
                       "shrink-0 flex items-center justify-center rounded-xl transition-all duration-300 relative z-10",
-                      isCollapsed ? "w-11 h-11" : "w-9 h-9",
+                      isCollapsed ? "w-12 h-12" : "w-10 h-10",
                       isActive 
                         ? "bg-blue-600/20 text-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.3)] ring-1 ring-blue-500/50" 
                         : "bg-zinc-800/80 text-zinc-500 group-hover/item:bg-zinc-700 group-hover/item:text-zinc-300 ring-1 ring-white/5 shadow-inner"
                     )}>
                       <Icon className={cn(
                         isActive ? "drop-shadow-[0_0_8px_rgba(59,130,246,0.6)]" : "",
-                        isCollapsed ? "w-5 h-5" : "w-4.5 h-4.5"
+                        isCollapsed ? "w-5.5 h-5.5" : "w-5 h-5"
                       )} />
                       
                       {/* Condensed Notification Badge in Nano Mode */}
@@ -201,10 +207,10 @@ export function BlueprintSidebar({ active, onSelect, data, viewMode, onViewChang
 
                     {!isCollapsed && (
                       <span className="flex-1 min-w-0 relative z-10 ml-0.5">
-                        <span className={cn("block text-[13px] font-black leading-tight tracking-tight truncate transition-colors", isActive ? "text-white" : "text-zinc-400 group-hover/item:text-zinc-200")}>
+                        <span className={cn("block text-[15px] font-black leading-tight tracking-tight truncate transition-colors", isActive ? "text-white" : "text-zinc-400 group-hover/item:text-zinc-200")}>
                           {mod.label}
                         </span>
-                        <span className="block text-[9px] font-semibold tracking-[0.04em] text-zinc-500/80 truncate mt-1">
+                        <span className="block text-[12px] font-semibold tracking-[0.04em] text-zinc-500/80 truncate mt-1">
                           {mod.description}
                         </span>
                       </span>
@@ -212,7 +218,7 @@ export function BlueprintSidebar({ active, onSelect, data, viewMode, onViewChang
 
                     {!isCollapsed && count !== undefined && count > 0 && (
                       <span className={cn(
-                        "text-[10px] font-black tabular-nums px-2 py-0.5 rounded-md min-w-[24px] text-center shrink-0 relative z-10 transition-all uppercase tracking-tighter",
+                        "text-[12px] font-black tabular-nums px-2 py-0.5 rounded-md min-w-[24px] text-center shrink-0 relative z-10 transition-all uppercase tracking-tighter",
                         isActive 
                           ? "bg-blue-500/20 text-blue-400 border border-blue-500/30 shadow-[0_0_10px_rgba(59,130,246,0.2)]" 
                           : "bg-zinc-900 text-zinc-600 group-hover/item:text-zinc-400 border border-white/5"

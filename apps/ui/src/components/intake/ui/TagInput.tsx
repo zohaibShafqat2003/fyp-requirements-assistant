@@ -30,7 +30,7 @@ export function TagInput({ tags, onChange, placeholder = "Type and press Enterâ€
             onClick={() => inputRef.current?.focus()}
         >
             {tags.map(tag => (
-                <span key={tag} className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-sm border"
+                <span key={tag} className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-base border"
                     style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-2)" }}>
                     {tag}
                     <button type="button" onClick={e => { e.stopPropagation(); remove(tag); }}
@@ -48,7 +48,7 @@ export function TagInput({ tags, onChange, placeholder = "Type and press Enterâ€
                     if (e.key === "Backspace" && !input && tags.length) remove(tags[tags.length - 1]);
                 }}
                 placeholder={tags.length === 0 ? placeholder : ""}
-                className="flex-1 min-w-[120px] bg-transparent border-none outline-none text-sm"
+                className="flex-1 min-w-[120px] bg-transparent border-none outline-none text-base"
                 style={{ color: "var(--text-1)" }}
             />
         </div>

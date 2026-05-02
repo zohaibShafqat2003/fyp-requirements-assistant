@@ -2,7 +2,7 @@
 "use client";
 
 interface Props {
-  score: number; // 0.0 – 1.0
+  score: number; // 0.0 – 1.0 (or 0–100)
   size?: number; // SVG width/height in px, default 120
 }
 
@@ -13,8 +13,11 @@ function getColor(score: number): string {
 }
 
 export function QualityGauge({ score, size = 120 }: Props) {
-  const pct = Math.round(Math.max(0, Math.min(1, score)) * 100);
-  const color = getColor(score);
+  const rawPct = score > 1 ? score : score * 100;
+  const pct = Math.max(0, Math.min(100, rawPct));
+  const normalized = pct / 100;
+  const color = getColor(normalized);
+  const pctDisplay = (Math.trunc(pct * 100) / 100).toFixed(2);
 
   // SVG arc parameters — 270° sweep starting at 135° (bottom-left)
   const radius = 44;
@@ -22,7 +25,7 @@ export function QualityGauge({ score, size = 120 }: Props) {
   const cy = size / 2;
   const startAngle = 135; // degrees
   const sweepAngle = 270; // total sweep
-  const filledSweep = sweepAngle * Math.max(0, Math.min(1, score));
+  const filledSweep = sweepAngle * normalized;
 
   function polarToCart(angleDeg: number, r: number) {
     const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -75,9 +78,8 @@ export function QualityGauge({ score, size = 120 }: Props) {
           fontWeight="900"
           fill={color}
           style={{ letterSpacing: "-0.05em" }}
-          className="drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
         >
-          {pct}%
+          {pctDisplay}%
         </text>
       </svg>
       <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600 mt-2">Sys Quality</p>

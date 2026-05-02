@@ -157,7 +157,7 @@ def _make_story_for_gap(*, gap: dict[str, Any], domain: str) -> dict[str, Any]:
     return base
 
 
-def _nfr_ac_for_category(gap_id: str, nfr_label: str) -> list[str]:
+def _nfr_ac_for_category(gap_id: str, nfr_label: str) -> list[str]:
     """Return NFR-category-specific ACs with measurable thresholds."""
     _NFR_ACS: dict[str, list[str]] = {
         "reliability": [
@@ -187,15 +187,48 @@ def _nfr_ac_for_category(gap_id: str, nfr_label: str) -> list[str]:
             "Multi-AZ deployment ensures no single point of failure at the infrastructure level.",
         ],
     }
-    return _NFR_ACS.get(gap_id, [
+    return _NFR_ACS.get(gap_id, [
         f"System meets measurable {nfr_label} targets defined in the project constraints document.",
         f"Automated tests validate {nfr_label} criteria and report pass or fail with metric values.",
         f"Monitoring dashboards track {nfr_label} metrics in real time with alerting on threshold breach.",
         f"Audit log records {nfr_label}-related events including UTC timestamps and responsible actor IDs.",
-    ])
-
-
-def apply_gap_patches(
+    ])
+
+
+def _pick_nfr_target_story(stories: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Pick a deterministic existing functional story for NFR augmentation."""
+    for story in stories:
+        journey = str(story.get("journey") or "").strip().lower()
+        persona = str(story.get("persona") or "").strip().lower()
+        flow = [str(x).strip() for x in list(story.get("flow") or []) if str(x).strip()]
+        if journey and persona and len(flow) >= 1:
+            return story
+    return None
+
+
+def _apply_nfr_gap_to_existing_story(*, story: dict[str, Any], gap_id: str, gap_label: str) -> dict[str, Any]:
+    """Inject measurable NFR AC/tag/links into an existing story."""
+    target = dict(story)
+    ac = list(target.get("ac") or [])
+    measurable = _nfr_ac_for_category(gap_id, gap_label)
+    if measurable:
+        first = str(measurable[0]).strip()
+        if first and first not in ac:
+            ac.append(first)
+    target["ac"] = ac
+
+    tags = set(str(x).strip() for x in list(target.get("tags") or []) if str(x).strip())
+    tags.add("nfr")
+    tags.add(str(gap_id or "").strip().lower())
+    target["tags"] = sorted(tags)
+
+    links = dict(target.get("links") or {})
+    links["nfr"] = {"category": str(gap_id or "").strip().lower(), "source": "gap_apply_existing_story"}
+    target["links"] = links
+    return target
+
+
+def apply_gap_patches(
     *,
     gap_report: dict[str, Any] | None,
     quality_report: dict[str, Any] | None,
@@ -224,29 +257,68 @@ def apply_gap_patches(
             patches.append(GapPatchAction(action="dedupe_merge", target_story_id=did, story={"keep_id": kid, "drop_id": did}))
             rationale.append(f"Merge duplicate: drop {did}, keep {kid}")
 
-    # Deterministically add a story per selected gap (bounded).
-    for g in selected:
-        story = _make_story_for_gap(gap=g, domain=domain)
-        patches.append(GapPatchAction(action="add_story", story=story))
-        rationale.append(str(g.get("message") or f"Close gap: {g.get('type')} {g.get('id')}"))
-
-    # Remove dropped duplicates, then append new coverage stories.
-    new_stories = [s for s in stories if str(s.get("id") or "") not in drop_ids]
-    for p in patches:
-        if p.action == "add_story" and p.story:
-            new_stories.append(dict(p.story))
+    # Remove dropped duplicates first, then deterministically patch/add.
+    new_stories = [dict(s) for s in stories if str(s.get("id") or "") not in drop_ids]
+    nfr_controls_added: list[dict[str, str]] = []
+
+    for g in selected:
+        gap_type = str(g.get("type") or "")
+        gap_id = str(g.get("id") or "")
+        gap_label = gap_id.replace("_", " ")
+
+        if gap_type == "nfr_category":
+            target = _pick_nfr_target_story(new_stories)
+            if target is not None:
+                target_id = str(target.get("id") or "")
+                patched_story = _apply_nfr_gap_to_existing_story(story=target, gap_id=gap_id, gap_label=gap_label)
+                for idx, item in enumerate(new_stories):
+                    if str(item.get("id") or "") == target_id:
+                        new_stories[idx] = patched_story
+                        break
+                patches.append(
+                    GapPatchAction(
+                        action="edit_story",
+                        target_story_id=target_id,
+                        story={"nfr_category": gap_id, "mode": "existing_story_patch"},
+                    )
+                )
+                rationale.append(
+                    str(g.get("message") or f"Patched existing story {target_id} for NFR gap {gap_id}.")
+                )
+            else:
+                control = (
+                    f"Define measurable {gap_label} control with threshold, monitor, and alert policy."
+                )
+                nfr_controls_added.append({"category": gap_id, "control": control})
+                patches.append(
+                    GapPatchAction(
+                        action="add_nfr_tag",
+                        story={"nfr_category": gap_id, "control": control},
+                    )
+                )
+                rationale.append(
+                    str(g.get("message") or f"Added derived NFR control for {gap_id} without creating filler story.")
+                )
+            continue
+
+        # Non-NFR gaps keep deterministic story-add behavior.
+        story = _make_story_for_gap(gap=g, domain=domain)
+        patches.append(GapPatchAction(action="add_story", story=story))
+        rationale.append(str(g.get("message") or f"Close gap: {gap_type} {gap_id}"))
+        new_stories.append(dict(story))
 
     # Enforce stable ordering/IDs with a hard upper cap (max_stories).
     # max_stories is a true cap — never allow unbounded growth.
     new_stories = canonicalize_stories(new_stories, max_stories=max_stories)
 
-    expected_impact = {
-        "gaps_targeted": [
-            {"type": str(g.get("type") or ""), "id": str(g.get("id") or ""), "severity": str(g.get("severity") or "")}
-            for g in selected
-        ],
-        "predicted_score_delta": 0.1 if selected else 0.0,
-    }
+    expected_impact = {
+        "gaps_targeted": [
+            {"type": str(g.get("type") or ""), "id": str(g.get("id") or ""), "severity": str(g.get("severity") or "")}
+            for g in selected
+        ],
+        "predicted_score_delta": 0.1 if selected else 0.0,
+        "nfr_controls_added": nfr_controls_added,
+    }
 
     patch_obj = GapPatch(patches=patches, rationale=rationale, expected_impact=expected_impact)
     return new_stories, patch_obj.model_dump()

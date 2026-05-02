@@ -845,58 +845,41 @@ function GraphCanvas({
   useEffect(() => {
     setNodes(graph.nodes);
     setEdges(graph.edges);
-  }, [graph]);
+  }, [graph.nodes, graph.edges]);
 
-  // Apply Focus Mode (Dim non-connected nodes)
-  useEffect(() => {
-    const activeNodeId = hoveredNodeId ?? selectedNodeId;
-
-    if (!activeNodeId) {
-      setNodes((nds) => nds.map((n) => ({ ...n, style: { ...n.style, opacity: 1, filter: 'none' } })));
-      setEdges((eds) => eds.map((e) => ({ ...e, style: { ...e.style, opacity: 1 }, animated: false })));
-      return;
-    }
-
-    // Find connected edges
+  const activeNodeId = hoveredNodeId ?? selectedNodeId;
+  const connectedNodeIds = useMemo(() => {
+    if (!activeNodeId) return null;
     const connectedEdges = edges.filter(e => e.source === activeNodeId || e.target === activeNodeId);
-    const connectedNodeIds = new Set<string>();
+    const ids = new Set<string>();
     connectedEdges.forEach(e => {
-      connectedNodeIds.add(e.source);
-      connectedNodeIds.add(e.target);
+      ids.add(e.source);
+      ids.add(e.target);
     });
-    connectedNodeIds.add(activeNodeId);
+    ids.add(activeNodeId);
+    return ids;
+  }, [activeNodeId, edges]);
 
-    setNodes((nds) => nds.map(n => ({
-      ...n,
-      style: {
-        ...n.style,
-        opacity: connectedNodeIds.has(n.id) ? 1 : 0.12,
-        filter: connectedNodeIds.has(n.id) ? 'drop-shadow(0 0 24px rgba(99,102,241,0.6))' : 'grayscale(100%) blur(2px)',
-        transition: 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
-        zIndex: connectedNodeIds.has(n.id) ? 1000 : 0
-      }
-    })));
+  const displayNodes = useMemo(() => nodes.map(n => ({
+    ...n,
+    style: {
+      ...n.style,
+      opacity: !activeNodeId || connectedNodeIds?.has(n.id) ? 1 : 0.15,
+    },
+  })), [nodes, activeNodeId, connectedNodeIds]);
 
-    setEdges((eds) => eds.map(e => {
-      const isConnected = e.source === activeNodeId || e.target === activeNodeId;
-      return {
-        ...e,
-        style: {
-          ...e.style,
-          opacity: isConnected ? 1 : 0.05,
-          strokeWidth: isConnected ? 3 : 1,
-          transition: 'all 0.4s ease',
-        },
-        animated: isConnected
-      };
-    }));
-
-    // Removed automatic camera centering and zoom on node focus/hover.
-  }, [selectedNodeId, hoveredNodeId, graph]);
+  const displayEdges = useMemo(() => edges.map(e => {
+    const isConnected = !!activeNodeId && (e.source === activeNodeId || e.target === activeNodeId);
+    return {
+      ...e,
+      style: { ...e.style, opacity: !activeNodeId || isConnected ? 1 : 0.1 },
+      animated: false,
+    };
+  }), [edges, activeNodeId]);
 
   return (
     <ReactFlow
-      nodes={nodes} edges={edges}
+      nodes={displayNodes} edges={displayEdges}
       onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
       onNodeClick={onNodeClick}
       onNodeMouseEnter={(_event, node) => onNodeHoverChange(node.id)}
@@ -1009,10 +992,10 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
   }, [filteredTraces]);
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-[#09090b] text-zinc-100">
+    <div className="traceability-panel flex flex-col h-full overflow-hidden bg-[#09090b] text-zinc-100">
 
       {/* ── Toolbar ─────────────────────────────────────────────────────── */}
-      <div className="shrink-0 border-b border-white/5 bg-zinc-950/80 backdrop-blur-xl px-5 py-3 flex items-center gap-4 flex-wrap z-20">
+      <div className="traceability-toolbar shrink-0 border-b border-white/5 bg-zinc-950/80 backdrop-blur-xl px-5 py-3 flex items-center gap-4 flex-wrap z-20">
         <h2 className="text-[13px] font-black uppercase tracking-[0.1em] text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 shrink-0">Command Traces</h2>
 
         <div className="flex items-center gap-1.5 p-1 rounded-lg border border-white/5 bg-zinc-900/60">
@@ -1079,7 +1062,7 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
 
       {/* ── Journey filter ───────────────────────────────────────────────── */}
       {journeys.length > 1 && (
-        <div className="shrink-0 border-b border-white/5 bg-zinc-900/20 px-5 py-2.5 flex items-center gap-2 overflow-x-auto scrollbar-none z-10 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]">
+        <div className="traceability-journeys shrink-0 border-b border-white/5 bg-zinc-900/20 px-5 py-2.5 flex items-center gap-2 overflow-x-auto scrollbar-none z-10 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]">
           <span className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600 shrink-0 border-r border-zinc-800 pr-3 mr-1">Journey Focus</span>
           <button
             onClick={() => setActiveJourney(null)}
@@ -1104,15 +1087,15 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
 
         {/* ── Chain View ─────────────────────────────────────────────────── */}
         {view === "chain" && (
-          <>
+          <div className="flex flex-1 overflow-hidden flex-col lg:flex-row">
             {/* Left: story list */}
-            <div className="w-[320px] shrink-0 border-r border-white/5 bg-zinc-900/30 flex flex-col overflow-hidden backdrop-blur-md">
+            <div className="w-full lg:w-[320px] shrink-0 border-r border-white/5 bg-zinc-900/30 flex flex-col overflow-hidden backdrop-blur-md">
               <div className="px-5 py-3.5 border-b border-white/5 bg-zinc-900/20 shrink-0">
                 <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">
                   {filteredTraces.length} Available Nodes
                 </p>
               </div>
-              <div className="flex-1 overflow-y-auto py-2 scrollbar-none">
+              <div className="flex-1 overflow-y-auto py-2 scrollbar-none max-h-[280px] lg:max-h-none">
                 {byJourney.map(([journey, traces]) => (
                   <div key={journey} className="mb-2">
                     <div className="px-5 py-2.5">
@@ -1175,7 +1158,7 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
                 )}
               </AnimatePresence>
             </div>
-          </>
+          </div>
         )}
 
         {/* ── Coverage View ───────────────────────────────────────────────── */}
@@ -1190,9 +1173,9 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
 
         {/* ── Graph View ──────────────────────────────────────────────────── */}
         {view === "graph" && (
-          <>
+          <div className="flex flex-1 overflow-hidden flex-col lg:flex-row">
             <div
-              className="flex-1 bg-slate-950 relative"
+              className="traceability-graph flex-1 bg-slate-950 relative"
               key={`${activeJourney ?? "__all__"}_${hideOrphans}_${search}`}
             >
               {graph.nodes.length > 0 ? (
@@ -1219,7 +1202,7 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
 
             {/* Graph detail drawer */}
             {graphSelectedNode && (
-              <aside className="w-80 shrink-0 border-l border-slate-800 bg-slate-900 flex flex-col overflow-hidden">
+              <aside className="traceability-drawer w-full lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900 flex flex-col overflow-hidden max-h-[320px] lg:max-h-none">
                 <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
                   <div>
                     <span className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded text-white ${
@@ -1240,12 +1223,12 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
                 </div>
               </aside>
             )}
-          </>
+          </div>
         )}
       </div>
 
       {/* ── Legend (always visible) ───────────────────────────────────────── */}
-      <div className="shrink-0 border-t border-slate-800/60 bg-slate-900/60 px-5 py-2 flex items-center gap-4 flex-wrap">
+      <div className="traceability-legend shrink-0 border-t border-slate-800/60 bg-slate-900/60 px-5 py-2 flex items-center gap-4 flex-wrap">
         {[
           { dot: "bg-indigo-500",  label: "Story" },
           { dot: "bg-violet-500",  label: "Screen" },

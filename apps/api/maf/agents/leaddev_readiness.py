@@ -871,6 +871,126 @@ def enforce_system_internal_role_scope(dev_plan: dict[str, Any]) -> tuple[dict[s
     return dev_plan, {"system_internal_removed_from_public_endpoints": dropped}
 
 
+def _normalize_story_ref(value: Any) -> str:
+    return str(value or "").strip()
+
+
+def _clean_story_ref_list(refs: Any, valid_story_ids: set[str]) -> tuple[list[str], list[str]]:
+    normalized: list[str] = []
+    removed: list[str] = []
+    seen: set[str] = set()
+    for raw in list(refs or []):
+        sid = _normalize_story_ref(raw)
+        if not sid or sid in seen:
+            continue
+        seen.add(sid)
+        if sid in valid_story_ids:
+            normalized.append(sid)
+        else:
+            removed.append(sid)
+    return normalized, removed
+
+
+def repair_devplan_story_refs(
+    *,
+    dev_plan: dict[str, Any],
+    valid_story_ids: set[str],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    repaired = dict(dev_plan or {})
+    removed: dict[str, list[dict[str, Any]]] = {
+        "tasks": [],
+        "endpoints": [],
+        "ui_contracts": [],
+    }
+
+    for task in list(repaired.get("tasks") or []):
+        original = list(task.get("story_ids") or [])
+        cleaned, missing = _clean_story_ref_list(original, valid_story_ids)
+        task["story_ids"] = cleaned
+        if missing:
+            removed["tasks"].append(
+                {
+                    "id": str(task.get("id") or task.get("title") or "unknown"),
+                    "removed_story_ids": missing,
+                }
+            )
+
+    endpoints = list(repaired.get("api_endpoints") or repaired.get("endpoints") or [])
+    for ep in endpoints:
+        original = list(ep.get("derived_from_story_ids") or [])
+        cleaned, missing = _clean_story_ref_list(original, valid_story_ids)
+        ep["derived_from_story_ids"] = cleaned
+        if missing:
+            removed["endpoints"].append(
+                {
+                    "id": str(ep.get("endpoint_id") or f"{ep.get('method', '?')} {ep.get('path', '?')}"),
+                    "removed_story_ids": missing,
+                }
+            )
+    if repaired.get("api_endpoints") is not None:
+        repaired["api_endpoints"] = endpoints
+    elif repaired.get("endpoints") is not None:
+        repaired["endpoints"] = endpoints
+
+    for contract in list(repaired.get("ui_contracts") or []):
+        original = list(contract.get("derived_from_story_ids") or [])
+        cleaned, missing = _clean_story_ref_list(original, valid_story_ids)
+        contract["derived_from_story_ids"] = cleaned
+        if missing:
+            removed["ui_contracts"].append(
+                {
+                    "id": str(contract.get("contract_id") or contract.get("screen_name") or "unknown"),
+                    "removed_story_ids": missing,
+                }
+            )
+
+    removed_count = sum(len(item.get("removed_story_ids") or []) for group in removed.values() for item in group)
+    return repaired, {
+        "repaired": removed_count > 0,
+        "removed_invalid_story_ref_count": removed_count,
+        "removed_invalid_story_refs": removed,
+    }
+
+
+def check_leaddev_source_alignment(
+    *,
+    dev_plan: dict[str, Any],
+    valid_story_ids: set[str],
+) -> dict[str, Any]:
+    refs: set[str] = set()
+
+    for task in list(dev_plan.get("tasks") or []):
+        for sid in list(task.get("story_ids") or []):
+            story_id = _normalize_story_ref(sid)
+            if story_id:
+                refs.add(story_id)
+
+    for ep in list(dev_plan.get("api_endpoints") or dev_plan.get("endpoints") or []):
+        for sid in list(ep.get("derived_from_story_ids") or []):
+            story_id = _normalize_story_ref(sid)
+            if story_id:
+                refs.add(story_id)
+
+    for contract in list(dev_plan.get("ui_contracts") or []):
+        for sid in list(contract.get("derived_from_story_ids") or []):
+            story_id = _normalize_story_ref(sid)
+            if story_id:
+                refs.add(story_id)
+
+    missing_from_input = sorted(refs - valid_story_ids)
+    referenced_valid = sorted(refs & valid_story_ids)
+    ratio = round(len(referenced_valid) / len(refs), 6) if refs else 1.0
+    return {
+        "input_story_count": len(valid_story_ids),
+        "devplan_story_ref_count": len(refs),
+        "missing_from_input": missing_from_input,
+        "missing_from_input_count": len(missing_from_input),
+        "referenced_valid_story_count": len(referenced_valid),
+        "source_alignment_ratio": ratio,
+        "story_id_source_aligned": len(missing_from_input) == 0,
+    }
+
+
 def summarize_leaddev_readiness(
     dev_plan: dict[str, Any],
     traceability_summary: dict[str, Any] | None = None,

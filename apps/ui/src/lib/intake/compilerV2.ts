@@ -198,6 +198,9 @@ export function compileRichBrief(intake: IntakeV2): RichBrief {
   const ns   = intake.north_star;
   const q    = intake.quality;
   const roles = sortedSet(allRoles(intake.roles));
+  const outputPack = "spec";
+  const outputDepth = "detailed";
+  const maxStories = 50;
 
   return {
     schema_version:        INTAKE_VERSION,
@@ -228,9 +231,9 @@ export function compileRichBrief(intake: IntakeV2): RichBrief {
       sms_email:        q.integrations.sms_email,
       external_api:     q.integrations.external_api,
     },
-    output_pack:     intake.output.pack,
-    depth:           intake.output.depth,
-    max_stories:     intake.output.max_stories,
+    output_pack:     outputPack,
+    depth:           outputDepth,
+    max_stories:     maxStories,
     success_metrics: sortedSet(ns.success_metrics),
 
     // Backward-compat

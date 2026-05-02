@@ -3,7 +3,7 @@ from __future__ import annotations
 
 
 
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Literal
 
 
 
@@ -212,6 +212,75 @@ class StoryQuality(BaseModel):
     status: Optional[str] = Field(None, description="pass | warn | fail")
 
     thresholds_met: Optional[bool] = Field(None, description="Whether quality thresholds are met")
+    reasons: list["ValidationReason"] = Field(default_factory=list, description="Deterministic reason codes for story status.")
+    blocker: bool = Field(False, description="True if at least one fail-severity reason exists.")
+
+
+class ValidationReason(BaseModel):
+
+    """Deterministic reason emitted by validator for a story quality decision."""
+
+    code: str
+    severity: Literal["info", "warn", "fail"]
+    message: str
+    evidence: list[str] = Field(default_factory=list)
+    suggested_fix: str | None = None
+
+
+class StoryFixAdvice(BaseModel):
+
+    """Repair advice for a specific story."""
+
+    story_id: str
+    priority: Literal["high", "medium", "low"]
+    issue_codes: list[str] = Field(default_factory=list)
+    root_cause: str
+    recommended_action: Literal[
+        "update_story",
+        "add_acceptance_criterion",
+        "add_acceptance_criteria",
+        "add_tag",
+        "add_traceability",
+        "convert_to_derived_nfr_or_patch_existing_story",
+        "split_story",
+        "dedupe_merge",
+        "no_action",
+    ]
+    recommended_changes: list[str] = Field(default_factory=list)
+
+
+class GapFixAdvice(BaseModel):
+
+    """Repair advice for a gap item."""
+
+    gap_type: str
+    gap_id: str
+    priority: Literal["high", "medium", "low"]
+    recommended_action: Literal[
+        "patch_existing_story",
+        "update_existing_story",
+        "add_or_update_story",
+        "add_story",
+        "add_tag",
+        "add_acceptance_criterion",
+        "add_derived_nfr",
+        "add_nfr_control",
+        "dedupe_merge",
+    ]
+    rationale: str
+    target_story_ids: list[str] = Field(default_factory=list)
+    preferred_ops: list[str] = Field(default_factory=list)
+    recommended_changes: list[str] = Field(default_factory=list)
+
+
+class RepairAdvice(BaseModel):
+
+    """Structured advice for gap remediation agents."""
+
+    summary: str = ""
+    priority_fixes: list[str] = Field(default_factory=list)
+    story_fix_plan: list[StoryFixAdvice] = Field(default_factory=list)
+    gap_fix_plan: list[GapFixAdvice] = Field(default_factory=list)
 
 
 
@@ -240,6 +309,8 @@ class GlobalQualitySummary(BaseModel):
     warned: Optional[int] = None
 
     failed: Optional[int] = None
+    score_breakdown: Optional[Dict[str, float]] = None
+    official_quality_score: Optional[float] = None
 
 
 
@@ -258,6 +329,7 @@ class QualityReport(BaseModel):
     ambiguity_findings: List[AmbiguityFinding] = Field(default_factory=list)
 
     recommendations: List[str] = Field(default_factory=list)
+    repair_advice: RepairAdvice = Field(default_factory=RepairAdvice)
 
     rag_grounding: Optional[Dict[str, Any]] = Field(
 

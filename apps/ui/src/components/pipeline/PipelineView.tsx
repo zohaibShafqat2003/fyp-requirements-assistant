@@ -16,6 +16,8 @@ import { useNodeDebugDiff } from "@/hooks/useNodeDebugDiff";
 import { useNodeDebugRag } from "@/hooks/useNodeDebugRag";
 import { useDebugStateSSE } from "@/hooks/useDebugStateSSE";
 import { NODE_META, PIPELINE_NODES } from "@/types/pipeline";
+import { API_ROUTES, withApiBase } from "@/lib/api/routes";
+import { extractGovernanceMetrics } from "@/lib/pipeline/governance";
 
 type RS = Record<string, unknown>;
 
@@ -50,7 +52,7 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
   function loadNodeState(nodeId: string) {
     if (loadedRef.current.has(nodeId)) return;
     loadedRef.current.add(nodeId);
-    fetch(`${apiBase}/maf/debug/state/${runId}/${nodeId}`)
+    fetch(withApiBase(apiBase, API_ROUTES.maf.debugState(runId, nodeId)))
       .then(r => r.json())
       .then(j => {
         if (j.ok) {
@@ -72,7 +74,7 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
 
   useEffect(() => {
     if (!isDone) return;
-    fetch(`${apiBase}/maf/checkpoints/${runId}`)
+    fetch(withApiBase(apiBase, API_ROUTES.maf.checkpoints(runId)))
       .then(r => r.json())
       .then(j => {
         if (!j.ok) return;
@@ -83,10 +85,41 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDone, runId, apiBase]);
 
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    let cancelled = false;
+    async function checkAlignment() {
+      const checks: Array<[string, string]> = [
+        ["run_meta", withApiBase(apiBase, API_ROUTES.runs.meta(runId))],
+        ["maf_checkpoints", withApiBase(apiBase, API_ROUTES.maf.checkpoints(runId))],
+        ["maf_bundle", withApiBase(apiBase, API_ROUTES.maf.bundle(runId))],
+      ];
+      for (const [name, url] of checks) {
+        try {
+          const res = await fetch(url, { method: "GET" });
+          if (!res.ok && !cancelled) {
+            // eslint-disable-next-line no-console
+            console.warn(`[alignment-check] ${name} returned ${res.status} at ${url}`);
+          }
+        } catch (err) {
+          if (!cancelled) {
+            // eslint-disable-next-line no-console
+            console.warn(`[alignment-check] ${name} failed at ${url}`, err);
+          }
+        }
+      }
+    }
+    checkAlignment();
+    return () => {
+      cancelled = true;
+    };
+  }, [runId, apiBase]);
+
   // ── Fallback stats ─────────────────────────────────────────────────────────
   const fallbackStats = useMemo((): FallbackStats | null => {
     const compose  = checkpointStates["Compose"]          as RS | undefined;
     const validate = checkpointStates["Validate"]         as RS | undefined;
+    const gapApply = checkpointStates["Gap_Apply"]        as RS | undefined;
     const business = checkpointStates["Business_Analyze"] as RS | undefined;
     const uiux     = checkpointStates["UIUX_Design"]      as RS | undefined;
     const leaddev  = checkpointStates["LeadDev_Plan"]     as RS | undefined;
@@ -101,6 +134,8 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
     const screens   = Array.isArray(uiuxPack.screens) ? (uiuxPack.screens as unknown[]).length : 0;
     const devPlan   = ((leaddev?.dev_plan ?? base.dev_plan) as RS | undefined) ?? {};
     const endpoints = Array.isArray(devPlan.api_endpoints) ? (devPlan.api_endpoints as unknown[]).length : 0;
+    const models    = Array.isArray(devPlan.data_models) ? (devPlan.data_models as unknown[]).length : 0;
+    const tasks     = Array.isArray(devPlan.tasks) ? (devPlan.tasks as unknown[]).length : 0;
     const nfrs      = Array.isArray(devPlan.nfr_controls) ? (devPlan.nfr_controls as unknown[]).length : 0;
     const ragCtx    = ((rag?.context_pack ?? base.context_pack) as RS | undefined) ?? {};
     const ragHits   = Array.isArray(ragCtx.hits) ? (ragCtx.hits as unknown[]).length
@@ -109,7 +144,29 @@ export function PipelineView({ runId, apiBase }: PipelineViewProps) {
     const ddaDomain    = (dda?.domain_pack as RS | undefined)?.domain as string | undefined;
     const domain       = ddaDomain ?? (base.domain_pack as RS | undefined)?.domain as string | undefined ?? null;
 
-    return { stories, ragHits, screens, endpoints, nfrs, iterNo: loopHistory, domain };
+    const govState = (validate ?? gapApply ?? compose ?? business ?? {}) as RS;
+    const gm = extractGovernanceMetrics(govState);
+
+    return {
+      stories,
+      ragHits,
+      screens,
+      endpoints,
+      models,
+      tasks,
+      nfrs,
+      iterNo: loopHistory,
+      domain,
+      officialQualityScore: gm.officialQualityScore,
+      coverageAdjustedScore: gm.coverageAdjustedScore,
+      repairAdviceCount: gm.repairAdviceCount,
+      patchAccepted: gm.patchAccepted,
+      gapsBefore: gm.gapsBefore,
+      gapsAfter: gm.gapsAfter,
+      finalDecision: gm.finalDecision,
+      finalGuard: gm.finalGuard,
+      bestEffort: gm.bestEffort,
+    };
   }, [checkpointStates]);
 
   // ── Active / Next node ─────────────────────────────────────────────────────

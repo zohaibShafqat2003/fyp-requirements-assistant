@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import type { TraceEvent, NodeState, PipelineNodeId, UiProgressEvent } from "@/types/pipeline";
 import { PIPELINE_NODES } from "@/types/pipeline";
+import { API_ROUTES, withApiBase } from "@/lib/api/routes";
 
 function initNodes(): NodeState[] {
   return PIPELINE_NODES.map((id) => ({ id, status: "pending" as const }));
@@ -92,7 +93,7 @@ export function usePipelineSSE(
     const effectiveId = sessionId ?? runId ?? null;
     if (!effectiveId) return;
 
-    const url = `${apiBase}/trace/${effectiveId}/stream`;
+    const url = withApiBase(apiBase, API_ROUTES.trace.stream(effectiveId));
     const es = new EventSource(url);
 
     es.addEventListener("trace", (e: MessageEvent) => {
@@ -111,7 +112,10 @@ export function usePipelineSSE(
       }
     });
 
-    es.onopen = () => setIsConnected(true);
+    es.onopen = () => {
+      setIsConnected(true);
+      window.dispatchEvent(new Event("maf-sse-connected"));
+    };
     es.onerror = () => setIsConnected(false);
 
     return () => es.close();

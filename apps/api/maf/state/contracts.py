@@ -695,6 +695,28 @@ class GapPatch(BaseModel):
     expected_impact: dict[str, Any] = Field(default_factory=dict)
 
 
+class GapPatchEvaluation(BaseModel):
+    """Deterministic post-gap patch evaluation summary."""
+
+    model_config = {"extra": "forbid"}
+
+    patch_accepted: bool
+    previous_quality_score: float
+    new_quality_score: float
+    quality_delta: float
+    previous_gaps_count: int
+    new_gaps_count: int
+    remaining_high_gaps: int
+    pre_metadata_score: float | None = None
+    post_metadata_score: float | None = None
+    metadata_delta: float | None = None
+    closed_all_gaps: bool | None = None
+    quality_dip_tolerance_applied: bool | None = None
+    quality_dip_within_tolerance: bool | None = None
+    metadata_safe_for_tolerance: bool | None = None
+    rejected_reasons: list[str] = Field(default_factory=list)
+
+
 class LoopRecord(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -703,6 +725,7 @@ class LoopRecord(BaseModel):
     guard: str | None = None
     reason: str | None = None
     quality_score: float | None = None
+    coverage_adjusted_score: float | None = None
     quality_score_prev: float | None = None
     delta: float | None = None
 
@@ -799,6 +822,14 @@ class RunState(BaseModel):
 
     quality_report: JsonObj | None = None
     gap_report: JsonObj | None = None
+    gap_patch_evaluation: GapPatchEvaluation | None = None
+    gap_patch_summary: JsonObj | None = None
+    validate_reason_summary: JsonObj | None = None
+    governance_summary: JsonObj | None = None
+    perf_summary: JsonObj | None = None
+    validate_iterations: int = 0
+    gap_apply_iterations: int = 0
+    no_op_gap_apply_count: int = 0
 
     # Phase 6: additional deterministic packs + routing
     uiux_pack: UIUXPack | None = None
@@ -816,6 +847,8 @@ class RunState(BaseModel):
     leaddev_story_ids: list[str] | None = None
 
     quality_score: float | None = None
+    coverage_adjusted_score: float | None = None
+    score_semantics: JsonObj | None = None
     quality_score_prev: float | None = None
     iter_no: int = 0
     loop_history: list[LoopRecord] = Field(default_factory=list)
@@ -905,6 +938,14 @@ class RunStatePatch(BaseModel):
     resume_nfr_quarantined_ids: list[str] | None = None
     quality_report: JsonObj | None = None
     gap_report: JsonObj | None = None
+    gap_patch_evaluation: GapPatchEvaluation | None = None
+    gap_patch_summary: JsonObj | None = None
+    validate_reason_summary: JsonObj | None = None
+    governance_summary: JsonObj | None = None
+    perf_summary: JsonObj | None = None
+    validate_iterations: int | None = None
+    gap_apply_iterations: int | None = None
+    no_op_gap_apply_count: int | None = None
     uiux_pack: UIUXPack | None = None
     dev_plan: DevPlan | None = None
     leaddev_readiness_summary: JsonObj | None = None
@@ -919,6 +960,8 @@ class RunStatePatch(BaseModel):
     leaddev_story_snapshot: list[JsonObj] | None = None
     leaddev_story_ids: list[str] | None = None
     quality_score: float | None = None
+    coverage_adjusted_score: float | None = None
+    score_semantics: JsonObj | None = None
     quality_score_prev: float | None = None
     iter_no: int | None = None
     loop_history: list[LoopRecord] | None = None

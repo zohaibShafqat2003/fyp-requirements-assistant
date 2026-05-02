@@ -25,8 +25,8 @@ export function CoverageMeter({ score, sections }: Props) {
                         style={{ fontSize: "15px", fontWeight: 700, fill: "var(--text-1)" }}>{pct}%</text>
                 </svg>
                 <div>
-                    <p className="text-sm font-semibold" style={{ color: "var(--text-1)" }}>Coverage Score</p>
-                    <p className="text-xs mt-0.5" style={{ color: "var(--text-3)" }}>
+                    <p className="text-base font-semibold" style={{ color: "var(--text-1)" }}>Coverage Score</p>
+                    <p className="text-sm mt-0.5" style={{ color: "var(--text-3)" }}>
                         {pct >= 70 ? "✓ Good coverage" : pct >= 40 ? "⚠ Fill more sections" : "Low — many fields missing"}
                     </p>
                 </div>
@@ -34,7 +34,7 @@ export function CoverageMeter({ score, sections }: Props) {
             <div className="space-y-2">
                 {sections.map(sec => (
                     <div key={sec.label}>
-                        <div className="flex justify-between text-[11px] mb-1">
+                        <div className="flex justify-between text-sm mb-1">
                             <span style={{ color: "var(--text-3)" }}>{sec.label}</span>
                             <span style={{ color: sec.pct === 100 ? "var(--success)" : "var(--text-3)", fontWeight: sec.pct === 100 ? 600 : 400 }}>{sec.pct}%</span>
                         </div>

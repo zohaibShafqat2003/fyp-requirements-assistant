@@ -46,7 +46,7 @@ export function StepReviewSubmit({ intake, onSubmit, isSubmitting, submitError }
                 ].map(stat => (
                     <div key={stat.label} className="rounded-xl p-3 text-center" style={cardStyle}>
                         <p className="text-xl font-bold" style={{ color: stat.hasValue ? "var(--accent)" : "var(--text-4)" }}>{stat.value}</p>
-                        <p className="text-[10px] uppercase mt-0.5" style={{ color: "var(--text-4)" }}>{stat.label}</p>
+                        <p className="text-xs uppercase mt-0.5" style={{ color: "var(--text-4)" }}>{stat.label}</p>
                     </div>
                 ))}
             </div>
@@ -66,7 +66,7 @@ export function StepReviewSubmit({ intake, onSubmit, isSubmitting, submitError }
                     ) : (
                         <div className="flex flex-wrap gap-1">
                             {selectedModules.map(m => (
-                                <span key={m} className="px-1.5 py-0.5 rounded text-[10px] border"
+                                <span key={m} className="px-1.5 py-0.5 rounded text-xs border"
                                     style={{ backgroundColor: "var(--accent-bg)", borderColor: "var(--accent)", color: "var(--accent)" }}>
                                     {MODULE_LABELS[m] ?? m}
                                 </span>
@@ -80,7 +80,7 @@ export function StepReviewSubmit({ intake, onSubmit, isSubmitting, submitError }
             <div className="rounded-xl p-4" style={cardStyle}>
                 <div className="flex items-center justify-between mb-1">
                     <p className="text-xs uppercase font-semibold" style={{ color: "var(--text-4)" }}>Compiled Scope</p>
-                    <span className="text-[10px]" style={{ color: "var(--text-5)" }}>{scopeWords} words</span>
+                    <span className="text-xs" style={{ color: "var(--text-5)" }}>{scopeWords} words</span>
                 </div>
                 <p className="text-sm leading-relaxed" style={{ color: "var(--text-2)" }}>{brief.scope}</p>
             </div>
@@ -89,7 +89,7 @@ export function StepReviewSubmit({ intake, onSubmit, isSubmitting, submitError }
             <div className="rounded-xl p-4" style={cardStyle}>
                 <div className="flex items-center gap-2 mb-2">
                     <p className="text-xs uppercase font-semibold" style={{ color: "var(--text-4)" }}>Generated Constraints</p>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold border"
+                    <span className="px-2 py-0.5 rounded-full text-xs font-semibold border"
                         style={brief.constraints.length > 0
                             ? { backgroundColor: "var(--success-bg)", borderColor: "var(--success)", color: "var(--success)" }
                             : { backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-4)" }
@@ -114,7 +114,7 @@ export function StepReviewSubmit({ intake, onSubmit, isSubmitting, submitError }
                     style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}>
                     <div>
                         <p className="text-xs font-semibold font-mono" style={{ color: "var(--text-2)" }}>BriefInput — POST /maf/hello payload</p>
-                        <p className="text-[10px] mt-0.5" style={{ color: "var(--text-4)" }}>Exactly what the backend receives · deterministic</p>
+                        <p className="text-xs mt-0.5" style={{ color: "var(--text-4)" }}>Exactly what the backend receives · deterministic</p>
                     </div>
                     <button type="button" onClick={copy}
                         className="flex items-center gap-1.5 text-xs px-2 py-1.5 rounded transition-colors"

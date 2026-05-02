@@ -19,10 +19,8 @@ import { StepDomain }             from "./stepsV2/StepDomain";
 import { StepRoles }              from "./stepsV2/StepRoles";
 import { StepCapabilities }       from "./stepsV2/StepCapabilities";
 import { StepQualityConstraints } from "./stepsV2/StepQualityConstraints";
-import { StepOutputMode }         from "./stepsV2/StepOutputMode";
 import { StepReviewGenerate }     from "./stepsV2/StepReviewGenerate";
 
-import { ArchitecturalConsequences } from "./ArchitecturalConsequences";
 import { ExpertModeEditor }          from "./ExpertModeEditor";
 import { ModeToggle }                from "./ModeToggle";
 import { DraftResumeBanner }         from "./DraftResumeBanner";
@@ -61,6 +59,12 @@ function formatAge(s: number) {
   const h = Math.floor(m / 60); return h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
 }
 
+const FIXED_OUTPUT = { pack: "spec", depth: "detailed", max_stories: 50 } as const;
+
+function withFixedOutput(intake: IntakeV2): IntakeV2 {
+  return { ...intake, output: FIXED_OUTPUT };
+}
+
 // ── Smart domain defaults ──────────────────────────────────────────────────────
 function applyDomainDefaults(intake: IntakeV2, domain: DomainId): Partial<IntakeV2> {
   if (domain === "healthcare") {
@@ -82,7 +86,6 @@ const STEPS = [
   { label: "Users & Roles", short: "Roles",     desc: "Who will use the system",        why: "User roles define access control, flows, and permission models."    },
   { label: "Capabilities",  short: "Modules",   desc: "Core feature modules",           why: "Capabilities become the functional scope your team builds to."     },
   { label: "Quality",       short: "Quality",   desc: "Security & performance targets", why: "Quality constraints set the bar for architectural decisions."       },
-  { label: "Output Mode",   short: "Output",    desc: "Choose artifact format",         why: "Output mode controls the depth and style of generated requirements." },
   { label: "Review",        short: "Review",    desc: "Confirm and generate",           why: "A final check before AIMARES processes your brief."                },
 ];
 
@@ -103,8 +106,7 @@ function getLiveDesc(idx: number, intake: IntakeV2, status: StepStatusV2): strin
       const flags = [q.security.rbac, q.security.mfa, q.security.audit_logs, q.security.rate_limits, q.reliability.backups, q.reliability.dr, q.reliability.monitoring].filter(Boolean).length;
       return flags > 0 ? `${flags} flag${flags !== 1 ? "s" : ""} enabled` : STEPS[4].desc;
     }
-    case 5: return `${intake.output.pack} · ${intake.output.depth}`;
-    case 6: return "Ready to review";
+    case 5: return "Ready to review";
     default: return STEPS[idx].desc;
   }
 }
@@ -119,7 +121,6 @@ function buildStepSummary(idx: number, intake: IntakeV2, status: StepStatusV2): 
     `${roles.length} roles selected`,
     `${intake.capabilities.length} modules · ${intake.capabilities.filter(c => c.selected_flows.length > 0).length} with flows`,
     intake.quality.security.rbac || intake.quality.security.mfa ? "RBAC/MFA enabled" : `${intake.quality.reliability.availability}`,
-    `${intake.output.pack} · ${intake.output.depth} · ${intake.output.max_stories} stories`,
     "Ready to generate",
   ];
   return summaries[idx] || "";
@@ -138,7 +139,7 @@ function ToastStack({ toasts, onRemove }: { toasts: Toast[]; onRemove: (id: stri
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 400, damping: 28 }}
-            className="flex items-center gap-2 px-4 py-2 rounded-full text-[12px] font-semibold text-white shadow-xl pointer-events-auto"
+            className="flex items-center gap-2 px-4 py-2 rounded-full text-base font-semibold text-white shadow-xl pointer-events-auto"
             style={{ background: "var(--accent-solid)", boxShadow: "0 0 20px var(--btn-glow)" }}
           >
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -199,15 +200,15 @@ function CommandPalette({ commands, onClose }: { commands: PaletteCmd[]; onClose
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Type a command…"
-            className="flex-1 bg-transparent text-sm text-text-1 placeholder:text-text-5 outline-none"
+            className="flex-1 bg-transparent text-base text-text-1 placeholder:text-text-5 outline-none"
           />
-          <kbd className="text-[10px] px-1.5 py-0.5 rounded border border-border-default/50 bg-chip text-text-4 font-mono">esc</kbd>
+          <kbd className="text-xs px-1.5 py-0.5 rounded border border-border-default/50 bg-chip text-text-4 font-mono">esc</kbd>
         </div>
 
         {/* Results */}
         <div className="max-h-72 overflow-y-auto py-1.5">
           {filtered.length === 0 ? (
-            <p className="text-center text-[12px] text-text-5 py-6">No commands found</p>
+            <p className="text-center text-base text-text-5 py-6">No commands found</p>
           ) : filtered.map((cmd, i) => (
             <button key={cmd.id} type="button"
               onClick={() => execute(cmd)}
@@ -216,14 +217,14 @@ function CommandPalette({ commands, onClose }: { commands: PaletteCmd[]; onClose
             >
               <Command className={`w-3.5 h-3.5 shrink-0 ${i === sel ? "text-accent" : "text-text-4"}`} />
               <div>
-                <p className={`text-[13px] font-medium ${i === sel ? "text-accent" : "text-text-2"}`}>{cmd.label}</p>
-                {cmd.sub && <p className="text-[11px] text-text-5">{cmd.sub}</p>}
+                <p className={`text-base font-medium ${i === sel ? "text-accent" : "text-text-2"}`}>{cmd.label}</p>
+                {cmd.sub && <p className="text-base text-text-5">{cmd.sub}</p>}
               </div>
             </button>
           ))}
         </div>
 
-        <div className="border-t border-border-default/30 px-4 py-2 flex items-center gap-3 text-[10px] text-text-5">
+        <div className="border-t border-border-default/30 px-4 py-2 flex items-center gap-3 text-sm text-text-5">
           <span>↑↓ navigate</span><span>↵ execute</span><span>esc close</span>
         </div>
       </motion.div>
@@ -255,7 +256,7 @@ function RailStep({ idx, label, status, isActive, onClick, summary, liveDesc, bl
           <AnimatePresence mode="wait" initial={false}>
             {isActive ? (
               <motion.div key="active" layoutId="rail-dot"
-                className="w-5 h-5 rounded-full flex items-center justify-center bg-accent-solid text-white text-[10px] font-bold"
+                className="w-5 h-5 rounded-full flex items-center justify-center bg-accent-solid text-sm font-bold"
                 style={{ boxShadow: "0 0 10px var(--btn-glow)" }}
                 transition={{ type: "spring", stiffness: 420, damping: 30 }}
               >{idx + 1}</motion.div>
@@ -282,14 +283,14 @@ function RailStep({ idx, label, status, isActive, onClick, summary, liveDesc, bl
                   animate={{ scale: [1, 1.35, 1], opacity: [0.4, 0, 0.4] }}
                   transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
                 />
-                <span className="absolute inset-0 rounded-full flex items-center justify-center border border-border-default/40 text-text-5 text-[9px] font-semibold">{idx + 1}</span>
+                <span className="absolute inset-0 rounded-full flex items-center justify-center border border-border-default/40 text-text-5 text-sm font-semibold">{idx + 1}</span>
               </motion.div>
             )}
           </AnimatePresence>
         </div>
         <div className="flex-1 min-w-0">
-          <p className={`text-[11px] font-semibold truncate ${isActive ? "text-accent" : "text-text-3 group-hover:text-text-2"}`}>{label}</p>
-          <p className={`text-[10px] truncate mt-0.5 ${isActive ? "text-text-4" : "text-text-5"}`}>{liveDesc}</p>
+          <p className={`text-base font-semibold truncate ${isActive ? "text-accent" : "text-text-3 group-hover:text-text-2"}`}>{label}</p>
+          <p className={`text-sm truncate mt-0.5 ${isActive ? "text-text-4" : "text-text-5"}`}>{liveDesc}</p>
         </div>
       </button>
 
@@ -299,14 +300,14 @@ function RailStep({ idx, label, status, isActive, onClick, summary, liveDesc, bl
           <motion.div
             initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -4 }}
             transition={{ duration: 0.13 }}
-            className="absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap"
+            className="absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap hidden lg:block"
           >
             <div className="bg-card border border-border-default/60 rounded-xl px-3 py-2.5 shadow-xl min-w-[160px] max-w-[240px] whitespace-normal">
-              <p className="text-[10px] font-semibold text-text-3 mb-1">{label}</p>
+              <p className="text-sm font-semibold text-text-3 mb-1">{label}</p>
               {blocker ? (
-                <p className="text-[11px] text-warning leading-snug">⚠ Complete {blocker} first</p>
+                <p className="text-base text-warning leading-snug">⚠ Complete {blocker} first</p>
               ) : (
-                <p className="text-[11px] text-text-2 leading-snug">{summary}</p>
+                <p className="text-base text-text-2 leading-snug">{summary}</p>
               )}
             </div>
           </motion.div>
@@ -410,7 +411,7 @@ function LaunchOverlay({ phase, intake }: { phase: "compiling" | "sending"; inta
             }}
             transition={{ duration: phase === "compiling" ? 3.2 : 2.3, repeat: Infinity, ease: "easeInOut", delay }}
           >
-            <div className="relative -translate-x-1/2 -translate-y-1/2 rounded-full border border-sky-300/40 bg-sky-400/12 px-3 py-1 text-[11px] font-medium text-sky-100 backdrop-blur-sm">
+            <div className="relative -translate-x-1/2 -translate-y-1/2 rounded-full border border-sky-300/40 bg-sky-400/12 px-3 py-1 text-base font-medium text-sky-100 backdrop-blur-sm">
               <span className="absolute -left-2 top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.9)]" />
               {item}
             </div>
@@ -476,8 +477,8 @@ function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
         <div className="space-y-2">
           {[["⌘K", "Open command palette"], ["⌘ ↵", "Advance to next step"], ["1 – 7", "Jump to step N"], ["⌘ ⌫", "Go back one step"], ["?", "Toggle shortcuts"]].map(([key, desc]) => (
             <div key={key} className="flex items-center justify-between">
-              <span className="text-[11px] text-text-3">{desc}</span>
-              <kbd className="px-2 py-0.5 rounded text-[10px] font-mono border border-border-default/50 bg-chip text-text-2">{key}</kbd>
+              <span className="text-base text-text-3">{desc}</span>
+              <kbd className="px-2 py-0.5 rounded text-sm font-mono border border-border-default/50 bg-chip text-text-2">{key}</kbd>
             </div>
           ))}
         </div>
@@ -502,21 +503,24 @@ export function RequirementsIntakeWizard() {
   const mainRef = useRef<HTMLElement>(null);
   const { theme, toggle } = useTheme();
 
-  const [intake,        setIntake]        = useState<IntakeV2>(DEFAULT_INTAKE_V2);
+  const [intake,        setIntake]        = useState<IntakeV2>(withFixedOutput(DEFAULT_INTAKE_V2));
   const [step,          setStep]          = useState(0);
   const [direction,     setDirection]     = useState(1);
   const [draft,         setDraft]         = useState<{ data: IntakeV2; savedAt: number } | null>(null);
   const [launchPhase,   setLaunchPhase]   = useState<"idle" | "compiling" | "sending">("idle");
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showPalette,   setShowPalette]   = useState(false);
-  const [domainBanner,  setDomainBanner]  = useState<DomainId | null>(null);
+  
   const [saveState,     setSaveState]     = useState<"idle" | "saving" | "saved">("idle");
   const [toasts,        setToasts]        = useState<Toast[]>([]);
   const [isRailClosed,  setIsRailClosed]  = useState(false);
   const saveTimer   = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const prevStatuses = useRef<StepStatusV2[]>([]);
 
-  useEffect(() => { const d = loadDraft(); if (d) setDraft(d); }, []);
+  useEffect(() => {
+    const d = loadDraft();
+    if (d) setDraft({ ...d, data: withFixedOutput(d.data) });
+  }, []);
   useEffect(() => {
     setSaveState("saving");
     clearTimeout(saveTimer.current);
@@ -555,7 +559,6 @@ export function RequirementsIntakeWizard() {
   const isLast        = step === STEPS.length - 1;
   const domain        = intake.domain as DomainId | undefined;
   const isGuidedMode  = intake.mode === "guided";
-  const showReviewDiagnostics = isGuidedMode && step === STEPS.length - 1;
   const projectName   = intake.north_star.project_name.trim();
 
   function updateIntake(patch: Partial<IntakeV2>) {
@@ -575,17 +578,14 @@ export function RequirementsIntakeWizard() {
     }, 50);
   }
 
-  const handleResumeDraft  = useCallback(() => { if (draft) { setIntake(draft.data); setDraft(null); } }, [draft]);
+  const handleResumeDraft  = useCallback(() => { if (draft) { setIntake(withFixedOutput(draft.data)); setDraft(null); } }, [draft]);
   const handleDiscardDraft = useCallback(() => { clearDraft(); setDraft(null); }, []);
   const handleClearAll     = useCallback(() => {
-    if (confirm("Discard all progress and start fresh?")) { clearDraft(); setIntake(DEFAULT_INTAKE_V2); setStep(0); }
+    if (confirm("Discard all progress and start fresh?")) { clearDraft(); setIntake(withFixedOutput(DEFAULT_INTAKE_V2)); setStep(0); }
   }, []);
-
   const handleDomainChange = useCallback((d: DomainId) => {
     const defaults = applyDomainDefaults(intake, d);
     updateIntake({ domain: d, capabilities: [], roles: { selected: [], custom: [] }, ...defaults });
-    setDomainBanner(d);
-    setTimeout(() => setDomainBanner(null), 5000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intake]);
 
@@ -653,7 +653,7 @@ export function RequirementsIntakeWizard() {
   }, [step, isLast, intake]);
 
   return (
-    <div className="min-h-screen bg-page">
+    <div className="min-h-screen bg-page text-[17px]">
       <ToastStack toasts={toasts} onRemove={id => setToasts(t => t.filter(x => x.id !== id))} />
 
       {/* Overlays */}
@@ -670,19 +670,7 @@ export function RequirementsIntakeWizard() {
         </div>
       )}
 
-      {/* Domain defaults banner */}
-      <AnimatePresence>
-        {domainBanner && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
-            className="sticky top-0 z-20 px-4 py-2 text-[12px] flex items-center gap-2 bg-accent-bg/80 border-b border-accent/20 text-accent backdrop-blur-sm"
-          >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span>Smart defaults applied for <strong>{DOMAIN_CONFIGS[domainBanner].label}</strong> — quality toggles pre-filled in Step 5.</span>
-            <button onClick={() => setDomainBanner(null)} className="ml-auto text-accent/60 hover:text-accent cursor-pointer"><X className="w-3.5 h-3.5" /></button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Domain defaults banner removed per request */}
 
       <div className="flex">
         {/* LEFT RAIL */}
@@ -692,25 +680,25 @@ export function RequirementsIntakeWizard() {
             RAIL_TOP,
             RAIL_HEIGHT,
             "bg-nav overflow-y-auto transition-all duration-300",
-            isRailClosed ? "w-0 opacity-0 pointer-events-none border-r-0" : "w-60 opacity-100 border-r border-border-default/25",
+                    isRailClosed ? "w-0 opacity-0 pointer-events-none border-r-0" : "w-80 opacity-100 border-r border-border-default/25", 
           ].join(" ")}>
             <div className="px-4 pt-4 pb-4 border-b border-border-default/25 shrink-0 space-y-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-accent-bg border border-accent/30 shrink-0" style={{ boxShadow: "0 0 10px var(--btn-glow)" }}>
                   <Sparkles className="w-3.5 h-3.5 text-accent" />
                 </div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-text-4 leading-tight">AIMARES</p>
+                        <p className="text-lg font-bold uppercase tracking-[0.18em] text-text-4 leading-tight">AIMARES</p>
               </div>
 
               <div className="px-0.5">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-text-4">Project</p>
-                <p className="mt-1 text-[14px] font-semibold text-text-1 truncate leading-tight">{projectName}</p>
+                <p className="text-sm font-bold uppercase tracking-widest text-text-4">Project</p>
+                <p className="mt-1 text-lg font-semibold text-text-1 truncate leading-tight">{projectName}</p>
                 <div className="mt-2.5 h-px bg-gradient-to-r from-accent/40 via-border-default/40 to-transparent" />
               </div>
             </div>
 
             <nav className="flex-1 px-2 pt-4 pb-2 space-y-0.5 overflow-y-auto overflow-x-visible">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-text-4 px-3 pb-2">Steps</p>
+                      <p className="text-base font-bold uppercase tracking-widest text-text-4 px-3 pb-2">Steps</p>
               {STEPS.map((s, i) => {
                 // A step is "blocked" if the previous step is still empty
                 const prevStep = i > 0 ? STEPS[i - 1] : null;
@@ -729,7 +717,7 @@ export function RequirementsIntakeWizard() {
             </nav>
 
             <div className="px-3 pb-4 pt-3 border-t border-border-default/25 space-y-3 shrink-0 bg-nav/70">
-              <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono">
+              <div className="grid grid-cols-3 gap-1.5 text-sm font-mono">
                 <span className="flex items-center justify-center gap-1 rounded-md border border-success/20 bg-success/5 text-success h-6">
                   <CheckCircle2 className="w-3 h-3" /> {doneCount}
                 </span>
@@ -743,8 +731,8 @@ export function RequirementsIntakeWizard() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-[10px] uppercase tracking-widest text-text-4 font-bold">Progress</p>
-                  <span className={`text-[12px] font-mono tabular-nums font-bold ${isComplete ? "text-success" : "text-blue-500"}`}>{completionPct}%</span>
+                  <p className="text-sm uppercase tracking-widest text-text-4 font-bold">Progress</p>
+                  <span className={`text-base font-mono tabular-nums font-bold ${isComplete ? "text-success" : "text-blue-500"}`}>{completionPct}%</span>
                 </div>
                 <div className="h-2 rounded-full overflow-hidden bg-white/[0.08]">
                   <motion.div
@@ -767,7 +755,7 @@ export function RequirementsIntakeWizard() {
 
               <a
                 href="/"
-                className="w-full h-8 rounded-lg flex items-center justify-center gap-1.5 text-[11px] font-semibold text-white bg-accent-solid hover:opacity-90 transition-opacity"
+                className="w-full h-9 rounded-lg flex items-center justify-center gap-1.5 text-base font-semibold text-white bg-accent-solid hover:opacity-90 transition-opacity"
                 style={{ boxShadow: "0 0 12px var(--btn-glow)" }}
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -805,12 +793,12 @@ export function RequirementsIntakeWizard() {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className={`text-[10px] text-center ${saveState === "saving" ? "text-text-5" : "text-success"}`}
+                    className={`text-sm text-center ${saveState === "saving" ? "text-text-5" : "text-success"}`}
                   >
                     {saveState === "saving" ? "Saving draft..." : "Draft saved"}
                   </motion.p>
                 ) : (
-                  <p className="text-[10px] text-center text-text-5">Tips: use Command palette and shortcuts</p>
+                  <p className="text-sm text-center text-text-5">Tips: use Command palette and shortcuts</p>
                 )}
               </AnimatePresence>
             </div>
@@ -849,13 +837,13 @@ export function RequirementsIntakeWizard() {
           }} />
 
           {/* Interactive Content Canvas */}
-          <div className={`relative ${showReviewDiagnostics ? "max-w-[860px]" : "max-w-[980px]"} mx-auto px-6 lg:px-10 py-10 pb-24 z-10 min-h-full`}>
+          <div className="relative max-w-[1450px] mx-auto px-6 lg:px-10 py-10 pb-24 z-10 min-h-full">
 
             {!isGuidedMode && (
               <div className="flex items-center justify-between mb-8 pb-6 border-b border-border-default/25">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-text-5">Expert Mode</p>
-                  <p className="text-lg font-bold text-text-1 mt-1">Full Intake Payload</p>
+                  <p className="text-sm font-bold uppercase tracking-widest text-text-5">Expert Mode</p>
+                  <p className="text-2xl font-bold text-text-1 mt-1">Full Intake Payload</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <ModeToggle mode={intake.mode} onChange={m => { updateIntake({ mode: m }); if (m === "guided") setStep(0); }} />
@@ -869,8 +857,8 @@ export function RequirementsIntakeWizard() {
             {isGuidedMode && (
               <div className="lg:hidden flex items-center justify-between mb-8">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-text-5">Step {step + 1} of {STEPS.length}</p>
-                  <p className="text-lg font-bold text-text-1 mt-0.5">{STEPS[step].label}</p>
+                  <p className="text-sm font-bold uppercase tracking-widest text-text-5">Step {step + 1} of {STEPS.length}</p>
+                  <p className="text-2xl font-bold text-text-1 mt-0.5">{STEPS[step].label}</p>
                 </div>
                 <ModeToggle mode={intake.mode} onChange={m => { updateIntake({ mode: m }); if (m === "guided") setStep(0); }} />
               </div>
@@ -893,9 +881,9 @@ export function RequirementsIntakeWizard() {
                       {String(step + 1).padStart(2, "0")}
                     </span>
                     <div className="relative z-10">
-                      <p className="text-[10px] font-bold uppercase tracking-widest text-accent/60 mb-1.5">Step {step + 1} of {STEPS.length}</p>
-                      <h1 className="text-2xl font-bold text-text-1 tracking-tight leading-snug">{STEPS[step].label}</h1>
-                      <p className="text-sm text-text-4 mt-2 leading-relaxed max-w-md">{STEPS[step].why}</p>
+                      <p className="text-sm font-bold uppercase tracking-widest text-accent/60 mb-1.5">Step {step + 1} of {STEPS.length}</p>
+                      <h1 className="text-4xl font-bold text-text-1 tracking-tight leading-snug">{STEPS[step].label}</h1>
+                      <p className="text-base text-text-4 mt-2 leading-relaxed max-w-md">{STEPS[step].why}</p>
                     </div>
                     <div className="mt-6 h-px bg-border-default/25 relative">
                       <motion.div className="absolute inset-y-0 left-0 rounded-full"
@@ -911,8 +899,7 @@ export function RequirementsIntakeWizard() {
                   {step === 2 && <StepRoles data={intake.roles} domain={domain} onChange={roles => updateIntake({ roles })} />}
                   {step === 3 && <StepCapabilities data={intake.capabilities} domain={domain} onChange={capabilities => updateIntake({ capabilities })} />}
                   {step === 4 && <StepQualityConstraints data={intake.quality} domain={domain} onChange={quality => updateIntake({ quality })} />}
-                  {step === 5 && <StepOutputMode data={intake.output} onChange={output => updateIntake({ output })} />}
-                  {step === 6 && <StepReviewGenerate intake={intake} isSubmitting={launchPhase !== "idle"} onGenerate={handleGenerate} onJumpToStep={goToStep} />}
+                  {step === 5 && <StepReviewGenerate intake={intake} isSubmitting={launchPhase !== "idle"} onGenerate={handleGenerate} onJumpToStep={goToStep} />}
                 </motion.div>
               </AnimatePresence>
             )}
@@ -920,17 +907,17 @@ export function RequirementsIntakeWizard() {
             {isGuidedMode && (
               <div className="flex items-center justify-between mt-10 pt-5 border-t border-border-default/25">
                 <button type="button" onClick={() => goToStep(step - 1)} disabled={isFirst}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium border border-border-default/40 bg-chip text-text-3 hover:bg-card hover:text-text-1 transition-all disabled:opacity-20 disabled:pointer-events-none cursor-pointer">
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-base font-medium border border-border-default/40 bg-chip text-text-3 hover:bg-card hover:text-text-1 transition-all disabled:opacity-20 disabled:pointer-events-none cursor-pointer">
                   <ChevronLeft className="w-4 h-4" /> Back
                 </button>
-                <span className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-white/[0.07] bg-white/[0.03] text-[10px] text-text-5 select-none">
-                  <span className="text-[9px] font-mono text-text-5 border border-white/10 rounded px-1 py-px">⌘K</span>
+                <span className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-white/[0.07] bg-white/[0.03] text-sm text-text-5 select-none">
+                  <span className="text-sm font-mono text-text-5 border border-white/10 rounded px-1 py-px">⌘K</span>
                   Commands
                 </span>
                 {!isLast && (
                   <motion.button type="button" onClick={() => goToStep(step + 1)}
                     whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-                    className="flex items-center gap-1.5 px-5 py-2 rounded-lg text-sm font-semibold text-white bg-accent-solid cursor-pointer"
+                    className="flex items-center gap-1.5 px-5 py-2 rounded-lg text-base font-semibold text-white bg-accent-solid cursor-pointer"
                     style={{ boxShadow: "0 0 20px var(--btn-glow)" }}>
                     {STEPS[step + 1].label} <ChevronRight className="w-4 h-4" />
                   </motion.button>
@@ -940,12 +927,6 @@ export function RequirementsIntakeWizard() {
           </div>
         </main>
 
-        {/* RIGHT RAIL */}
-        {showReviewDiagnostics && (
-          <aside className={`hidden xl:flex flex-col w-64 shrink-0 sticky ${RAIL_TOP} ${RAIL_HEIGHT} bg-nav border-l border-border-default/25 overflow-y-auto`}>
-            <ArchitecturalConsequences intake={intake} />
-          </aside>
-        )}
       </div>
     </div>
   );

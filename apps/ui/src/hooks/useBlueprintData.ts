@@ -18,6 +18,24 @@ interface UseBlueprintDataReturn {
   refetch: () => void;
 }
 
+export function mapArtifactsWithUrls(
+  rawArtifacts: Record<string, unknown>[],
+  artifactUrls: Record<string, string>
+): Array<Record<string, unknown>> {
+  return rawArtifacts.map((a) => {
+    const filename =
+      (a as { filename?: string }).filename ??
+      (a as { name?: string }).name ??
+      "";
+    const kind = (a as { kind?: string }).kind ?? "";
+    return {
+      ...(a as object),
+      filename,
+      url: artifactUrls[filename] ?? artifactUrls[kind] ?? undefined,
+    };
+  });
+}
+
 export function useBlueprintData(
   // URL [id] segment is the run_id (RunDB primary key).
   // The wizard navigates to /run/${run_id} after POST /maf/hello.
@@ -60,10 +78,13 @@ export function useBlueprintData(
       // Extract raw artifacts array and attach signed URLs
       const rawArtifacts =
         (state.artifacts as Record<string, unknown>[] | undefined) ?? [];
-      const artifacts = rawArtifacts.map((a) => ({
-        ...(a as object),
-        url: artifactUrls[(a as { filename: string }).filename],
-      }));
+      if (rawArtifacts.length > 0 && Object.keys(artifactUrls).length === 0) {
+        console.warn(
+          "[Blueprint] Artifact metadata loaded, but no downloadable URLs were returned.",
+          { runId, artifactCount: rawArtifacts.length }
+        );
+      }
+      const artifacts = mapArtifactsWithUrls(rawArtifacts, artifactUrls);
 
       setData({
         meta,
@@ -83,6 +104,10 @@ export function useBlueprintData(
           typeof state.quality_score === "number"
             ? state.quality_score
             : null,
+        coverageAdjustedScore:
+          typeof state.coverage_adjusted_score === "number"
+            ? state.coverage_adjusted_score
+            : (typeof state.quality_score === "number" ? state.quality_score : null),
         iterNo:
           typeof state.iter_no === "number" ? state.iter_no : 1,
         brief:

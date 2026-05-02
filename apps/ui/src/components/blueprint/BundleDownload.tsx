@@ -1,8 +1,10 @@
 import type { ArtifactRef } from "@/types/blueprint";
+import { API_ROUTES, withApiBase } from "@/lib/api/routes";
 import { PackageOpen, DownloadCloud } from "lucide-react";
 
 interface Props {
   runId: string;
+  apiBase: string;
   bundleArtifact?: ArtifactRef | null;
 }
 
@@ -12,9 +14,17 @@ function formatBytes(n: number): string {
   return `${n} B`;
 }
 
-export function BundleDownload({ runId, bundleArtifact }: Props) {
+export function buildBundleHref(
+  apiBase: string,
+  runId: string,
+  bundleArtifact?: ArtifactRef | null
+): string {
+  return bundleArtifact?.url ?? withApiBase(apiBase, API_ROUTES.maf.bundle(runId));
+}
+
+export function BundleDownload({ runId, apiBase, bundleArtifact }: Props) {
   // Use pre-fetched signed URL if available; fall back to server-side redirect
-  const href = bundleArtifact?.url ?? `/api/maf/bundle/${runId}`;
+  const href = buildBundleHref(apiBase, runId, bundleArtifact);
   const sizeLabel = bundleArtifact?.size_bytes
     ? ` · ${formatBytes(bundleArtifact.size_bytes)}`
     : "";
