@@ -880,6 +880,182 @@ def _ba_select_winner_with_tolerance(
     return "af" if score_gap_native_over_af <= float(threshold or 0.0) else "native"
 
 
+DOMAIN_FORBIDDEN_PHRASES: dict[str, set[str]] = {
+    "finance": {
+        "patient admission",
+        "patient discharge",
+        "inpatient care",
+        "outpatient consultation",
+        "provider slots",
+        "provider availability",
+        "care location",
+        "clinical tasks",
+        "clinical note",
+        "doctor consultation",
+        "nurse triage",
+        "ward rounds",
+        "bed placement",
+        "pharmacy dispensing",
+        "lab result",
+        "medical record",
+        "patient invoice",
+        "patient payment",
+    },
+    "ecommerce": {
+        "patient admission",
+        "patient discharge",
+        "inpatient care",
+        "outpatient consultation",
+        "clinical tasks",
+        "doctor consultation",
+        "medical record",
+        "lab result",
+        "ward",
+        "bed placement",
+        "loan approval",
+        "collateral verification",
+        "kyc approval",
+        "aml screening",
+        "regulatory report",
+        "branch teller",
+        "credit officer",
+    },
+}
+
+DOMAIN_AF_PREFERENCE_DOMAINS: set[str] = {"finance", "ecommerce"}
+
+DOMAIN_AF_SCORE_TOLERANCE: dict[str, float] = {
+    "finance": 0.10,
+    "ecommerce": 0.10,
+}
+
+
+def _normalize_domain_id_for_quality(state: RunState | None, fallback: str | None = None) -> str:
+    domain_pack = (state.domain_pack or {}) if state is not None and isinstance(state.domain_pack, dict) else {}
+    candidates = [
+        getattr(state, "domain_id", None) if state is not None else None,
+        domain_pack.get("domain_id"),
+        fallback,
+    ]
+    for value in candidates:
+        text = str(value or "").strip().lower()
+        if not text:
+            continue
+        if text in {"e-commerce", "e_commerce", "commerce"}:
+            return "ecommerce"
+        return text
+    return ""
+
+
+def _story_text_for_domain_quality(story: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for key in ["title", "story", "objective", "business_value", "journey", "primary_action"]:
+        value = str(story.get(key) or "").strip()
+        if value:
+            parts.append(value)
+    for key in ["flow", "ac", "tags", "preconditions", "postconditions"]:
+        for item in list(story.get(key) or []):
+            text = str(item or "").strip()
+            if text:
+                parts.append(text)
+    return " ".join(parts).lower()
+
+
+def _ba_domain_contamination_report(
+    stories: list[dict[str, Any]] | None,
+    domain_id: str,
+) -> dict[str, Any]:
+    domain = str(domain_id or "").strip().lower()
+    phrases = DOMAIN_FORBIDDEN_PHRASES.get(domain, set())
+    issues: list[dict[str, Any]] = []
+    for story in list(stories or []):
+        text = _story_text_for_domain_quality(story)
+        matched = sorted([phrase for phrase in phrases if phrase in text])
+        if matched:
+            issues.append({
+                "story_id": story.get("id"),
+                "title": str(story.get("title") or ""),
+                "persona": str(story.get("persona") or ""),
+                "journey": str(story.get("journey") or ""),
+                "matched_phrases": matched,
+                "severity": "warn",
+            })
+    return {
+        "summary": {
+            "domain": domain,
+            "story_count": len(list(stories or [])),
+            "issue_count": len(issues),
+            "status": "pass" if not issues else "warn",
+        },
+        "issues": issues[:20],
+    }
+
+
+def _ba_should_prefer_af_for_domain_alignment(
+    *,
+    domain_id: str,
+    af_schema_valid: bool,
+    af_story_count: int,
+    native_story_count: int,
+    af_score: float,
+    native_score: float,
+    native_contamination_count: int,
+    af_contamination_count: int,
+    hard_errors: list[str] | None,
+) -> tuple[bool, dict[str, Any]]:
+    domain = str(domain_id or "").strip().lower()
+    decision = {
+        "domain": domain,
+        "enabled_domain": domain in DOMAIN_AF_PREFERENCE_DOMAINS,
+        "af_schema_valid": bool(af_schema_valid),
+        "af_story_count": int(af_story_count or 0),
+        "native_story_count": int(native_story_count or 0),
+        "af_score": float(af_score or 0.0),
+        "native_score": float(native_score or 0.0),
+        "score_gap": round(float(native_score or 0.0) - float(af_score or 0.0), 4),
+        "native_contamination_count": int(native_contamination_count or 0),
+        "af_contamination_count": int(af_contamination_count or 0),
+        "override_applied": False,
+        "reason": "not_evaluated",
+    }
+
+    if domain not in DOMAIN_AF_PREFERENCE_DOMAINS:
+        decision["reason"] = "domain_not_enabled"
+        return False, decision
+    if not af_schema_valid:
+        decision["reason"] = "af_schema_invalid"
+        return False, decision
+    if af_story_count <= 0:
+        decision["reason"] = "af_empty"
+        return False, decision
+    if native_contamination_count <= af_contamination_count:
+        decision["reason"] = "native_not_more_contaminated"
+        return False, decision
+
+    # Coverage shortfall can be caused by contaminated/irrelevant journey catalogs
+    # in finance/ecommerce fallback scenarios; do not block the semantic override on
+    # coverage alone. Keep strict blockers for schema/governance/NFR isolation.
+    blocking_errors = {
+        "governance_violation_detected",
+        "af_schema_invalid",
+        "nfr_separation_failed",
+    }
+    present_blockers = sorted(set(hard_errors or []) & blocking_errors)
+    if present_blockers:
+        decision["reason"] = f"af_blocking_errors:{','.join(present_blockers)}"
+        return False, decision
+
+    tolerance = float(DOMAIN_AF_SCORE_TOLERANCE.get(domain, 0.08))
+    score_gap = float(native_score or 0.0) - float(af_score or 0.0)
+    if score_gap > tolerance:
+        decision["reason"] = "af_score_too_low"
+        return False, decision
+
+    decision["override_applied"] = True
+    decision["reason"] = "native_domain_contaminated_af_valid"
+    return True, decision
+
+
 def _apply_nfr_quarantine_stage(
     *,
     stories: list[dict[str, Any]] | None,
@@ -1958,6 +2134,18 @@ _GENERIC_NON_CANONICAL_ROLE_TERMS: set[str] = {
     "Medical Staff",
 }
 
+GENERIC_ROLE_TERMS: set[str] = {
+    "User",
+    "Admin",
+    "Staff",
+    "Agent",
+    "Officer",
+    "Loan Officer",
+    "Compliance Officer",
+    "Auditor",
+    "Clerk",
+}
+
 _ACTOR_VERBS: tuple[str, ...] = (
     "logs",
     "accesses",
@@ -1971,40 +2159,176 @@ _ACTOR_VERBS: tuple[str, ...] = (
 )
 
 
-def _normalize_role_list(roles: Any) -> list[str]:
+DOMAIN_ROLE_FLOW_FORBIDDEN: dict[str, dict[str, set[str]]] = {
+    "finance": {
+        "Customer": {
+            "loan approval",
+            "approve loan",
+            "collateral verification",
+            "risk score calculation",
+            "credit history review",
+            "credit officer recommendation",
+            "maker-checker payment approval",
+            "failed transaction reversal",
+            "account status update",
+            "cash withdrawal processing",
+            "cash deposit processing",
+            "installment payment posting",
+            "loan disbursement posting",
+            "disbursement approval",
+            "account restriction",
+            "compliance officer decision",
+            "regulatory report preparation",
+        },
+        "Internal Auditor": {
+            "loan approval",
+            "disbursement approval",
+            "cash deposit processing",
+            "cash withdrawal processing",
+            "account status update",
+            "collateral verification",
+            "maker-checker payment approval",
+        },
+        "Compliance Officer": {
+            "cash deposit processing",
+            "cash withdrawal processing",
+            "loan disbursement posting",
+            "account opening",
+        },
+        "Finance Admin": {
+            "loan approval",
+            "cash deposit processing",
+            "cash withdrawal processing",
+            "credit assessment",
+            "collateral verification",
+        },
+    },
+    "ecommerce": {
+        "Customer": {
+            "loan approval",
+            "collateral verification",
+            "aml screening",
+            "kyc approval",
+            "regulatory report preparation",
+            "seller payout reconciliation",
+            "inventory reconciliation",
+            "order cancellation approval",
+            "refund approval",
+            "payment gateway settlement",
+        },
+        "Seller": {
+            "aml screening",
+            "kyc approval",
+            "regulatory report preparation",
+            "payment gateway settlement",
+            "chargeback adjudication",
+        },
+        "Support Agent": {
+            "payment gateway settlement",
+            "inventory reconciliation",
+            "seller payout reconciliation",
+        },
+        "Payment Officer": {
+            "inventory reconciliation",
+            "catalog moderation approval",
+            "seller policy enforcement",
+        },
+        "E-commerce Admin": {
+            "chargeback adjudication",
+            "manual payment authorization",
+        },
+    },
+}
+
+DOMAIN_JOURNEY_REMAP: dict[str, dict[str, str]] = {
+    "finance": {
+        "patient_onboarding": "customer_onboarding_kyc",
+        "appointment_management": "relationship_meeting_management",
+    },
+    "ecommerce": {
+        "patient_onboarding": "customer_account_onboarding",
+        "appointment_management": "order_support_management",
+    },
+}
+
+
+def _role_key(value: str) -> str:
+    return " ".join(str(value or "").strip().lower().split())
+
+
+def _dedupe_trimmed_roles(values: list[str] | tuple[str, ...] | set[str] | None) -> list[str]:
+    out: list[str] = []
     seen: set[str] = set()
-    normalized: list[str] = []
-    if not isinstance(roles, list):
-        return normalized
-    for raw in roles:
-        role = str(raw or "").strip()
+    for value in list(values or []):
+        role = str(value or "").strip()
         if not role:
             continue
-        folded = role.casefold()
-        if folded in seen:
+        key = _role_key(role)
+        if key in seen:
             continue
-        seen.add(folded)
-        normalized.append(role)
-    return normalized
+        seen.add(key)
+        out.append(" ".join(role.split()))
+    return out
+
+
+def _normalize_role_list(roles: Any) -> list[str]:
+    return _dedupe_trimmed_roles(list(roles or []) if isinstance(roles, list) else [])
+
+
+def _resolve_user_allowed_roles(state: RunState) -> list[str]:
+    """Resolve user-authoritative roles with strict precedence."""
+    rich_roles = _dedupe_trimmed_roles(getattr(state, "rich_roles", None))
+    if rich_roles:
+        return rich_roles
+
+    brief_roles = _dedupe_trimmed_roles((state.brief or {}).get("roles") if isinstance(state.brief, dict) else None)
+    if brief_roles:
+        return brief_roles
+
+    allowed_roles = _dedupe_trimmed_roles(getattr(state, "allowed_roles", None))
+    if allowed_roles:
+        return allowed_roles
+
+    role_state = getattr(state, "role_state", None)
+    canonical_roles = _dedupe_trimmed_roles(getattr(role_state, "canonical_roles", None))
+    if canonical_roles:
+        return canonical_roles
+
+    return []
 
 
 def _resolve_story_allowed_roles(state: RunState) -> list[str]:
-    role_state_roles = getattr(getattr(state, "role_state", None), "canonical_roles", None)
-    rich_roles = state.rich_roles
-    brief_roles = []
-    if isinstance(state.brief, dict):
-        brief_roles = (state.brief.get("roles") or [])
-
-    allowed_roles = (
-        role_state_roles
-        or rich_roles
-        or brief_roles
-        or []
-    )
-    normalized = _normalize_role_list(allowed_roles)
-    if normalized:
-        return normalized
+    resolved = _resolve_user_allowed_roles(state)
+    if resolved:
+        return resolved
     return sorted(_FALLBACK_CANONICAL_ROLES)
+
+
+def _preserve_user_roles_in_role_state(state: RunState) -> RunState:
+    allowed_roles = _resolve_user_allowed_roles(state)
+    if not allowed_roles:
+        return state
+
+    role_state = getattr(state, "role_state", None)
+    if role_state is None:
+        return state.model_copy(update={"allowed_roles": allowed_roles, "rich_roles": allowed_roles})
+
+    requested_roles = _dedupe_trimmed_roles(getattr(role_state, "requested_roles", None) or allowed_roles)
+    updated_role_state = role_state.model_copy(
+        update={
+            "canonical_roles": allowed_roles,
+            "requested_roles": requested_roles,
+            "source": "brief",
+            "alias_map_used": {},
+        }
+    )
+    return state.model_copy(
+        update={
+            "role_state": updated_role_state,
+            "allowed_roles": allowed_roles,
+            "rich_roles": allowed_roles,
+        }
+    )
 
 
 def _contains_role_as_phrase(text: str, role: str) -> bool:
@@ -2029,7 +2353,7 @@ def build_story_role_consistency_report(
     allowed_roles: list[str] | None,
 ) -> dict[str, Any]:
     story_list = list(stories or [])
-    allowed = _normalize_role_list(allowed_roles or [])
+    allowed = _dedupe_trimmed_roles(allowed_roles or [])
     if not allowed:
         allowed = sorted(_FALLBACK_CANONICAL_ROLES)
     allowed_set = set(allowed)
@@ -2098,6 +2422,177 @@ def build_story_role_consistency_report(
         },
         "issues": issues[:20],
     }
+
+
+def _extract_story_role_text(story: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for key in ["title", "story", "objective", "business_value"]:
+        text = str(story.get(key) or "").strip()
+        if text:
+            parts.append(text)
+    for key in ["flow", "ac", "tags", "preconditions", "postconditions"]:
+        for item in list(story.get(key) or []):
+            text = str(item or "").strip()
+            if text:
+                parts.append(text)
+    return "\n".join(parts)
+
+
+def _ba_strict_role_audit(
+    stories: list[dict[str, Any]] | None,
+    allowed_roles: list[str],
+) -> dict[str, Any]:
+    allowed = _dedupe_trimmed_roles(allowed_roles)
+    allowed_keys = {_role_key(role): role for role in allowed}
+    watch_terms = set(GENERIC_ROLE_TERMS) | set(allowed)
+
+    issues: list[dict[str, Any]] = []
+    for story in list(stories or []):
+        story_id = story.get("id")
+        title = str(story.get("title") or "")
+        persona = str(story.get("persona") or "").strip()
+        persona_key = _role_key(persona)
+        story_issues: list[dict[str, Any]] = []
+
+        if not persona or persona_key not in allowed_keys:
+            story_issues.append(
+                {
+                    "code": "persona_not_in_allowed_roles",
+                    "blocking": True,
+                    "severity": "high",
+                    "value": persona,
+                }
+            )
+
+        text = _extract_story_role_text(story)
+        text_l = text.lower()
+        non_allowed_mentions: list[str] = []
+        for term in sorted(watch_terms, key=len, reverse=True):
+            term_s = str(term or "").strip()
+            if not term_s:
+                continue
+            term_key = _role_key(term_s)
+            if term_key in allowed_keys:
+                continue
+            pattern = r"\b" + re.escape(term_s.lower()) + r"\b"
+            if re.search(pattern, text_l):
+                non_allowed_mentions.append(term_s)
+
+        if non_allowed_mentions:
+            story_issues.append(
+                {
+                    "code": "non_allowed_role_mention",
+                    "blocking": True,
+                    "severity": "high",
+                    "values": sorted(set(non_allowed_mentions)),
+                }
+            )
+
+        if story_issues:
+            issues.append(
+                {
+                    "story_id": story_id,
+                    "title": title,
+                    "persona": persona,
+                    "issues": story_issues,
+                }
+            )
+
+    blocking_count = sum(
+        1
+        for issue in issues
+        for sub in list(issue.get("issues") or [])
+        if bool(sub.get("blocking"))
+    )
+
+    return {
+        "summary": {
+            "status": "pass" if blocking_count == 0 else "fail",
+            "story_count": len(list(stories or [])),
+            "issue_count": len(issues),
+            "blocking_issue_count": blocking_count,
+            "allowed_roles": allowed,
+        },
+        "issues": issues[:30],
+    }
+
+
+def _ba_domain_role_flow_policy_report(
+    stories: list[dict[str, Any]] | None,
+    domain_id: str,
+) -> dict[str, Any]:
+    domain = str(domain_id or "").strip().lower()
+    story_list = list(stories or [])
+    domain_policy = DOMAIN_ROLE_FLOW_FORBIDDEN.get(domain, {})
+    if not domain_policy:
+        return {
+            "summary": {
+                "status": "pass",
+                "domain": domain,
+                "story_count": len(story_list),
+                "issue_count": 0,
+                "blocking_issue_count": 0,
+            },
+            "issues": [],
+        }
+
+    issues: list[dict[str, Any]] = []
+    for story in story_list:
+        persona = str(story.get("persona") or "").strip()
+        forbidden = domain_policy.get(persona, set())
+        if not forbidden:
+            continue
+        text = _extract_story_role_text(story).lower()
+        matched = sorted([phrase for phrase in forbidden if phrase in text])
+        if matched:
+            issues.append(
+                {
+                    "story_id": story.get("id"),
+                    "title": str(story.get("title") or ""),
+                    "persona": persona,
+                    "code": "role_flow_policy_violation",
+                    "matched_phrases": matched,
+                    "severity": "high",
+                    "blocking": True,
+                }
+            )
+
+    return {
+        "summary": {
+            "status": "pass" if not issues else "fail",
+            "domain": domain,
+            "story_count": len(story_list),
+            "issue_count": len(issues),
+            "blocking_issue_count": len(issues),
+        },
+        "issues": issues[:30],
+    }
+
+
+def _remap_domain_journeys(stories: list[dict[str, Any]], domain_id: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    domain = str(domain_id or "").strip().lower()
+    mapping_rules = DOMAIN_JOURNEY_REMAP.get(domain, {})
+    if not mapping_rules:
+        return list(stories or []), {"domain": domain, "remapped": 0, "mappings": {}}
+
+    out: list[dict[str, Any]] = []
+    remapped = 0
+    mappings: dict[str, str] = {}
+    for story in list(stories or []):
+        item = dict(story or {})
+        journey = str(item.get("journey") or "").strip()
+        if journey in mapping_rules:
+            new_journey = mapping_rules[journey]
+            item["journey"] = new_journey
+            mappings[journey] = new_journey
+            remapped += 1
+            item["tags"] = [
+                "customer" if str(tag).strip().lower() == "patient" else tag
+                for tag in list(item.get("tags") or [])
+            ]
+        out.append(item)
+
+    return out, {"domain": domain, "remapped": remapped, "mappings": mappings}
 
 
 def build_endpoint_reconciliation_report(dev_plan: dict[str, Any]) -> dict[str, Any]:
@@ -2840,13 +3335,20 @@ async def run_with_maf(
             # Apply canonical role governance state from router.
             if role_state:
                 _canonical_roles = list(role_state.get("canonical_roles") or [])
+                _brief_roles = (
+                    [str(r).strip() for r in list((state.brief or {}).get("roles") or []) if str(r).strip()]
+                    if isinstance(state.brief, dict)
+                    else []
+                )
                 state = state.model_copy(
                     update={
                         "role_state": CanonicalRoleState(**role_state),
                         "allowed_roles": _canonical_roles,
                     }
                 )
-                if _canonical_roles:
+                if _brief_roles:
+                    state = state.model_copy(update={"rich_roles": _brief_roles})
+                elif _canonical_roles and not list(state.rich_roles or []):
                     state = state.model_copy(update={"rich_roles": _canonical_roles})
 
             latest_node_id = None
@@ -3649,6 +4151,7 @@ async def run_with_maf(
                     )
 
                 elif step == BUSINESS_ANALYZE:
+                    state = _preserve_user_roles_in_role_state(state)
 
                     # ── Rich inputs_summary thread log (replaces bare "agent_started") ──────
 
@@ -3946,6 +4449,47 @@ async def run_with_maf(
                         "nfr_leak_count": 0,
                     }
                     _critical_missing_flows: list[str] = []
+                    _domain_for_quality = _normalize_domain_id_for_quality(
+                        state,
+                        fallback=_domain_id_from_domain_pack(state.domain_pack),
+                    )
+                    _ba_native_domain_contamination_report: dict[str, Any] = _ba_domain_contamination_report(
+                        native_stories,
+                        _domain_for_quality,
+                    )
+                    _ba_af_domain_contamination_report: dict[str, Any] = _ba_domain_contamination_report(
+                        _af_stories,
+                        _domain_for_quality,
+                    )
+                    _ba_prefer_af_domain_alignment = False
+                    _ba_domain_alignment_decision: dict[str, Any] = {
+                        "domain": _domain_for_quality,
+                        "enabled_domain": _domain_for_quality in DOMAIN_AF_PREFERENCE_DOMAINS,
+                        "override_applied": False,
+                        "reason": "not_evaluated",
+                    }
+                    _selected_allowed_roles = _resolve_user_allowed_roles(state)
+                    _ba_native_role_audit: dict[str, Any] = {"summary": {"status": "pass", "blocking_issue_count": 0}, "issues": []}
+                    _ba_af_role_audit: dict[str, Any] = {"summary": {"status": "pass", "blocking_issue_count": 0}, "issues": []}
+                    _ba_selected_role_audit: dict[str, Any] = {"summary": {"status": "pass", "blocking_issue_count": 0}, "issues": []}
+                    _ba_role_governance_decision: dict[str, Any] = {
+                        "allowed_roles": list(_selected_allowed_roles or []),
+                        "native_role_blockers": 0,
+                        "af_role_blockers": 0,
+                        "override_applied": False,
+                        "reason": "not_evaluated",
+                    }
+                    _ba_role_flow_policy_report: dict[str, Any] = {
+                        "summary": {
+                            "status": "pass",
+                            "domain": _domain_for_quality,
+                            "story_count": 0,
+                            "issue_count": 0,
+                            "blocking_issue_count": 0,
+                        },
+                        "issues": [],
+                    }
+                    _ba_finance_journey_remap_summary: dict[str, Any] = {"remapped": 0, "mappings": {}}
 
                     stories = list(native_stories)
                     _candidate_from_af = False
@@ -4228,6 +4772,113 @@ async def run_with_maf(
                             af_stories=stories,
                             limit=3,
                         )
+                        _ba_native_role_audit = _ba_strict_role_audit(
+                            _native_cmp_stories,
+                            _selected_allowed_roles,
+                        )
+                        _ba_af_role_audit = _ba_strict_role_audit(
+                            stories,
+                            _selected_allowed_roles,
+                        )
+                        _native_role_blockers = int(
+                            (_ba_native_role_audit.get("summary") or {}).get("blocking_issue_count") or 0
+                        )
+                        _af_role_blockers = int(
+                            (_ba_af_role_audit.get("summary") or {}).get("blocking_issue_count") or 0
+                        )
+                        _ba_role_governance_decision = {
+                            "allowed_roles": list(_selected_allowed_roles or []),
+                            "native_role_blockers": _native_role_blockers,
+                            "af_role_blockers": _af_role_blockers,
+                            "override_applied": False,
+                            "reason": "not_evaluated",
+                        }
+                        _role_gate_force_af = False
+                        _role_gate_force_native = False
+                        if _af_role_blockers == 0 and _native_role_blockers > 0:
+                            _role_gate_force_af = True
+                            _ba_role_governance_decision.update(
+                                {
+                                    "override_applied": True,
+                                    "reason": "native_rejected_role_governance_failed",
+                                }
+                            )
+                        elif _native_role_blockers == 0 and _af_role_blockers > 0:
+                            _role_gate_force_native = True
+                            _ba_role_governance_decision.update(
+                                {
+                                    "override_applied": False,
+                                    "reason": "af_rejected_role_governance_failed",
+                                }
+                            )
+                        else:
+                            _ba_role_governance_decision.update(
+                                {"reason": "both_candidates_same_role_governance_status"}
+                            )
+                        _ba_native_domain_contamination_report = _ba_domain_contamination_report(
+                            _native_cmp_stories,
+                            _domain_for_quality,
+                        )
+                        _ba_af_domain_contamination_report = _ba_domain_contamination_report(
+                            stories,
+                            _domain_for_quality,
+                        )
+                        _native_domain_contamination_count = int(
+                            (_ba_native_domain_contamination_report.get("summary") or {}).get("issue_count") or 0
+                        )
+                        _af_domain_contamination_count = int(
+                            (_ba_af_domain_contamination_report.get("summary") or {}).get("issue_count") or 0
+                        )
+                        if _af_role_blockers == 0:
+                            _ba_prefer_af_domain_alignment, _ba_domain_alignment_decision = _ba_should_prefer_af_for_domain_alignment(
+                                domain_id=_domain_for_quality,
+                                af_schema_valid=bool(_af_schema_valid),
+                                af_story_count=len(list(stories or [])),
+                                native_story_count=len(list(_native_cmp_stories or [])),
+                                af_score=float(_af_quality_score or 0.0),
+                                native_score=float(_native_quality_score or 0.0),
+                                native_contamination_count=_native_domain_contamination_count,
+                                af_contamination_count=_af_domain_contamination_count,
+                                hard_errors=list(_ba_af_quality_errors or []),
+                            )
+                        else:
+                            _ba_prefer_af_domain_alignment = False
+                            _ba_domain_alignment_decision = {
+                                "override_applied": False,
+                                "reason": "af_role_governance_blockers_present",
+                                "af_role_blockers": _af_role_blockers,
+                                "domain": _domain_for_quality,
+                            }
+                        await emit_trace(
+                            db=db,
+                            session_id=session_id,
+                            run_id=run_id,
+                            agent="business_analyst",
+                            type="runner.ba_domain_alignment_decision",
+                            data={
+                                "decision": _ba_domain_alignment_decision,
+                                "native_report_summary": _ba_native_domain_contamination_report.get("summary"),
+                                "af_report_summary": _ba_af_domain_contamination_report.get("summary"),
+                                "native_issue_sample": list(_ba_native_domain_contamination_report.get("issues", []))[:5],
+                                "af_issue_sample": list(_ba_af_domain_contamination_report.get("issues", []))[:5],
+                            },
+                            node_id=BUSINESS_ANALYZE,
+                        )
+                        await emit_trace(
+                            db=db,
+                            session_id=session_id,
+                            run_id=run_id,
+                            agent="business_analyst",
+                            type="runner.ba_role_governance_decision",
+                            data={
+                                "decision": _ba_role_governance_decision,
+                                "native_role_audit_summary": (_ba_native_role_audit.get("summary") or {}),
+                                "af_role_audit_summary": (_ba_af_role_audit.get("summary") or {}),
+                                "native_issue_sample": list(_ba_native_role_audit.get("issues", []))[:5],
+                                "af_issue_sample": list(_ba_af_role_audit.get("issues", []))[:5],
+                            },
+                            node_id=BUSINESS_ANALYZE,
+                        )
                         await emit_trace(
                             db=db,
                             session_id=session_id,
@@ -4249,7 +4900,39 @@ async def run_with_maf(
                         )
                         _ba_quality_compare_emitted = True
                         _af_quality_passed = len(list(_hard_gate_errors or [])) == 0 and _ba_selected_winner == "af"
-                        if not _af_quality_passed:
+                        if _role_gate_force_af:
+                            ba_source = BA_SOURCE_LLM
+                            ba_fallback_reason = BA_FALLBACK_NONE
+                            ba_selection_reason = "af_selected_after_role_governance"
+                            _af_quality_passed = True
+                            _af_replaced_native = True
+                        elif _role_gate_force_native:
+                            ba_source = BA_SOURCE_NATIVE_FALLBACK
+                            ba_fallback_reason = BA_FALLBACK_AF_ROLE_GOVERNANCE_FAILED
+                            ba_selection_reason = "af_rejected_role_governance_failed"
+                            _af_quality_passed = False
+                            stories = list(native_stories)
+                            derived_nfrs = list(native_derived_nfrs)
+                            _candidate_from_af = False
+                            _journey_dist = {}
+                            for _s in stories:
+                                _jk = str((_s.get("journey") or "unknown")).strip()
+                                _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
+                        elif _ba_prefer_af_domain_alignment:
+                            ba_source = BA_SOURCE_LLM
+                            ba_fallback_reason = BA_FALLBACK_NONE
+                            ba_selection_reason = "af_selected_domain_alignment_override"
+                            _af_quality_passed = True
+                            _af_replaced_native = True
+                            state = _append_warning(
+                                state,
+                                (
+                                    "ba_domain_alignment_override: selected AF because native "
+                                    f"had {_native_domain_contamination_count} domain contamination issue(s) "
+                                    f"and AF had {_af_domain_contamination_count}."
+                                ),
+                            )
+                        elif not _af_quality_passed:
                             ba_source = "af_fallback_to_native"
                             ba_fallback_reason = "af_quality_failed"
                             stories = list(native_stories)
@@ -4427,10 +5110,43 @@ async def run_with_maf(
 
                         raise RuntimeError(_guard_msg)
 
+                    stories, _ba_finance_journey_remap_summary = _remap_domain_journeys(
+                        list(stories or []),
+                        _domain_for_quality,
+                    )
+                    _journey_dist = {}
+                    for _s in stories:
+                        _jk = str((_s.get("journey") or "unknown")).strip()
+                        _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
+
+                    _selected_role_audit_allowed = _selected_allowed_roles or _resolve_story_allowed_roles(state)
+                    _ba_selected_role_audit = _ba_strict_role_audit(stories, _selected_role_audit_allowed)
+                    _selected_role_blockers = int(
+                        (_ba_selected_role_audit.get("summary") or {}).get("blocking_issue_count") or 0
+                    )
+                    _ba_role_flow_policy_report = _ba_domain_role_flow_policy_report(
+                        stories,
+                        _domain_for_quality,
+                    )
+                    _role_flow_blockers = int(
+                        (_ba_role_flow_policy_report.get("summary") or {}).get("blocking_issue_count") or 0
+                    )
+                    if _selected_role_blockers > 0:
+                        state = _append_warning(
+                            state,
+                            f"ba_role_governance_warn: selected stories contain {_selected_role_blockers} blocking role issue(s).",
+                        )
+                    if _role_flow_blockers > 0:
+                        state = _append_warning(
+                            state,
+                            f"ba_role_flow_policy_warn: selected stories contain {_role_flow_blockers} domain role-flow policy issue(s).",
+                        )
+
                     if ba_mode == "active" and _candidate_from_af:
                         ba_source = "af_llm"
                         ba_fallback_reason = None
-                        ba_selection_reason = "active_llm_passed_all_gates"
+                        if ba_selection_reason != "af_selected_domain_alignment_override":
+                            ba_selection_reason = "active_llm_passed_all_gates"
                         _af_called = True
                         _af_returned = True
                         _af_schema_valid = True
@@ -4578,6 +5294,12 @@ async def run_with_maf(
                             "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                             "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                             "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                            "ba_native_role_audit": _ba_native_role_audit,
+                            "ba_af_role_audit": _ba_af_role_audit,
+                            "ba_selected_role_audit": _ba_selected_role_audit,
+                            "ba_role_governance_decision": _ba_role_governance_decision,
+                            "ba_role_flow_policy_report": _ba_role_flow_policy_report,
+                            "ba_finance_journey_remap_summary": _ba_finance_journey_remap_summary,
                             "af_parse_errors": _af_parse_errors,
                         },
                         node_id=BUSINESS_ANALYZE,
@@ -4716,7 +5438,18 @@ async def run_with_maf(
                         "stories": stories,
                         "derived_nfrs": derived_nfrs,
                         "baseline_story_count": len(stories),
+                        "ba_domain_alignment_decision": _ba_domain_alignment_decision,
+                        "ba_native_domain_contamination_report": _ba_native_domain_contamination_report,
+                        "ba_af_domain_contamination_report": _ba_af_domain_contamination_report,
+                        "ba_native_role_audit": _ba_native_role_audit,
+                        "ba_af_role_audit": _ba_af_role_audit,
+                        "ba_selected_role_audit": _ba_selected_role_audit,
+                        "ba_role_governance_decision": _ba_role_governance_decision,
+                        "ba_role_flow_policy_report": _ba_role_flow_policy_report,
+                        "ba_finance_journey_remap_summary": _ba_finance_journey_remap_summary,
                         "story_role_consistency_report": _story_role_consistency_report,
+                        "allowed_roles": _selected_allowed_roles or list(state.allowed_roles or []),
+                        "rich_roles": _selected_allowed_roles or state.rich_roles,
                         "ba_mode": ba_mode,
                         "ba_source": ba_source,
                         "ba_fallback_reason": ba_fallback_reason,
@@ -4745,6 +5478,15 @@ async def run_with_maf(
                         "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                         "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                         "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                        "ba_domain_alignment_decision": _ba_domain_alignment_decision,
+                        "ba_native_domain_contamination_report": _ba_native_domain_contamination_report,
+                        "ba_af_domain_contamination_report": _ba_af_domain_contamination_report,
+                        "ba_native_role_audit": _ba_native_role_audit,
+                        "ba_af_role_audit": _ba_af_role_audit,
+                        "ba_selected_role_audit": _ba_selected_role_audit,
+                        "ba_role_governance_decision": _ba_role_governance_decision,
+                        "ba_role_flow_policy_report": _ba_role_flow_policy_report,
+                        "ba_finance_journey_remap_summary": _ba_finance_journey_remap_summary,
                         "selected_story_count": len(stories or []),
                         "selected_derived_nfrs_count": len(derived_nfrs or []),
                     })
@@ -4797,6 +5539,15 @@ async def run_with_maf(
                             "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                             "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                             "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                            "ba_domain_alignment_decision": _ba_domain_alignment_decision,
+                            "ba_native_domain_contamination_report": _ba_native_domain_contamination_report,
+                            "ba_af_domain_contamination_report": _ba_af_domain_contamination_report,
+                            "ba_native_role_audit": _ba_native_role_audit,
+                            "ba_af_role_audit": _ba_af_role_audit,
+                            "ba_selected_role_audit": _ba_selected_role_audit,
+                            "ba_role_governance_decision": _ba_role_governance_decision,
+                            "ba_role_flow_policy_report": _ba_role_flow_policy_report,
+                            "ba_finance_journey_remap_summary": _ba_finance_journey_remap_summary,
                             "story_role_consistency_report": _story_role_consistency_report,
 
                             "coverage_collapse_fallback": _ba_collapsed,
@@ -4850,6 +5601,15 @@ async def run_with_maf(
                             "ba_quality_breakdown": _ba_quality_breakdown,
                             "ba_af_quality_errors": list(_ba_af_quality_errors or []),
                             "ba_story_quality_samples": list(_ba_story_quality_samples or []),
+                            "ba_domain_alignment_decision": _ba_domain_alignment_decision,
+                            "ba_native_domain_contamination_report": _ba_native_domain_contamination_report,
+                            "ba_af_domain_contamination_report": _ba_af_domain_contamination_report,
+                            "ba_native_role_audit": _ba_native_role_audit,
+                            "ba_af_role_audit": _ba_af_role_audit,
+                            "ba_selected_role_audit": _ba_selected_role_audit,
+                            "ba_role_governance_decision": _ba_role_governance_decision,
+                            "ba_role_flow_policy_report": _ba_role_flow_policy_report,
+                            "ba_finance_journey_remap_summary": _ba_finance_journey_remap_summary,
                             "story_role_consistency_report": _story_role_consistency_report,
 
                             "progress": (_dbg_ba_idx + 1) / _TOTAL_STEPS,
