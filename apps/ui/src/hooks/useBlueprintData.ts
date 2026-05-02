@@ -97,7 +97,7 @@ export function useBlueprintData(
           (state.quality_report as BlueprintData["qualityReport"]) ?? null,
         gapReport:
           (state.gap_report as BlueprintData["gapReport"]) ?? null,
-        artifacts: artifacts as BlueprintData["artifacts"],
+        artifacts: artifacts as unknown as BlueprintData["artifacts"],
         loopHistory:
           (state.loop_history as BlueprintData["loopHistory"]) ?? [],
         qualityScore:

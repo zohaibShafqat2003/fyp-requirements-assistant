@@ -82,7 +82,7 @@ export function QualityGauge({ score, size = 120 }: Props) {
           {pctDisplay}%
         </text>
       </svg>
-      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600 mt-2">Sys Quality</p>
+      <p className="text-[7px] font-black uppercase tracking-[0.2em] text-zinc-600 mt-2">Sys Quality</p>
     </div>
   );
 }

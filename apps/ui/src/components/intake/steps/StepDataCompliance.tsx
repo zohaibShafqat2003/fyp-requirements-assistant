@@ -29,7 +29,7 @@ const REGULATORY_OPTIONS = [
     { value: "strict", label: "Strict compliance required" },
 ];
 
-const selectClass = "w-full rounded-lg border px-3 py-2.5 text-sm transition-colors";
+const selectClass = "w-full rounded-lg border px-3 py-2.5 text-base transition-colors";
 
 interface Props {
     data: StepDataCompliance;
@@ -62,8 +62,8 @@ export function StepDataCompliance({ data, onChange }: Props) {
                                     : { backgroundColor: "var(--chip)", borderColor: "var(--border)", color: "var(--text-3)" }
                                 }
                             >
-                                <p className="text-sm font-medium" style={{ color: active ? "var(--accent)" : "var(--text-1)" }}>{opt.label}</p>
-                                <p className="text-xs mt-0.5" style={{ color: "var(--text-4)" }}>{opt.desc}</p>
+                                <p className="text-base font-medium" style={{ color: active ? "var(--accent)" : "var(--text-1)" }}>{opt.label}</p>
+                                <p className="text-sm mt-0.5" style={{ color: "var(--text-4)" }}>{opt.desc}</p>
                             </button>
                         );
                     })}
@@ -108,7 +108,7 @@ export function StepDataCompliance({ data, onChange }: Props) {
 
                 <FieldGroup label="Unknowns / Undecided Areas" hint="Unknowns will produce clarification questions — not assumptions.">
                     <textarea
-                        className="w-full rounded-lg border px-3 py-2.5 text-sm min-h-[80px] resize-none transition-colors"
+                        className="w-full rounded-lg border px-3 py-2.5 text-base min-h-[80px] resize-none transition-colors"
                         value={data.unknowns ?? ""}
                         onChange={e => set("unknowns", e.target.value)}
                         placeholder="e.g. Hosting location not yet decided, compliance framework TBD"

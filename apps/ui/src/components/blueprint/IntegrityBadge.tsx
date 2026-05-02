@@ -27,11 +27,11 @@ export function IntegrityBadge({ artifacts }: Props) {
           <ShieldAlert className="w-4 h-4 drop-shadow-[0_0_6px_rgba(245,158,11,0.5)]" />
         )}
       </div>
-      <span className="text-[10px] font-black uppercase tracking-widest leading-none mt-[1px]">
+      <span className="text-[7px] font-black uppercase tracking-widest leading-none mt-[1px]">
         Integrity: {withHash}/{total} Validated
       </span>
       {allVerified && (
-        <span className="text-[10px] font-black uppercase tracking-widest text-emerald-500/50 flex items-center gap-1.5 leading-none mt-[1px]">
+        <span className="text-[7px] font-black uppercase tracking-widest text-emerald-500/50 flex items-center gap-1.5 leading-none mt-[1px]">
           <span className="text-emerald-500/30">|</span> 100% Intact
         </span>
       )}

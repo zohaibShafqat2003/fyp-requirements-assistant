@@ -37,11 +37,11 @@ export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
         className="w-full flex items-center gap-4 px-5 py-4 text-left hover:bg-zinc-800/30 transition-colors"
       >
         <span
-          className={`api-method-badge shrink-0 rounded-md px-2.5 py-1 text-[10px] tracking-wider uppercase font-black ${methodColor}`}
+          className={`api-method-badge shrink-0 rounded-md px-2.5 py-1 text-[7px] tracking-wider uppercase font-black ${methodColor}`}
         >
           {endpoint.method?.toUpperCase()}
         </span>
-        <span className="font-mono text-[13px] font-bold text-zinc-200 flex-1 truncate">
+        <span className="font-mono text-[10px] font-bold text-zinc-200 flex-1 truncate">
           {endpoint.path}
         </span>
         {(endpoint.authz ?? []).length > 0 && (
@@ -58,7 +58,7 @@ export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
 
       {/* Purpose line */}
       {endpoint.purpose && (
-        <p className="px-5 pb-3 pt-0 text-[12px] font-medium text-zinc-400 leading-relaxed">
+        <p className="px-5 pb-3 pt-0 text-[9px] font-medium text-zinc-400 leading-relaxed">
           {endpoint.purpose}
         </p>
       )}
@@ -69,11 +69,11 @@ export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
           {/* Auth roles */}
           {(endpoint.authz ?? []).length > 0 && (
              <div className="flex flex-wrap gap-2 items-center">
-               <span className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600 mr-1.5">Authorization:</span>
+               <span className="text-[7px] font-black uppercase tracking-[0.2em] text-zinc-600 mr-1.5">Authorization:</span>
                {endpoint.authz.map((role) => (
                  <span
                    key={role}
-                   className="rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/20 shadow-[0_0_8px_rgba(245,158,11,0.15)]"
+                   className="rounded-md px-2 py-1 text-[7px] font-bold uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/20 shadow-[0_0_8px_rgba(245,158,11,0.15)]"
                  >
                    {role}
                  </span>
@@ -84,7 +84,7 @@ export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
           {/* Request schema */}
           {reqEntries.length > 0 && (
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-2.5">
+              <p className="text-[7px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-2.5">
                 Payload Schema
               </p>
               <div className="rounded-xl bg-zinc-950 border border-white/5 overflow-hidden shadow-[inset_0_2px_8px_rgba(0,0,0,0.5)]">
@@ -94,10 +94,10 @@ export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
                       key={field}
                       className="flex items-center justify-between px-4 py-2 border-b border-white/5 last:border-0"
                     >
-                      <span className="font-mono text-[12px] font-bold text-zinc-300">
+                      <span className="font-mono text-[9px] font-bold text-zinc-300">
                         {field}
                       </span>
-                      <span className="font-mono text-[11px] font-black tracking-widest text-violet-400 bg-violet-500/10 px-2 py-0.5 rounded border border-violet-500/20 uppercase">
+                      <span className="font-mono text-[8px] font-black tracking-widest text-violet-400 bg-violet-500/10 px-2 py-0.5 rounded border border-violet-500/20 uppercase">
                         {type}
                       </span>
                     </div>
@@ -110,7 +110,7 @@ export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
           {/* Response schema */}
           {resEntries.length > 0 && (
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-2.5">
+              <p className="text-[7px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-2.5">
                 Response Schema
               </p>
               <div className="rounded-xl bg-zinc-950 border border-white/5 overflow-hidden shadow-[inset_0_2px_8px_rgba(0,0,0,0.5)]">
@@ -120,10 +120,10 @@ export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
                       key={field}
                       className="flex items-center justify-between px-4 py-2 border-b border-white/5 last:border-0"
                     >
-                      <span className="font-mono text-[12px] font-bold text-zinc-300">
+                      <span className="font-mono text-[9px] font-bold text-zinc-300">
                         {field}
                       </span>
-                      <span className="font-mono text-[11px] font-black tracking-widest text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 uppercase">
+                      <span className="font-mono text-[8px] font-black tracking-widest text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 uppercase">
                         {type}
                       </span>
                     </div>
@@ -135,7 +135,7 @@ export function ApiEndpointCard({ endpoint }: { endpoint: ApiEndpoint }) {
 
           {/* Empty schemas fallback */}
           {reqEntries.length === 0 && resEntries.length === 0 && (
-            <p className="text-[11px] font-medium text-zinc-600 italic">No inbound or outbound schema modeled.</p>
+            <p className="text-[8px] font-medium text-zinc-600 italic">No inbound or outbound schema modeled.</p>
           )}
         </div>
       )}

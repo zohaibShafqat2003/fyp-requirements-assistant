@@ -45,13 +45,13 @@ function SectionHeader({
           : "bg-zinc-900/30 border border-white/5 hover:bg-zinc-800/40 hover:border-zinc-700/50 text-zinc-400"
       }`}
     >
-      <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-3">
         <span className={open ? "text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.6)]" : "text-zinc-500"}>
           {icon}
         </span>
-        <span className="font-black text-[11px] uppercase tracking-[0.2em]">{title}</span>
+        <span className="font-black text-sm uppercase tracking-wide">{title}</span>
         {count !== undefined && (
-          <span className={`text-[10px] font-black tracking-widest px-2.5 py-0.5 rounded-md ${
+          <span className={`text-[10px] font-black tracking-wider px-2.5 py-0.5 rounded-md ${
             open ? "bg-blue-500/20 text-blue-300 border border-blue-500/20" : "bg-zinc-800 border border-zinc-700/50 text-zinc-400"
           }`}>
             {count}
@@ -97,10 +97,10 @@ export function TechnicalPanel({ devPlan }: Props) {
             <Code2 className="h-7 w-7 text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
           </div>
           <div className="flex flex-col gap-0.5">
-            <h2 className="text-[20px] font-black text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 tracking-tight drop-shadow-sm">
+            <h2 className="text-[16px] font-black text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 tracking-tight drop-shadow-sm">
               Engineering Specs
             </h2>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">
+            <p className="text-[7px] font-bold uppercase tracking-[0.2em] text-zinc-500">
               {endpoints.length} Endpoints · {models.length} Models · {contracts.length} Contracts
             </p>
           </div>
@@ -124,7 +124,7 @@ export function TechnicalPanel({ devPlan }: Props) {
               {openSections.api && (
                 <div className="mt-3 space-y-3">
                   {endpoints.length === 0 ? (
-                    <p className="text-[12px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No endpoints defined.</p>
+                    <p className="text-[9px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No endpoints defined.</p>
                   ) : (
                     endpoints.map((ep, i) => (
                       <ApiEndpointCard key={i} endpoint={ep} />
@@ -146,7 +146,7 @@ export function TechnicalPanel({ devPlan }: Props) {
               {openSections.models && (
                 <div className="mt-3 space-y-3">
                   {models.length === 0 ? (
-                    <p className="text-[12px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No data models defined.</p>
+                    <p className="text-[9px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No data models defined.</p>
                   ) : (
                     models.map((m, i) => (
                       <DataModelCard key={i} model={m} />
@@ -168,16 +168,16 @@ export function TechnicalPanel({ devPlan }: Props) {
               {openSections.tasks && (
                 <div className="mt-3">
                   {tasks.length === 0 ? (
-                    <p className="text-[12px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No tasks defined.</p>
+                    <p className="text-[9px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No tasks defined.</p>
                   ) : (
                     <div className="overflow-x-auto rounded-xl border border-white/5 bg-zinc-900/30 shadow-sm">
                       <table className="w-full min-w-[520px] text-left">
                         <thead>
                           <tr className="border-b border-white/5 bg-zinc-900/60">
-                            <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">ID</th>
-                            <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">Title</th>
-                            <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">Category</th>
-                            <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">Stories</th>
+                            <th className="px-4 py-3 text-[7px] font-black uppercase tracking-widest text-zinc-500">ID</th>
+                            <th className="px-4 py-3 text-[7px] font-black uppercase tracking-widest text-zinc-500">Title</th>
+                            <th className="px-4 py-3 text-[7px] font-black uppercase tracking-widest text-zinc-500">Category</th>
+                            <th className="px-4 py-3 text-[7px] font-black uppercase tracking-widest text-zinc-500">Stories</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -186,18 +186,18 @@ export function TechnicalPanel({ devPlan }: Props) {
                               key={task.id}
                               className="border-b border-white/5 last:border-0 hover:bg-zinc-800/40 transition-colors"
                             >
-                              <td className="px-4 py-3 font-mono text-[11px] font-bold text-blue-400">
+                              <td className="px-4 py-3 font-mono text-[8px] font-bold text-blue-400">
                                 {task.id}
                               </td>
-                              <td className="px-4 py-3 text-[12px] font-bold text-zinc-200">
+                              <td className="px-4 py-3 text-[9px] font-bold text-zinc-200">
                                 {task.title}
                               </td>
                               <td className="px-4 py-3">
-                                <span className="rounded-md bg-zinc-800/80 px-2 py-0.5 text-[10px] font-black tracking-widest text-zinc-400 uppercase border border-white/5">
+                                <span className="rounded-md bg-zinc-800/80 px-2 py-0.5 text-[7px] font-black tracking-widest text-zinc-400 uppercase border border-white/5">
                                   {task.category}
                                 </span>
                               </td>
-                              <td className="px-4 py-3 font-mono text-[10px] text-zinc-500">
+                              <td className="px-4 py-3 font-mono text-[7px] text-zinc-500">
                                 {(task.story_ids ?? []).join(", ") || "—"}
                               </td>
                             </tr>
@@ -222,7 +222,7 @@ export function TechnicalPanel({ devPlan }: Props) {
               {openSections.nfr && (
                 <div className="mt-3">
                   {nfrs.length === 0 ? (
-                    <p className="text-[12px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No constraints defined.</p>
+                    <p className="text-[9px] font-medium text-zinc-600 py-3 uppercase tracking-widest text-center border-2 border-dashed border-white/5 rounded-xl bg-zinc-900/20">No constraints defined.</p>
                   ) : (
                     <NfrControlList controls={nfrs} />
                   )}
@@ -242,10 +242,10 @@ export function TechnicalPanel({ devPlan }: Props) {
               {openSections.deploy && (
                 <div className="mt-3 bg-zinc-900/40 rounded-xl border border-white/5 p-4 shadow-sm space-y-2">
                   {deployNotes.length === 0 ? (
-                    <p className="text-[12px] font-medium text-zinc-600 italic">No deployment notes.</p>
+                    <p className="text-[9px] font-medium text-zinc-600 italic">No deployment notes.</p>
                   ) : (
                     deployNotes.map((note: string, i: number) => (
-                      <div key={i} className="text-[12px] text-zinc-300 font-medium flex gap-2.5 leading-relaxed">
+                      <div key={i} className="text-[9px] text-zinc-300 font-medium flex gap-2.5 leading-relaxed">
                         <Rocket className="h-3.5 w-3.5 mt-0.5 shrink-0 text-amber-500 opacity-80" />
                         <span>{note}</span>
                       </div>
@@ -265,13 +265,13 @@ export function TechnicalPanel({ devPlan }: Props) {
                   <div className="p-1 rounded bg-blue-500/10 shadow-[0_0_8px_rgba(59,130,246,0.3)]">
                     <Info className="h-4 w-4" />
                   </div>
-                  <span className="text-[11px] font-black uppercase tracking-[0.2em]">
+                  <span className="text-[8px] font-black uppercase tracking-[0.2em]">
                     Briefing Notes
                   </span>
                 </div>
                 <div className="space-y-2.5">
                   {archNotes.map((note: string, i: number) => (
-                    <div key={i} className="tech-briefing-note flex gap-2.5 text-[12px] font-medium text-blue-200/80 leading-snug bg-zinc-900/60 p-3 rounded-lg border border-blue-500/10 shadow-inner">
+                    <div key={i} className="tech-briefing-note flex gap-2.5 text-[9px] font-medium text-blue-200/80 leading-snug bg-zinc-900/60 p-3 rounded-lg border border-blue-500/10 shadow-inner">
                       <span className="shrink-0 text-blue-500 font-bold">•</span>
                       <span>{note}</span>
                     </div>

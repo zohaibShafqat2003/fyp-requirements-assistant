@@ -45,7 +45,7 @@ export function NeoDock({ viewMode, onViewChange }: Props) {
                 isActive ? tab.color : "text-zinc-400 group-hover:text-zinc-200"
               }`}>
                 <Icon className="w-5 h-5" />
-                <span className={`text-[10px] font-bold tracking-wider uppercase transition-all ${
+                <span className={`text-[7px] font-bold tracking-wider uppercase transition-all ${
                   isActive ? "opacity-100" : "opacity-0 group-hover:opacity-80"
                 }`}>
                   {tab.label}

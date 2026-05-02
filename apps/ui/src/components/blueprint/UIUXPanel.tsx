@@ -68,7 +68,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
     for (const name of selectedNames) {
       const state = useStitchStore.getState().jobs[name];
       if (state?.status === "complete" && state.imgUrl) {
-        masterAnchorUrl = state.imgUrl;
+        masterAnchorUrl = state.imgUrl ?? undefined;
         break;
       }
     }
@@ -98,7 +98,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
 
           const completed = useStitchStore.getState().jobs[pioneer];
           if (completed?.status === "complete" && completed.imgUrl) {
-            masterAnchorUrl = completed.imgUrl;
+            masterAnchorUrl = completed.imgUrl ?? undefined;
             console.log(`[Stitch Bulk] Master Anchor established from pioneer ${pioneer}`);
           }
         } else {
@@ -118,7 +118,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
           const finished = Object.entries(useStitchStore.getState().jobs)
             .find(([name, state]) => selectedNames.includes(name) && state.status === "complete" && state.imgUrl);
           if (finished) {
-            masterAnchorUrl = finished[1].imgUrl;
+            masterAnchorUrl = finished[1].imgUrl ?? undefined;
             console.log(`[Stitch Bulk] Master Anchor established from ${finished[0]}`);
           }
         }
@@ -208,7 +208,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
               <Paintbrush className="h-5 w-5 text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
             </div>
             <div>
-              <h2 className="text-sm font-black text-white tracking-[0.1em] uppercase">Interface OS</h2>
+              <h2 className="text-[14px] font-black text-white tracking-[0.1em] uppercase">Interface OS</h2>
               <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mt-1">
                 {screens.length} Screens &middot; {uiContracts.length} Contracts
               </p>
@@ -276,7 +276,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
           <div className="px-4 py-5 space-y-1">
             <div className="px-3 mb-3 flex items-center gap-2.5">
               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
-              <span className="text-[9px] font-black uppercase tracking-[0.25em] text-emerald-500/70">Architecture</span>
+              <span className="text-[10px] font-black uppercase tracking-[0.25em] text-emerald-500/70">Architecture</span>
             </div>
             
             <NavButton 
@@ -311,7 +311,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
           <div className="px-4 py-4 space-y-1">
             <div className="px-3 mb-3 flex items-center gap-2.5">
               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
-              <span className="text-[9px] font-black uppercase tracking-[0.25em] text-emerald-500/70">Screen Index</span>
+              <span className="text-[10px] font-black uppercase tracking-[0.25em] text-emerald-500/70">Screen Index</span>
             </div>
             
             {filteredScreens.map(screen => (
@@ -369,10 +369,10 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                     <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
                       <Map className="w-4 h-4 text-emerald-400" />
                     </div>
-                    <span className="text-[10px] font-black uppercase tracking-[0.3em] text-emerald-500">Information Map</span>
+                    <span className="text-[7px] font-black uppercase tracking-[0.3em] text-emerald-500">Information Map</span>
                   </div>
-                  <h1 className="text-[28px] sm:text-[34px] lg:text-[42px] font-black text-white tracking-tighter leading-none mb-4">Information Architecture</h1>
-                  <p className="text-zinc-500 text-sm font-medium max-w-2xl leading-relaxed">Hierarchical structure and navigation flow defining the core system accessibility and content relationship mapping.</p>
+                  <h1 className="text-[24px] sm:text-[34px] lg:text-[42px] font-black text-white tracking-tighter leading-none mb-4">Information Architecture</h1>
+                  <p className="text-zinc-500 text-[10px] font-medium max-w-2xl leading-relaxed">Hierarchical structure and navigation flow defining the core system accessibility and content relationship mapping.</p>
                 </div>
                 <InfoArchitecture ia={ia} />
               </motion.div>
@@ -391,10 +391,10 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                     <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
                       <Palette className="w-4 h-4 text-emerald-400" />
                     </div>
-                    <span className="text-[10px] font-black uppercase tracking-[0.3em] text-emerald-500">Visual Core</span>
+                    <span className="text-[7px] font-black uppercase tracking-[0.3em] text-emerald-500">Visual Core</span>
                   </div>
-                  <h1 className="text-[28px] sm:text-[34px] lg:text-[42px] font-black text-white tracking-tighter leading-none mb-4">Design Language</h1>
-                  <p className="text-zinc-500 text-sm font-medium max-w-2xl leading-relaxed">Typography scales, color distributions, and spatial tokens defining the system's aesthetic integrity and UX guidelines.</p>
+                  <h1 className="text-[24px] sm:text-[34px] lg:text-[42px] font-black text-white tracking-tighter leading-none mb-4">Design Language</h1>
+                  <p className="text-zinc-500 text-[10px] font-medium max-w-2xl leading-relaxed">Typography scales, color distributions, and spatial tokens defining the system's aesthetic integrity and UX guidelines.</p>
                 </div>
                 {tokens && <DesignTokens tokens={tokens} />}
               </motion.div>
@@ -418,7 +418,7 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                 {uiContracts.filter(c => c.screen_name === activeScreen.name).length > 0 && (
                   <div className="mt-12 space-y-6">
                     <div className="flex items-center justify-between px-1">
-                      <h3 className="text-[11px] font-black uppercase tracking-[0.3em] text-zinc-500 flex items-center gap-3">
+                      <h3 className="text-[8px] font-black uppercase tracking-[0.3em] text-zinc-500 flex items-center gap-3">
                         <FileCode2 className="w-4 h-4 text-emerald-500 drop-shadow-[0_0_8px_rgba(16,185,129,0.3)]" />
                         Screen Implementation Contracts
                       </h3>
@@ -453,17 +453,17 @@ export function UIUXPanel({ uiuxPack, data, apiBase }: UIUXPanelProps) {
                     <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
                       <AlertTriangle className="w-4 h-4 text-amber-500" />
                     </div>
-                    <span className="text-[10px] font-black uppercase tracking-[0.3em] text-amber-500">Stability Report</span>
+                    <span className="text-[7px] font-black uppercase tracking-[0.3em] text-amber-500">Stability Report</span>
                   </div>
-                  <h1 className="text-[28px] sm:text-[34px] lg:text-[42px] font-black text-white tracking-tighter leading-none mb-4">Design Risks & Edge Cases</h1>
-                  <p className="text-zinc-500 text-sm font-medium max-w-2xl leading-relaxed">Critical interface vulnerabilities and complex interaction states requiring enhanced engineering focus.</p>
+                  <h1 className="text-[24px] sm:text-[34px] lg:text-[42px] font-black text-white tracking-tighter leading-none mb-4">Design Risks & Edge Cases</h1>
+                  <p className="text-zinc-500 text-[10px] font-medium max-w-2xl leading-relaxed">Critical interface vulnerabilities and complex interaction states requiring enhanced engineering focus.</p>
                 </div>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {risks.map((risk, i) => (
                     <div key={i} className="flex gap-5 group p-6 rounded-2xl border border-amber-500/10 bg-amber-500/[0.03] hover:bg-amber-500/5 transition-all duration-500 shadow-xl ring-1 ring-white/5">
-                      <div className="shrink-0 w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-[13px] font-black text-amber-500">!</div>
-                      <p className="text-[15px] font-bold text-zinc-300 leading-relaxed group-hover:text-amber-100 transition-colors uppercase tracking-tight">{risk}</p>
+                      <div className="shrink-0 w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-[10px] font-black text-amber-500">!</div>
+                      <p className="text-[13px] font-bold text-zinc-300 leading-relaxed group-hover:text-amber-100 transition-colors uppercase tracking-tight">{risk}</p>
                     </div>
                   ))}
                 </div>

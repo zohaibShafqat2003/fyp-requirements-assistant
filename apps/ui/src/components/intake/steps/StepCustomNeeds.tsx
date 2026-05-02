@@ -125,7 +125,7 @@ export function StepCustomNeeds({ data, onChange }: Props) {
 
                 {(data.intents.length > 0 || data.intent_mode === "manual") && (
                     <div className="space-y-2 mt-3">
-                        <div className="grid grid-cols-12 gap-2 text-xs px-1 mb-1" style={{ color: "var(--text-4)" }}>
+                        <div className="grid grid-cols-12 gap-2 text-sm px-1 mb-1" style={{ color: "var(--text-4)" }}>
                             <span className="col-span-3">Type</span>
                             <span className="col-span-5">Description</span>
                             <span className="col-span-2">Priority</span>
@@ -136,20 +136,20 @@ export function StepCustomNeeds({ data, onChange }: Props) {
                             <div key={idx} className="grid grid-cols-12 gap-2 items-center rounded-lg p-2 border"
                                 style={{ backgroundColor: "var(--chip)", borderColor: "var(--border)" }}>
                                 <select
-                                    className="col-span-3 rounded border px-2 py-1.5 text-xs"
+                                    className="col-span-3 rounded border px-2 py-1.5 text-sm"
                                     value={intent.type}
                                     onChange={e => updateIntent(idx, "type", e.target.value)}
                                 >
                                     {INTENT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                                 </select>
                                 <input
-                                    className="col-span-5 rounded border px-2 py-1.5 text-xs"
+                                    className="col-span-5 rounded border px-2 py-1.5 text-sm"
                                     value={intent.text}
                                     onChange={e => updateIntent(idx, "text", e.target.value)}
                                     placeholder="Describe the need"
                                 />
                                 <select
-                                    className="col-span-2 rounded border px-2 py-1.5 text-xs"
+                                    className="col-span-2 rounded border px-2 py-1.5 text-sm"
                                     value={intent.priority}
                                     onChange={e => updateIntent(idx, "priority", e.target.value)}
                                 >
@@ -158,7 +158,7 @@ export function StepCustomNeeds({ data, onChange }: Props) {
                                     <option value="low">Low</option>
                                 </select>
                                 <select
-                                    className="col-span-1 rounded border px-1.5 py-1.5 text-xs"
+                                    className="col-span-1 rounded border px-1.5 py-1.5 text-sm"
                                     value={intent.uncertainty}
                                     onChange={e => updateIntent(idx, "uncertainty", e.target.value)}
                                 >
@@ -174,7 +174,7 @@ export function StepCustomNeeds({ data, onChange }: Props) {
                         ))}
                         {data.intent_mode === "manual" && (
                             <button type="button" onClick={addManualIntent}
-                                className="text-xs mt-1 transition-colors" style={{ color: "var(--accent)" }}>
+                                className="text-sm mt-1 transition-colors" style={{ color: "var(--accent)" }}>
                                 + Add intent manually
                             </button>
                         )}

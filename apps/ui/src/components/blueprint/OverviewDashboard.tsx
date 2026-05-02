@@ -90,7 +90,7 @@ function CopyableRunId({ runId }: { runId: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       }}
-      className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer bg-zinc-900/40 border border-zinc-800/60 px-2 py-1 rounded-md group"
+      className="flex items-center gap-1.5 text-[8px] font-mono text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer bg-zinc-900/40 border border-zinc-800/60 px-2 py-1 rounded-md group"
       title="Click to copy full Run ID"
     >
       <span>Run</span>
@@ -119,7 +119,7 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
   const domainValue = (data.meta.domain ?? briefDomain ?? briefDomainHint ?? "").toLowerCase();
   const domain        = domainValue || "Generic";
   const domainConfig  = getDomainConfig(domainValue || undefined);
-  const domainLabel   = domainConfig ? `${domainConfig.emoji} ${domainConfig.label}` : domain.toUpperCase();
+  const domainLabel   = domainConfig ? domainConfig.label : domain.toUpperCase();
   const iters         = data.iterNo;
   
   const projectTitle = (data.brief?.title as string | undefined) ?? (data.meta.domain ? `${data.meta.domain} System` : "Blueprint Command Center");
@@ -172,16 +172,16 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
               <div>
                 <div className="flex items-center gap-2.5 mb-3.5">
                   <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-500/10 border border-blue-500/20">
-                    <span className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400">AIMARES</span>
+                    <span className="text-[7px] font-black uppercase tracking-[0.2em] text-blue-400">AIMARES</span>
                   </div>
                   <span className="text-zinc-700 font-black">&rsaquo;</span>
-                  <span className="text-[11px] font-black uppercase tracking-[0.2em] text-zinc-400">{domainLabel}</span>
+                  <span className="text-[8px] font-black uppercase tracking-[0.2em] text-zinc-400">{domainLabel}</span>
                 </div>
                 {/* Title */}
-                <h2 className="text-[32px] font-black text-white tracking-tight leading-none drop-shadow-sm">
+                <h2 className="text-[26px] font-black text-white tracking-tight leading-none drop-shadow-sm">
                   {projectTitle}
                 </h2>
-                <p className="text-[14px] text-zinc-500 mt-2.5 flex items-center gap-1.5">
+                <p className="text-[12px] text-zinc-500 mt-2.5 flex items-center gap-1.5">
                   <Sparkles className="w-3 h-3 text-blue-500" />
                   <span className="text-blue-400 font-bold">
                     {iters} iteration{iters !== 1 ? "s" : ""}
@@ -192,7 +192,7 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
 
               {/* Right: status â€” generation badge only, no duplicate health label */}
               <div className="flex flex-col items-end gap-2 shrink-0">
-                <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-bold px-3 py-1.5 rounded-full">
+                <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[8px] font-bold px-3 py-1.5 rounded-full">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                   Generation Complete
                 </div>
@@ -221,13 +221,13 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
                 
                 {/* Top row */}
                 <div className="flex items-start justify-between gap-1 relative z-10 w-full">
-                  <span className="text-[11px] font-black uppercase tracking-[0.15em] text-zinc-400 leading-tight group-hover:text-zinc-200 transition-colors">{m.label}</span>
+                  <span className="text-[8px] font-black uppercase tracking-[0.15em] text-zinc-400 leading-tight group-hover:text-zinc-200 transition-colors">{m.label}</span>
                   <div className="relative">
                      <Icon className={`w-4.5 h-4.5 shrink-0 transition-transform duration-300 group-hover:scale-110 drop-shadow-md ${m.iconColor}`} />
                   </div>
                 </div>
                 {/* Value - Animated CountUp */}
-                <div className="relative z-10 text-[40px] font-black text-transparent bg-clip-text bg-gradient-to-b from-white to-zinc-400 tracking-tight tabular-nums leading-none">
+                <div className="relative z-10 text-[34px] font-black text-transparent bg-clip-text bg-gradient-to-b from-white to-zinc-400 tracking-tight tabular-nums leading-none">
                   <AnimatedNumber value={m.value} />
                 </div>
               </motion.button>
@@ -246,9 +246,9 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
                 <div className="w-6 h-6 rounded-lg bg-zinc-800 border border-zinc-700/50 flex items-center justify-center">
                   <BarChart3 className="w-3.5 h-3.5 text-zinc-500" />
                 </div>
-                <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">Quality Score</span>
+                <span className="text-[7px] font-black uppercase tracking-[0.18em] text-zinc-500">Quality Score</span>
               </div>
-              <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${healthStatus.bg} ${healthStatus.color}`}>
+              <span className={`text-[7px] font-black px-2 py-0.5 rounded-full border ${healthStatus.bg} ${healthStatus.color}`}>
                 {healthStatus.label}
               </span>
             </div>
@@ -272,14 +272,14 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
                 <div className="w-2.5 h-2.5 rounded-full bg-amber-500/70" />
                 <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/70" />
               </div>
-              <span className="text-[9px] font-mono text-zinc-600 uppercase tracking-[0.2em] font-bold">Pipeline Execution Log</span>
+              <span className="text-[7px] font-mono text-zinc-600 uppercase tracking-[0.2em] font-bold">Pipeline Execution Log</span>
               <div className="w-12" />
             </div>
 
             {/* Terminal body */}
             <div className="flex-1 p-5 space-y-5">
               {/* Log lines */}
-              <div className="font-mono text-[13px] leading-relaxed border-l-2 border-blue-400/25 pl-3 space-y-1">
+              <div className="font-mono text-[10px] leading-relaxed border-l-2 border-blue-400/25 pl-3 space-y-1">
                 <div>
                   <span className="text-blue-400/80">&rsaquo;</span>
                   <span className="text-zinc-500"> Blueprint engine generated specification in </span>
@@ -307,9 +307,9 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
                         <div className="p-1 rounded-md bg-white/5 border border-white/10">
                           <Icon2 className="w-3.5 h-3.5 text-zinc-400" />
                         </div>
-                        <span className="text-[9px] font-black uppercase tracking-[0.15em] text-zinc-500">{s.label}</span>
+                        <span className="text-[7px] font-black uppercase tracking-[0.15em] text-zinc-500">{s.label}</span>
                       </div>
-                      <div className={`flex items-center gap-1.5 text-[15px] font-black tracking-tight ${s.color}`}>
+                      <div className={`flex items-center gap-1.5 text-[13px] font-black tracking-tight ${s.color}`}>
                         {s.pulse && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />}
                         {s.val}
                       </div>
@@ -320,7 +320,7 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
 
               {/* Deliverable distribution bar */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-[9px]">
+                <div className="flex items-center justify-between text-[7px]">
                   <span className="text-zinc-700 font-mono uppercase tracking-[0.2em]">Deliverable Index</span>
                   <span className="text-zinc-600 font-mono">{(storyCount + screenCount + apiCount).toLocaleString()} specs</span>
                 </div>
@@ -350,7 +350,7 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
                   ].map(l => (
                     <div key={l.label} className="flex items-center gap-1.5">
                       <span className={`w-1.5 h-1.5 rounded-full ${l.color}`} />
-                      <span className="text-[9px] text-zinc-600 font-mono">{l.label} ({l.count})</span>
+                      <span className="text-[7px] text-zinc-600 font-mono">{l.label} ({l.count})</span>
                     </div>
                   ))}
                 </div>
@@ -366,7 +366,7 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
             <div className="w-1/3 h-12 bg-blue-500/10 blur-3xl rounded-full" />
           </div>
           <div className="flex-1 h-px bg-gradient-to-r from-transparent via-zinc-800/80 to-transparent" />
-          <div className="relative z-10 bg-blue-500/10 border border-blue-500/20 text-blue-400 px-5 py-1.5 rounded-full text-[10px] tracking-[0.25em] font-black uppercase shadow-[0_0_15px_rgba(59,130,246,0.15)] ring-1 ring-blue-500/10">
+          <div className="relative z-10 bg-blue-500/10 border border-blue-500/20 text-blue-400 px-5 py-1.5 rounded-full text-[7px] tracking-[0.25em] font-black uppercase shadow-[0_0_15px_rgba(59,130,246,0.15)] ring-1 ring-blue-500/10">
             Detailed Breakdown
           </div>
           <div className="flex-1 h-px bg-gradient-to-r from-transparent via-zinc-800/80 to-transparent" />
@@ -381,8 +381,8 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
               <div className="w-8 h-8 rounded-xl bg-emerald-400/10 border border-emerald-400/20 flex items-center justify-center shadow-[inset_0_1px_0_rgba(52,211,153,0.2)]">
                 <TrendingUp className="w-4 h-4 text-emerald-400" />
               </div>
-              <h4 className="text-[12px] font-black text-zinc-100 uppercase tracking-[0.15em]">User Journeys</h4>
-              <span className="ml-auto text-[10px] text-emerald-300 font-bold bg-emerald-400/10 border border-emerald-400/20 px-2 py-0.5 rounded-md shadow-sm">{journeys.length}</span>
+              <h4 className="text-[9px] font-black text-zinc-100 uppercase tracking-[0.15em]">User Journeys</h4>
+              <span className="ml-auto text-[7px] text-emerald-300 font-bold bg-emerald-400/10 border border-emerald-400/20 px-2 py-0.5 rounded-md shadow-sm">{journeys.length}</span>
             </div>
 
             <div className="space-y-2">
@@ -391,7 +391,7 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
                   <div className="w-5 h-5 rounded-full bg-emerald-500/10 flex items-center justify-center group-hover:bg-emerald-500/20 transition-colors">
                     <ArrowRight className="w-3 h-3 text-emerald-500/50 group-hover:text-emerald-400 transition-colors shrink-0" />
                   </div>
-                  <span className="text-[12px] text-zinc-400 group-hover:text-zinc-100 font-medium transition-colors capitalize truncate drop-shadow-sm">
+                  <span className="text-[9px] text-zinc-400 group-hover:text-zinc-100 font-medium transition-colors capitalize truncate drop-shadow-sm">
                     {j?.replace(/_/g, " ")}
                   </span>
                 </div>
@@ -401,7 +401,7 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
             {journeys.length > 5 && (
               <button
                 onClick={() => setJourneysExpanded(e => !e)}
-                className="mt-4 w-full flex items-center justify-center gap-1.5 text-[11px] font-bold text-emerald-400/80 hover:text-emerald-300 transition-colors py-2 rounded-xl border border-dashed border-emerald-500/20 hover:border-emerald-500/40 hover:bg-emerald-400/5"
+                className="mt-4 w-full flex items-center justify-center gap-1.5 text-[8px] font-bold text-emerald-400/80 hover:text-emerald-300 transition-colors py-2 rounded-xl border border-dashed border-emerald-500/20 hover:border-emerald-500/40 hover:bg-emerald-400/5"
               >
                 {journeysExpanded
                   ? <><ChevronUp className="w-3 h-3" /> Collapse</>
@@ -417,8 +417,8 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
               <div className="w-8 h-8 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center shadow-[inset_0_1px_0_rgba(45,212,191,0.2)]">
                 <Network className="w-4 h-4 text-teal-400" />
               </div>
-              <h4 className="text-[12px] font-black text-zinc-100 uppercase tracking-[0.15em]">Personas</h4>
-              <span className="ml-auto text-[10px] text-teal-400 font-bold bg-teal-500/10 border border-teal-500/20 px-2 py-0.5 rounded-md shadow-sm">{personas.length}</span>
+              <h4 className="text-[9px] font-black text-zinc-100 uppercase tracking-[0.15em]">Personas</h4>
+              <span className="ml-auto text-[7px] text-teal-400 font-bold bg-teal-500/10 border border-teal-500/20 px-2 py-0.5 rounded-md shadow-sm">{personas.length}</span>
             </div>
 
             <div className="flex flex-wrap gap-3">
@@ -432,13 +432,13 @@ export function OverviewDashboard({ data, onSelectModule }: Props) {
                 return (
                   <div key={p} className="flex items-center gap-2.5 px-3 py-2 rounded-full bg-zinc-950/60 border border-white/5 hover:border-teal-500/30 hover:bg-zinc-800/80 transition-all shadow-sm cursor-default group">
                     <div className={`w-6 h-6 rounded-full bg-gradient-to-br ${gradClass} flex items-center justify-center shrink-0 ring-2 ring-zinc-900 group-hover:ring-teal-500/30 transition-all`}>
-                      <span className="text-[9px] font-black text-white drop-shadow-md">{initials}</span>
+                      <span className="text-[7px] font-black text-white drop-shadow-md">{initials}</span>
                     </div>
-                    <span className="text-[12px] font-medium text-zinc-300 group-hover:text-white transition-colors whitespace-nowrap pr-2">{p}</span>
+                    <span className="text-[9px] font-medium text-zinc-300 group-hover:text-white transition-colors whitespace-nowrap pr-2">{p}</span>
                   </div>
                 );
               })}
-              {personas.length === 0 && <p className="text-[12px] text-zinc-500 italic">No personas extracted</p>}
+              {personas.length === 0 && <p className="text-[9px] text-zinc-500 italic">No personas extracted</p>}
             </div>
           </div>
 

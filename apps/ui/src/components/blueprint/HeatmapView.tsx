@@ -65,7 +65,7 @@ export function HeatmapView({ stories, qualityReport }: HeatmapViewProps) {
   if (stories.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-zinc-500 bg-zinc-950">
-        <p className="text-[12px] font-black uppercase tracking-widest text-zinc-600">No stories mapped to board</p>
+        <p className="text-[9px] font-black uppercase tracking-widest text-zinc-600">No stories mapped to board</p>
       </div>
     );
   }
@@ -74,11 +74,11 @@ export function HeatmapView({ stories, qualityReport }: HeatmapViewProps) {
     <div className="h-full overflow-y-auto p-8 bg-zinc-950">
       {/* Header & Legend */}
       <div className="mb-8 flex flex-col gap-4">
-        <h2 className="text-[13px] font-black uppercase tracking-[0.1em] text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400">
+        <h2 className="text-[10px] font-black uppercase tracking-[0.1em] text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400">
           Quality Control Heatmap
         </h2>
         <div className="flex items-center gap-3 flex-wrap bg-zinc-900/30 border border-white/5 px-4 py-2.5 rounded-xl w-fit backdrop-blur-xl">
-          <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500 border-r border-zinc-800 pr-3 mr-1">Tolerances</span>
+          <span className="text-[7px] font-black uppercase tracking-widest text-zinc-500 border-r border-zinc-800 pr-3 mr-1">Tolerances</span>
           {[
             { label: "Excellent (≥85%)", ratio: 0.9 },
             { label: "Good (≥70%)",      ratio: 0.75 },
@@ -87,7 +87,7 @@ export function HeatmapView({ stories, qualityReport }: HeatmapViewProps) {
             { label: "Poor (<40%)",      ratio: 0.2 },
             { label: "No data",          ratio: null },
           ].map(({ label, ratio }) => (
-            <span key={label} className="inline-flex items-center gap-1.5 text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+            <span key={label} className="inline-flex items-center gap-1.5 text-[7px] font-bold text-zinc-400 uppercase tracking-wider">
               <span className={`inline-block h-2 w-2 rounded-full ${heatDot(ratio)}`} />
               {label}
             </span>
@@ -112,7 +112,7 @@ export function HeatmapView({ stories, qualityReport }: HeatmapViewProps) {
             >
               <div className="flex items-center justify-between mb-2">
                 {/* ID badge */}
-                <p className="font-mono text-[10px] font-black tracking-widest uppercase bg-zinc-950/40 px-2 py-0.5 rounded-md border border-white/5 text-zinc-300 group-hover:text-white transition-colors">
+                <p className="font-mono text-[7px] font-black tracking-widest uppercase bg-zinc-950/40 px-2 py-0.5 rounded-md border border-white/5 text-zinc-300 group-hover:text-white transition-colors">
                   {story.id}
                 </p>
                 {/* Indicator dot */}
@@ -120,20 +120,20 @@ export function HeatmapView({ stories, qualityReport }: HeatmapViewProps) {
               </div>
 
               {/* Title or story snippet */}
-              <p className="text-[12px] font-bold text-zinc-400 leading-snug line-clamp-2 group-hover:text-zinc-200 transition-colors">
+              <p className="text-[9px] font-bold text-zinc-400 leading-snug line-clamp-2 group-hover:text-zinc-200 transition-colors">
                 {story.title ?? story.story}
               </p>
 
               {/* Score pill & Journey */}
               <div className="mt-3 flex items-center justify-between border-t border-white/5 pt-3">
                 {pct !== null ? (
-                  <span className={`text-[11px] font-black uppercase tracking-wider ${heatText(ratio)}`}>
+                  <span className={`text-[8px] font-black uppercase tracking-wider ${heatText(ratio)}`}>
                     {pct}% MATCH
                   </span>
                 ) : (
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-600">—</span>
+                  <span className="text-[7px] font-bold uppercase tracking-wider text-zinc-600">—</span>
                 )}
-                <p className="text-[9px] font-bold uppercase tracking-widest text-zinc-500 truncate max-w-[80px]" title={story.journey}>
+                <p className="text-[7px] font-bold uppercase tracking-widest text-zinc-500 truncate max-w-[80px]" title={story.journey}>
                   {story.journey?.replace(/_/g, " ")}
                 </p>
               </div>

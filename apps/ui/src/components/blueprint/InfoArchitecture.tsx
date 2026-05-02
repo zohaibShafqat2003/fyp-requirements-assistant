@@ -16,7 +16,7 @@ export function InfoArchitecture({ ia }: InfoArchitectureProps) {
       <div className="space-y-6">
         <div className="flex items-center gap-3 px-1">
           <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,1)]" />
-          <h3 className="text-[11px] font-black text-zinc-500 uppercase tracking-[0.3em]">Hierarchical Segmentation</h3>
+          <h3 className="text-[8px] font-black text-zinc-500 uppercase tracking-[0.3em]">Hierarchical Segmentation</h3>
           <div className="h-px flex-1 bg-white/5 ml-4" />
         </div>
 
@@ -31,14 +31,14 @@ export function InfoArchitecture({ ia }: InfoArchitectureProps) {
               </div>
               
               <div className="flex items-center gap-4 mb-4">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-[11px] font-black text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.1)] group-hover:scale-110 group-hover:bg-emerald-500/20 transition-all">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-[8px] font-black text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.1)] group-hover:scale-110 group-hover:bg-emerald-500/20 transition-all">
                   {String(i + 1).padStart(2, "0")}
                 </div>
-                <h4 className="text-[14px] font-black text-zinc-100 uppercase tracking-widest">{section.name}</h4>
+                <h4 className="text-[12px] font-black text-zinc-100 uppercase tracking-widest">{section.name}</h4>
               </div>
               
               {section.purpose && (
-                <p className="text-[12px] font-bold text-zinc-500 leading-relaxed uppercase tracking-tight group-hover:text-zinc-400 transition-colors">
+                <p className="text-[9px] font-bold text-zinc-500 leading-relaxed uppercase tracking-tight group-hover:text-zinc-400 transition-colors">
                   {section.purpose}
                 </p>
               )}
@@ -52,7 +52,7 @@ export function InfoArchitecture({ ia }: InfoArchitectureProps) {
         <div className="space-y-6">
           <div className="flex items-center gap-3 px-1">
             <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,1)]" />
-            <h3 className="text-[11px] font-black text-zinc-500 uppercase tracking-[0.3em]">Access Path Blueprint</h3>
+            <h3 className="text-[8px] font-black text-zinc-500 uppercase tracking-[0.3em]">Access Path Blueprint</h3>
             <div className="h-px flex-1 bg-white/5 ml-4" />
           </div>
 
@@ -66,7 +66,7 @@ export function InfoArchitecture({ ia }: InfoArchitectureProps) {
               <div key={item + i} className="flex items-center gap-4 group">
                 <div className="relative">
                   <div className="px-5 py-2.5 rounded-xl border border-white/10 bg-zinc-900 shadow-2xl group-hover:border-emerald-500/40 group-hover:shadow-[0_0_20px_rgba(16,185,129,0.15)] transition-all duration-300">
-                    <span className="text-[12px] font-black text-zinc-200 uppercase tracking-[0.1em] group-hover:text-white transition-colors">{item}</span>
+                    <span className="text-[9px] font-black text-zinc-200 uppercase tracking-[0.1em] group-hover:text-white transition-colors">{item}</span>
                   </div>
                 </div>
                 {i < navigation.length - 1 && (

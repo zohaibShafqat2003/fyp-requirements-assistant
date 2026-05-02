@@ -35,7 +35,7 @@ const GROUP_MAP: Record<string, GroupKey> = {
   checksums_txt:       "system",
 };
 
-const GROUP_META: Record<GroupKey, { label: string; description: string; Icon: React.ElementType; color: string }> = {
+const GROUP_META: Record<GroupKey, { label: string; description: string; Icon: any; color: string }> = {
   documents: {
     label: "Deliverable Documents",
     description: "Human-readable output files for stakeholders",

@@ -8,7 +8,7 @@ function DecisionBadge({ decision }: { decision: string }) {
   const lower = decision.toLowerCase();
   if (lower === "pass" || lower.includes("compose")) {
     return (
-      <span className="flex items-center gap-1 rounded px-2 py-0.5 text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+      <span className="flex items-center gap-1 rounded px-2 py-0.5 text-[8px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
         <CheckCircle2 className="h-3 w-3" />
         {decision}
       </span>
@@ -16,14 +16,14 @@ function DecisionBadge({ decision }: { decision: string }) {
   }
   if (lower === "loop") {
     return (
-      <span className="flex items-center gap-1 rounded px-2 py-0.5 text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+      <span className="flex items-center gap-1 rounded px-2 py-0.5 text-[8px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
         <RefreshCw className="h-3 w-3" />
         loop
       </span>
     );
   }
   return (
-    <span className="flex items-center gap-1 rounded px-2 py-0.5 text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+    <span className="flex items-center gap-1 rounded px-2 py-0.5 text-[8px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
       <Wrench className="h-3 w-3" />
       {decision}
     </span>
@@ -52,12 +52,12 @@ function ScoreArrow({
       : "text-slate-400";
 
   return (
-    <div className="flex items-center gap-1.5 text-xs font-mono">
+    <div className="flex items-center gap-1.5 text-[8px] font-mono">
       <span className="text-slate-400">{fmt(prev)}</span>
       <ArrowRight className="h-3 w-3 text-slate-600" />
       <span className="text-slate-200 font-bold">{fmt(curr)}</span>
       {delta !== null && (
-        <span className={`${deltaColor} text-xs`}>
+        <span className={`${deltaColor} text-[8px]`}>
           ({delta > 0 ? "+" : ""}
           {Math.round(delta * 100)}%)
         </span>
@@ -69,7 +69,7 @@ function ScoreArrow({
 export function LoopTimeline({ records }: { records: LoopRecord[] }) {
   if (!records?.length) {
     return (
-      <p className="text-xs text-slate-500 italic">No loop history recorded.</p>
+      <p className="text-[8px] text-slate-500 italic">No loop history recorded.</p>
     );
   }
 
@@ -84,7 +84,7 @@ export function LoopTimeline({ records }: { records: LoopRecord[] }) {
         <div key={i} className="flex gap-3">
           {/* Iteration circle */}
           <div className="loop-timeline-dot shrink-0 h-8 w-8 rounded-full border-2 border-slate-600 bg-slate-800 flex items-center justify-center z-10">
-            <span className="text-xs font-bold text-slate-300">{rec.iter_no}</span>
+            <span className="text-[8px] font-bold text-slate-300">{rec.iter_no}</span>
           </div>
 
           {/* Content card */}
@@ -98,12 +98,12 @@ export function LoopTimeline({ records }: { records: LoopRecord[] }) {
               />
             </div>
             {rec.guard && (
-              <p className="loop-timeline-guard text-xs font-mono text-slate-500">
+              <p className="loop-timeline-guard text-[8px] font-mono text-slate-500">
                 guard: <span className="text-slate-400">{rec.guard}</span>
               </p>
             )}
             {rec.reason && (
-              <p className="loop-timeline-reason text-xs text-slate-400 leading-relaxed">{rec.reason}</p>
+              <p className="loop-timeline-reason text-[8px] text-slate-400 leading-relaxed">{rec.reason}</p>
             )}
           </div>
         </div>

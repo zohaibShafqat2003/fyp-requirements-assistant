@@ -16,6 +16,7 @@ import {
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Line, Stars } from "@react-three/drei";
 import "@xyflow/react/dist/style.css";
+import { useTheme } from "@/components/ThemeProvider";
 
 import type { Node } from "@xyflow/react";
 import type { BlueprintData, Story, ScreenSpec, ApiEndpoint, DataModelEntity, NfrControl } from "@/types/blueprint";
@@ -25,7 +26,7 @@ import { buildCoverageUniverse, type UniverseStoryInput } from "@/lib/buildCover
 import { TraceNodeComponent } from "./nodes/TraceNode";
 
 // ── View modes ────────────────────────────────────────────────────────────────
-type TraceView = "chain" | "coverage" | "graph" | "universe";
+type TraceView = "chain" | "graph";
 
 // ── Story trace: all artifacts linked to a single story ───────────────────────
 interface StoryTrace {
@@ -162,21 +163,23 @@ function ArtifactCard({
   color: string; icon: string; type: string;
   title: string; sub?: string; tags?: string[]; badge?: string;
 }) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   return (
-    <div className={`rounded-xl border ${color} bg-zinc-900/60 backdrop-blur-md px-3.5 py-3 min-w-[180px] max-w-[220px] shrink-0`}>
+    <div className={`rounded-xl border ${color} ${isLight ? "bg-white/90" : "bg-zinc-900/60"} backdrop-blur-md px-3.5 py-3 min-w-[180px] max-w-[220px] shrink-0`}>
       <div className="flex items-center gap-1.5 mb-1.5">
-        <span className="text-sm">{icon}</span>
-        <span className="text-[9px] font-black uppercase tracking-widest text-zinc-500">{type}</span>
+        <span className="text-[10px]">{icon}</span>
+        <span className={`text-[7px] font-black uppercase tracking-widest ${isLight ? "text-slate-500" : "text-zinc-500"}`}>{type}</span>
         {badge && (
-          <span className="ml-auto text-[8px] font-mono font-bold text-zinc-600 border border-white/5 px-1.5 py-0.5 rounded-sm bg-zinc-950/50 truncate max-w-[80px]" title={badge}>{badge}</span>
+          <span className={`ml-auto text-[7px] font-mono font-bold border px-1.5 py-0.5 rounded-sm truncate max-w-[80px] ${isLight ? "text-slate-600 border-slate-200 bg-slate-50" : "text-zinc-600 border-white/5 bg-zinc-950/50"}`} title={badge}>{badge}</span>
         )}
       </div>
-      <p className="text-xs font-bold text-zinc-200 leading-snug line-clamp-2" title={title}>{title}</p>
-      {sub && <p className="text-[10px] text-zinc-500 font-medium mt-0.5 truncate">{sub}</p>}
+      <p className={`text-[8px] font-bold leading-snug line-clamp-2 ${isLight ? "text-slate-900" : "text-zinc-200"}`} title={title}>{title}</p>
+      {sub && <p className={`text-[7px] font-medium mt-0.5 truncate ${isLight ? "text-slate-500" : "text-zinc-500"}`}>{sub}</p>}
       {tags.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-2">
           {tags.slice(0, 3).map(t => (
-            <span key={t} className="text-[9px] bg-zinc-800 border border-white/5 text-zinc-400 font-bold px-1.5 py-0.5 rounded-sm uppercase tracking-wider shadow-sm">{t}</span>
+            <span key={t} className={`text-[7px] border font-bold px-1.5 py-0.5 rounded-sm uppercase tracking-wider shadow-sm ${isLight ? "bg-slate-100 border-slate-200 text-slate-500" : "bg-zinc-800 border-white/5 text-zinc-400"}`}>{t}</span>
           ))}
         </div>
       )}
@@ -187,12 +190,14 @@ function ArtifactCard({
 // ── Coverage badge ────────────────────────────────────────────────────────────
 function CovBadge({ ok, label }: { ok: boolean; label: string }) {
   return ok
-    ? <span className="text-[9px] bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md shadow-[inset_0_1px_0_rgba(52,211,153,0.2)]">{label}</span>
-    : <span className="text-[9px] bg-zinc-800 border border-white/5 text-zinc-600 px-1.5 py-0.5 rounded-md font-black">—</span>;
+    ? <span className="text-[7px] bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md shadow-[inset_0_1px_0_rgba(52,211,153,0.2)]">{label}</span>
+    : <span className="text-[7px] bg-zinc-800 border border-white/5 text-zinc-600 px-1.5 py-0.5 rounded-md font-black">—</span>;
 }
 
 // ── Chain right panel: trace chain for a selected story ───────────────────────
 function ChainPanel({ trace }: { trace: StoryTrace }) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const { story, screens, apis, models, nfrs } = trace;
 
   const layerEmpty = screens.length === 0 && apis.length === 0 && models.length === 0;
@@ -211,31 +216,31 @@ function ChainPanel({ trace }: { trace: StoryTrace }) {
         <div className="absolute inset-0 bg-gradient-to-r from-blue-500/10 to-transparent pointer-events-none" />
         <div className="flex items-start gap-4 relative z-10">
           <div className="w-10 h-10 rounded-xl bg-blue-600/30 border border-blue-500/30 flex items-center justify-center shrink-0 shadow-inner">
-            <span className="text-xl">📖</span>
+            <span className="text-[10px]">📖</span>
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap mb-1.5">
-              <span className="text-[9px] font-black uppercase tracking-widest bg-blue-600 border border-blue-500 shadow-sm text-white px-2 py-0.5 rounded-md">User Story</span>
+              <span className="text-[7px] font-black uppercase tracking-widest bg-blue-600 border border-blue-500 shadow-sm text-white px-2 py-0.5 rounded-md">User Story</span>
               {story.persona && (
-                <span className="text-[9px] bg-teal-500/10 border border-teal-500/20 text-teal-400 font-bold uppercase tracking-widest px-2 py-0.5 rounded-md shadow-[inset_0_1px_0_rgba(45,212,191,0.2)]">{story.persona}</span>
+                <span className="text-[7px] bg-teal-500/10 border border-teal-500/20 text-teal-400 font-bold uppercase tracking-widest px-2 py-0.5 rounded-md shadow-[inset_0_1px_0_rgba(45,212,191,0.2)]">{story.persona}</span>
               )}
               {story.journey && (
-                <span className="text-[9px] bg-zinc-800 border border-white/5 text-zinc-300 font-bold uppercase tracking-widest px-2 py-0.5 rounded-md">{story.journey}</span>
+                <span className="text-[7px] bg-zinc-800 border border-white/5 text-zinc-300 font-bold uppercase tracking-widest px-2 py-0.5 rounded-md">{story.journey}</span>
               )}
             </div>
-            <p className="text-[14px] font-black text-white">{story.title || story.id}</p>
+            <p className={`text-[12px] font-black ${isLight ? "text-slate-900" : "text-white"}`}>{story.title || story.id}</p>
             {story.story && (
-              <p className="text-[11px] text-zinc-300 mt-1.5 leading-relaxed font-medium italic border-l-2 border-blue-500/40 pl-3">"{story.story}"</p>
+              <p className={`text-[8px] mt-1.5 leading-relaxed font-medium italic border-l-2 border-blue-500/40 pl-3 ${isLight ? "text-slate-600" : "text-zinc-300"}`}>"{story.story}"</p>
             )}
           </div>
         </div>
       </div>
 
       {layerEmpty ? (
-        <div className="flex flex-col items-center justify-center py-12 text-zinc-600 bg-zinc-900/20 rounded-xl border border-dashed border-zinc-800/60">
-          <span className="text-3xl mb-2 grayscale opacity-50">🔗</span>
-          <p className="text-[12px] font-black uppercase tracking-widest text-zinc-500">No trace graph generated</p>
-          <p className="text-[10px] mt-1 text-zinc-600 font-medium">This node has no active topological links.</p>
+        <div className={`flex flex-col items-center justify-center py-12 rounded-xl border border-dashed ${isLight ? "text-slate-500 bg-slate-100/50 border-slate-300" : "text-zinc-600 bg-zinc-900/20 border-zinc-800/60"}`}>
+          <span className="text-[10px] mb-2 grayscale opacity-50">🔗</span>
+          <p className={`text-[9px] font-black uppercase tracking-widest ${isLight ? "text-slate-500" : "text-zinc-500"}`}>No trace graph generated</p>
+          <p className={`text-[7px] mt-1 font-medium ${isLight ? "text-slate-500" : "text-zinc-600"}`}>This node has no active topological links.</p>
         </div>
       ) : (
         <div className="space-y-6">
@@ -262,21 +267,21 @@ function ChainPanel({ trace }: { trace: StoryTrace }) {
               {apis.map(ep => (
                 <div
                   key={`${ep.method}__${ep.path}`}
-                  className="rounded-xl border border-teal-500/30 bg-zinc-900/60 backdrop-blur-md px-3.5 py-3 min-w-[200px] max-w-[240px] shrink-0 ring-1 ring-inset ring-teal-500/10 shadow-[0_4px_15px_rgba(45,212,191,0.1)]"
+                  className={`rounded-xl border border-teal-500/30 backdrop-blur-md px-3.5 py-3 min-w-[200px] max-w-[240px] shrink-0 ring-1 ring-inset ring-teal-500/10 shadow-[0_4px_15px_rgba(45,212,191,0.1)] ${isLight ? "bg-white/90" : "bg-zinc-900/60"}`}
                 >
                   <div className="flex items-center gap-1.5 mb-1.5">
-                    <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-sm shadow-sm ${METHOD_CLS[ep.method] ?? "bg-zinc-700 text-zinc-200"}`}>{ep.method}</span>
-                    <span className="text-[9px] font-black uppercase tracking-widest text-zinc-500">API ROUTE</span>
+                    <span className={`text-[7px] font-black px-1.5 py-0.5 rounded-sm shadow-sm ${METHOD_CLS[ep.method] ?? (isLight ? "bg-slate-200 text-slate-700" : "bg-zinc-700 text-zinc-200")}`}>{ep.method}</span>
+                    <span className={`text-[7px] font-black uppercase tracking-widest ${isLight ? "text-slate-500" : "text-zinc-500"}`}>API ROUTE</span>
                     {ep.endpoint_id && (
-                      <span className="ml-auto text-[8px] font-mono font-bold text-zinc-600 border border-white/5 px-1.5 py-0.5 rounded-sm bg-zinc-950/50 truncate max-w-[80px]" title={ep.endpoint_id}>{ep.endpoint_id}</span>
+                      <span className={`ml-auto text-[7px] font-mono font-bold border px-1.5 py-0.5 rounded-sm truncate max-w-[80px] ${isLight ? "text-slate-600 border-slate-200 bg-slate-50" : "text-zinc-600 border-white/5 bg-zinc-950/50"}`} title={ep.endpoint_id}>{ep.endpoint_id}</span>
                     )}
                   </div>
-                  <p className="text-[12px] font-mono font-bold text-teal-400 break-all line-clamp-2" title={ep.path}>{ep.path}</p>
-                  {ep.purpose && <p className="text-[10px] text-zinc-500 font-medium mt-1 truncate">{ep.purpose}</p>}
+                  <p className="text-[9px] font-mono font-bold text-teal-500 break-all line-clamp-2" title={ep.path}>{ep.path}</p>
+                  {ep.purpose && <p className={`text-[7px] font-medium mt-1 truncate ${isLight ? "text-slate-500" : "text-zinc-500"}`}>{ep.purpose}</p>}
                   {ep.authz.length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-2">
                       {ep.authz.slice(0, 2).map(a => (
-                        <span key={a} className="text-[9px] bg-zinc-800 border border-white/5 text-zinc-400 font-bold px-1.5 py-0.5 rounded-sm uppercase tracking-wider shadow-sm">{a}</span>
+                        <span key={a} className={`text-[7px] border font-bold px-1.5 py-0.5 rounded-sm uppercase tracking-wider shadow-sm ${isLight ? "bg-slate-100 border-slate-200 text-slate-500" : "bg-zinc-800 border-white/5 text-zinc-400"}`}>{a}</span>
                       ))}
                     </div>
                   )}
@@ -320,15 +325,15 @@ function ChainPanel({ trace }: { trace: StoryTrace }) {
 
       {/* Acceptance Criteria */}
       {story.ac && story.ac.length > 0 && (
-        <div className="rounded-xl border border-white/5 bg-zinc-900/30 px-5 py-5 backdrop-blur-md">
-          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-3 flex items-center gap-2">
+        <div className={`rounded-xl border px-5 py-5 backdrop-blur-md ${isLight ? "border-slate-200 bg-white/50" : "border-white/5 bg-zinc-900/30"}`}>
+          <p className={`text-[7px] font-black uppercase tracking-[0.2em] mb-3 flex items-center gap-2 ${isLight ? "text-slate-500" : "text-zinc-500"}`}>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
             Acceptance Criteria ({story.ac.length})
           </p>
           <ul className="space-y-2">
             {story.ac.map((ac, i) => (
-              <li key={i} className="flex gap-2.5 text-[11px] text-zinc-300 font-medium leading-relaxed">
-                <span className="flex-shrink-0 w-4 h-4 rounded bg-zinc-800 border border-white/5 flex items-center justify-center text-[9px] text-zinc-500 font-bold tabular-nums shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] mt-0.5">{i + 1}</span>
+              <li key={i} className={`flex gap-2.5 text-[8px] font-medium leading-relaxed ${isLight ? "text-slate-700" : "text-zinc-300"}`}>
+                <span className={`flex-shrink-0 w-4 h-4 rounded border flex items-center justify-center text-[7px] font-bold tabular-nums shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] mt-0.5 ${isLight ? "bg-slate-100 border-slate-200 text-slate-500" : "bg-zinc-800 border-white/5 text-zinc-500"}`}>{i + 1}</span>
                 <span>{ac}</span>
               </li>
             ))}
@@ -344,15 +349,17 @@ function LayerRow({
 }: {
   icon: string; label: string; color: string; count: number; children: React.ReactNode;
 }) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   return (
     <div>
       <div className="flex items-center gap-2.5 mb-3">
-        <span className="text-lg drop-shadow-sm">{icon}</span>
-        <span className="text-[12px] font-black uppercase tracking-widest text-zinc-300">{label}</span>
-        <span className={`text-[10px] font-black rounded-lg px-2 py-0.5 border ${color} bg-zinc-950/50 shadow-inner text-zinc-400 font-mono tabular-nums`}>{count}</span>
-        <div className="flex-1 h-px bg-gradient-to-r from-zinc-800/80 to-transparent" />
+        <span className="text-[10px] drop-shadow-sm">{icon}</span>
+        <span className={`text-[9px] font-black uppercase tracking-widest ${isLight ? "text-slate-700" : "text-zinc-300"}`}>{label}</span>
+        <span className={`text-[7px] font-black rounded-lg px-2 py-0.5 border ${color} shadow-inner font-mono tabular-nums ${isLight ? "bg-white text-slate-500" : "bg-zinc-950/50 text-zinc-400"}`}>{count}</span>
+        <div className={`flex-1 h-px bg-gradient-to-r ${isLight ? "from-slate-200" : "from-zinc-800/80"} to-transparent`} />
       </div>
-      <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-none">
+      <div className="flex gap-4 overflow-x-auto pb-2 pr-4 snap-x snap-mandatory" style={{ scrollBehavior: 'smooth' }}>
         {children}
       </div>
     </div>
@@ -366,6 +373,8 @@ function CoverageView({
   traces: StoryTrace[];
   activeJourney: string | null;
 }) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const filtered = activeJourney
     ? traces.filter(t => t.story.journey === activeJourney)
     : traces;
@@ -380,7 +389,7 @@ function CoverageView({
   return (
     <div className="flex flex-col flex-1 overflow-hidden">
       {/* Coverage summary */}
-      <div className="px-5 py-3 border-b border-slate-800/60 bg-slate-900/40 shrink-0">
+      <div className={`px-5 py-3 border-b shrink-0 ${isLight ? "border-slate-200 bg-slate-50/50" : "border-slate-800/60 bg-slate-900/40"}`}>
         <div className="grid grid-cols-3 gap-4">
           {([
             { label: "Screen Coverage", value: withScreen, pct: pct(withScreen), color: "bg-emerald-400" },
@@ -388,11 +397,11 @@ function CoverageView({
             { label: "Model Coverage",  value: withModel,  pct: pct(withModel),  color: "bg-amber-400"  },
           ]).map(({ label, value, pct: p, color }) => (
             <div key={label} className="space-y-1.5">
-              <div className="flex justify-between text-[11px]">
-                <span className="text-zinc-500 font-black uppercase tracking-widest">{label}</span>
-                <span className="text-zinc-300 font-bold tabular-nums">{value}/{total} · {p}%</span>
+              <div className="flex justify-between text-[8px]">
+                <span className={`font-black uppercase tracking-widest ${isLight ? "text-slate-500" : "text-zinc-500"}`}>{label}</span>
+                <span className={`font-bold tabular-nums ${isLight ? "text-slate-900" : "text-zinc-300"}`}>{value}/{total} · {p}%</span>
               </div>
-              <div className="h-1.5 rounded-full bg-zinc-800/80 overflow-hidden shadow-inner flex">
+              <div className={`h-1.5 rounded-full overflow-hidden shadow-inner flex ${isLight ? "bg-slate-200" : "bg-zinc-800/80"}`}>
                 <motion.div
                   className={`h-1.5 rounded-full ${color}`}
                   initial={{ width: 0 }}
@@ -407,16 +416,16 @@ function CoverageView({
 
       {/* Table */}
       <div className="flex-1 overflow-auto">
-        <table className="w-full text-xs">
-          <thead className="sticky top-0 bg-zinc-950/90 backdrop-blur-xl border-b border-white/5 z-10 shadow-sm">
+        <table className="w-full text-[8px]">
+          <thead className={`sticky top-0 backdrop-blur-xl border-b z-10 shadow-sm ${isLight ? "bg-white/90 border-slate-200" : "bg-zinc-950/90 border-white/5"}`}>
             <tr>
-              <th className="text-left px-5 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500 w-1/3">Story Node</th>
-              <th className="text-left px-3 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">Journey Stream</th>
-              <th className="text-center px-3 py-3 text-[10px] font-black uppercase tracking-widest text-emerald-500 drop-shadow-sm">UI/UX</th>
-              <th className="text-center px-3 py-3 text-[10px] font-black uppercase tracking-widest text-teal-500 drop-shadow-sm">APIs</th>
-              <th className="text-center px-3 py-3 text-[10px] font-black uppercase tracking-widest text-amber-500 drop-shadow-sm">Models</th>
-              <th className="text-center px-3 py-3 text-[10px] font-black uppercase tracking-widest text-rose-500 drop-shadow-sm">NFRs</th>
-              <th className="text-left px-5 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">Coverage Score</th>
+              <th className={`text-left px-5 py-3 text-[7px] font-black uppercase tracking-widest w-1/3 ${isLight ? "text-slate-500" : "text-zinc-500"}`}>Story Node</th>
+              <th className={`text-left px-3 py-3 text-[7px] font-black uppercase tracking-widest ${isLight ? "text-slate-500" : "text-zinc-500"}`}>Journey Stream</th>
+              <th className="text-center px-3 py-3 text-[7px] font-black uppercase tracking-widest text-emerald-500 drop-shadow-sm">UI/UX</th>
+              <th className="text-center px-3 py-3 text-[7px] font-black uppercase tracking-widest text-teal-500 drop-shadow-sm">APIs</th>
+              <th className="text-center px-3 py-3 text-[7px] font-black uppercase tracking-widest text-amber-500 drop-shadow-sm">Models</th>
+              <th className="text-center px-3 py-3 text-[7px] font-black uppercase tracking-widest text-rose-500 drop-shadow-sm">NFRs</th>
+              <th className={`text-left px-5 py-3 text-[7px] font-black uppercase tracking-widest ${isLight ? "text-slate-500" : "text-zinc-500"}`}>Coverage Score</th>
             </tr>
           </thead>
           <tbody>
@@ -426,18 +435,18 @@ function CoverageView({
               return (
                 <tr
                   key={t.story.id}
-                  className={`border-b border-white/5 hover:bg-zinc-800/40 transition-colors ${i % 2 === 0 ? "" : "bg-zinc-900/20"}`}
+                  className={`border-b transition-colors ${isLight ? "border-slate-100 hover:bg-slate-50" + (i % 2 === 0 ? " bg-white" : " bg-slate-50/50") : "border-white/5 hover:bg-zinc-800/40" + (i % 2 === 0 ? "" : " bg-zinc-900/20")}`}
                 >
                   <td className="px-5 py-3">
-                    <p className="font-bold text-zinc-200 truncate max-w-sm" title={t.story.title || t.story.id}>
+                    <p className={`font-bold truncate max-w-sm ${isLight ? "text-slate-900" : "text-zinc-200"}`} title={t.story.title || t.story.id}>
                       {t.story.title || t.story.id}
                     </p>
                     {t.story.persona && (
-                      <p className="text-[10px] font-black uppercase tracking-widest text-teal-500/80 mt-1">{t.story.persona}</p>
+                      <p className="text-[7px] font-black uppercase tracking-widest text-teal-500/80 mt-1">{t.story.persona}</p>
                     )}
                   </td>
                   <td className="px-3 py-3">
-                    <span className="text-[10px] font-black tracking-widest uppercase bg-zinc-900/80 border border-white/5 text-zinc-400 px-2 py-1 rounded-md whitespace-nowrap shadow-sm">
+                    <span className={`text-[7px] font-black tracking-widest uppercase border px-2 py-1 rounded-md whitespace-nowrap shadow-sm ${isLight ? "bg-slate-100 border-slate-200 text-slate-500" : "bg-zinc-900/80 border-white/5 text-zinc-400"}`}>
                       {t.story.journey || "—"}
                     </span>
                   </td>
@@ -446,18 +455,18 @@ function CoverageView({
                   </td>
                   <td className="px-3 py-3 text-center">
                     {t.apis.length > 0
-                      ? <span className="text-[9px] bg-teal-500/10 border border-teal-500/20 text-teal-400 px-1.5 py-0.5 rounded-md font-black shadow-[inset_0_1px_0_rgba(45,212,191,0.2)]">{t.apis.length}</span>
-                      : <span className="text-[9px] text-zinc-700">—</span>}
+                      ? <span className="text-[7px] bg-teal-500/10 border border-teal-500/20 text-teal-400 px-1.5 py-0.5 rounded-md font-black shadow-[inset_0_1px_0_rgba(45,212,191,0.2)]">{t.apis.length}</span>
+                      : <span className="text-[7px] text-zinc-700">—</span>}
                   </td>
                   <td className="px-3 py-3 text-center">
                     {t.models.length > 0
-                      ? <span className="text-[9px] bg-amber-500/10 border border-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded-md font-black shadow-[inset_0_1px_0_rgba(251,191,36,0.2)]">{t.models.length}</span>
-                      : <span className="text-[9px] text-zinc-700">—</span>}
+                      ? <span className="text-[7px] bg-amber-500/10 border border-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded-md font-black shadow-[inset_0_1px_0_rgba(251,191,36,0.2)]">{t.models.length}</span>
+                      : <span className="text-[7px] text-zinc-700">—</span>}
                   </td>
                   <td className="px-3 py-3 text-center">
                     {t.nfrs.length > 0
-                      ? <span className="text-[9px] bg-rose-500/10 border border-rose-500/20 text-rose-400 px-1.5 py-0.5 rounded-md font-black shadow-[inset_0_1px_0_rgba(244,63,94,0.2)]">{t.nfrs.length}</span>
-                      : <span className="text-[9px] text-zinc-700">—</span>}
+                      ? <span className="text-[7px] bg-rose-500/10 border border-rose-500/20 text-rose-400 px-1.5 py-0.5 rounded-md font-black shadow-[inset_0_1px_0_rgba(244,63,94,0.2)]">{t.nfrs.length}</span>
+                      : <span className="text-[7px] text-zinc-700">—</span>}
                   </td>
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
@@ -467,7 +476,7 @@ function CoverageView({
                           style={{ width: `${covPct}%` }}
                         />
                       </div>
-                      <span className="text-[11px] text-zinc-400 font-mono font-bold tabular-nums">{covPct}%</span>
+                      <span className="text-[8px] text-zinc-400 font-mono font-bold tabular-nums">{covPct}%</span>
                     </div>
                   </td>
                 </tr>
@@ -482,6 +491,8 @@ function CoverageView({
 
 // ── Requirements Coverage Universe (3D) ─────────────────────────────────────
 function CoverageUniverseView({ traces }: { traces: StoryTrace[] }) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const [riskyOnly, setRiskyOnly] = useState(false);
   const [underCoveredOnly, setUnderCoveredOnly] = useState(false);
   const [showNfrOverlay, setShowNfrOverlay] = useState(true);
@@ -527,9 +538,9 @@ function CoverageUniverseView({ traces }: { traces: StoryTrace[] }) {
   }, [hoveredNodeId, selectedNodeId, universe.links, universe.nodes]);
 
   return (
-    <div className="flex-1 overflow-hidden bg-zinc-950 flex">
+    <div className={`flex-1 overflow-hidden flex ${isLight ? "bg-slate-50" : "bg-zinc-950"}`}>
       <div className="flex-1 min-w-0 flex flex-col">
-        <div className="shrink-0 px-5 py-3 border-b border-white/5 bg-zinc-900/40 space-y-3">
+        <div className={`shrink-0 px-5 py-3 border-b space-y-3 ${isLight ? "border-slate-200 bg-white/40" : "border-white/5 bg-zinc-900/40"}`}>
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
             <MetricCard label="Requirement Nodes" value={universe.summary.requirementNodes} tone="blue" />
             <MetricCard label="Coverage Gaps" value={universe.summary.coverageGaps} tone="rose" />
@@ -539,7 +550,7 @@ function CoverageUniverseView({ traces }: { traces: StoryTrace[] }) {
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <label className="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
+            <label className="flex items-center gap-1.5 text-[8px] text-zinc-400 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={riskyOnly}
@@ -548,7 +559,7 @@ function CoverageUniverseView({ traces }: { traces: StoryTrace[] }) {
               />
               Risky only
             </label>
-            <label className="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
+            <label className="flex items-center gap-1.5 text-[8px] text-zinc-400 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={underCoveredOnly}
@@ -557,7 +568,7 @@ function CoverageUniverseView({ traces }: { traces: StoryTrace[] }) {
               />
               Under-covered clusters
             </label>
-            <label className="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
+            <label className="flex items-center gap-1.5 text-[8px] text-zinc-400 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={showNfrOverlay}
@@ -571,13 +582,13 @@ function CoverageUniverseView({ traces }: { traces: StoryTrace[] }) {
 
         <div className="flex-1 relative">
           {universe.nodes.length === 0 ? (
-            <div className="absolute inset-0 flex items-center justify-center text-zinc-500 text-sm font-semibold">
+            <div className="absolute inset-0 flex items-center justify-center text-zinc-500 text-[10px] font-semibold">
               No requirement nodes available for the current filters.
             </div>
           ) : (
             <Canvas camera={{ position: [0, 16, 34], fov: 50 }}>
-              <color attach="background" args={["#09090b"]} />
-              <ambientLight intensity={0.55} />
+              <color attach="background" args={[isLight ? "#f8fafc" : "#09090b"]} />
+              <ambientLight intensity={isLight ? 0.75 : 0.55} />
               <pointLight position={[20, 26, 16]} intensity={2.2} color="#60a5fa" />
               <pointLight position={[-16, -8, -18]} intensity={0.8} color="#f43f5e" />
               <Stars radius={95} depth={40} count={1700} factor={3} saturation={0} fade speed={0.5} />
@@ -613,54 +624,54 @@ function CoverageUniverseView({ traces }: { traces: StoryTrace[] }) {
       </div>
 
       {selectedNode && (
-        <aside className="w-80 shrink-0 border-l border-white/5 bg-zinc-900/60 backdrop-blur-md p-4 overflow-y-auto">
+        <aside className={`w-80 shrink-0 border-l backdrop-blur-md p-4 overflow-y-auto ${isLight ? "border-slate-200 bg-white/95 text-slate-900" : "border-white/5 bg-zinc-900/60 text-zinc-100"}`}>
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-blue-300">Requirement Node</p>
-              <h3 className="text-sm font-black text-zinc-100 mt-1 leading-snug">{selectedNode.title}</h3>
-              <p className="text-[10px] uppercase tracking-wider text-zinc-500 mt-1">{selectedNode.journey}</p>
+              <p className={`text-[7px] font-black uppercase tracking-widest ${isLight ? "text-blue-600" : "text-blue-300"}`}>Requirement Node</p>
+              <h3 className={`text-[10px] font-black mt-1 leading-snug ${isLight ? "text-slate-900" : "text-zinc-100"}`}>{selectedNode.title}</h3>
+              <p className={`text-[7px] uppercase tracking-wider mt-1 ${isLight ? "text-slate-500" : "text-zinc-500"}`}>{selectedNode.journey}</p>
             </div>
             <button
               onClick={() => setSelectedNodeId(null)}
-              className="text-zinc-500 hover:text-zinc-200 w-6 h-6 flex items-center justify-center rounded hover:bg-zinc-800 transition-colors"
+              className={`w-6 h-6 flex items-center justify-center rounded transition-colors ${isLight ? "text-slate-500 hover:text-slate-900 hover:bg-slate-100" : "text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800"}`}
             >
               ✕
             </button>
           </div>
 
-          <div className="mt-4 space-y-3 text-[11px]">
-            <div className="rounded-md border border-white/5 bg-zinc-950/60 p-2.5">
-              <p className="text-zinc-500 font-black uppercase tracking-widest text-[9px]">Coverage Score</p>
-              <p className="text-zinc-100 font-black text-lg tabular-nums mt-1">{selectedNode.coverageScore}%</p>
+          <div className="mt-4 space-y-3 text-[8px]">
+            <div className={`rounded-md p-2.5 ${isLight ? "border border-slate-200 bg-slate-50" : "border border-white/5 bg-zinc-950/60"}`}>
+              <p className={`font-black uppercase tracking-widest text-[7px] ${isLight ? "text-slate-500" : "text-zinc-500"}`}>Coverage Score</p>
+              <p className={`font-black text-[10px] tabular-nums mt-1 ${isLight ? "text-slate-900" : "text-zinc-100"}`}>{selectedNode.coverageScore}%</p>
             </div>
 
-            <div className="rounded-md border border-white/5 bg-zinc-950/60 p-2.5">
-              <p className="text-zinc-500 font-black uppercase tracking-widest text-[9px]">Risk Score</p>
-              <p className="text-rose-300 font-black text-lg tabular-nums mt-1">{Math.round(selectedNode.riskScore * 100)}%</p>
+            <div className={`rounded-md p-2.5 ${isLight ? "border border-slate-200 bg-slate-50" : "border border-white/5 bg-zinc-950/60"}`}>
+              <p className={`font-black uppercase tracking-widest text-[7px] ${isLight ? "text-slate-500" : "text-zinc-500"}`}>Risk Score</p>
+              <p className="text-rose-300 font-black text-[10px] tabular-nums mt-1">{Math.round(selectedNode.riskScore * 100)}%</p>
             </div>
 
-            <div className="rounded-md border border-white/5 bg-zinc-950/60 p-2.5 space-y-1.5">
-              <p className="text-zinc-500 font-black uppercase tracking-widest text-[9px]">Coverage Matrix</p>
+            <div className={`rounded-md p-2.5 space-y-1.5 ${isLight ? "border border-slate-200 bg-slate-50" : "border border-white/5 bg-zinc-950/60"}`}>
+              <p className={`font-black uppercase tracking-widest text-[7px] ${isLight ? "text-slate-500" : "text-zinc-500"}`}>Coverage Matrix</p>
               <CoverageRow label="UI" ok={selectedNode.coverage.ui} />
               <CoverageRow label="API" ok={selectedNode.coverage.api} />
               <CoverageRow label="Model" ok={selectedNode.coverage.model} />
             </div>
 
-            <div className="rounded-md border border-white/5 bg-zinc-950/60 p-2.5">
-              <p className="text-zinc-500 font-black uppercase tracking-widest text-[9px]">Linked NFR Controls</p>
-              <p className="text-zinc-200 font-bold mt-1 tabular-nums">{selectedNode.nfrCount}</p>
+            <div className={`rounded-md p-2.5 ${isLight ? "border border-slate-200 bg-slate-50" : "border border-white/5 bg-zinc-950/60"}`}>
+              <p className={`font-black uppercase tracking-widest text-[7px] ${isLight ? "text-slate-500" : "text-zinc-500"}`}>Linked NFR Controls</p>
+              <p className={`font-bold mt-1 tabular-nums ${isLight ? "text-slate-900" : "text-zinc-200"}`}>{selectedNode.nfrCount}</p>
             </div>
 
-            <div className="rounded-md border border-white/5 bg-zinc-950/60 p-2.5">
-              <p className="text-zinc-500 font-black uppercase tracking-widest text-[9px]">Gap Reasons</p>
+            <div className={`rounded-md p-2.5 ${isLight ? "border border-slate-200 bg-slate-50" : "border border-white/5 bg-zinc-950/60"}`}>
+              <p className={`font-black uppercase tracking-widest text-[7px] ${isLight ? "text-slate-500" : "text-zinc-500"}`}>Gap Reasons</p>
               {selectedNode.gapReasons.length > 0 ? (
                 <ul className="mt-1.5 space-y-1">
                   {selectedNode.gapReasons.map(reason => (
-                    <li key={reason} className="text-rose-300">• {reason}</li>
+                    <li key={reason} className={isLight ? "text-rose-600" : "text-rose-300"}>• {reason}</li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-emerald-300 mt-1">No critical gaps.</p>
+                <p className={isLight ? "text-emerald-700 mt-1" : "text-emerald-300 mt-1"}>No critical gaps.</p>
               )}
             </div>
           </div>
@@ -689,8 +700,8 @@ function MetricCard({
 
   return (
     <div className={`rounded-lg border px-3 py-2 ${tones[tone]}`}>
-      <p className="text-[10px] font-black uppercase tracking-widest opacity-85">{label}</p>
-      <p className="text-xl font-black tabular-nums">{value}</p>
+      <p className="text-[7px] font-black uppercase tracking-widest opacity-85">{label}</p>
+      <p className="text-[10px] font-black tabular-nums">{value}</p>
     </div>
   );
 }
@@ -699,7 +710,7 @@ function CoverageRow({ label, ok }: { label: string; ok: boolean }) {
   return (
     <div className="flex items-center justify-between">
       <span className="text-zinc-300">{label}</span>
-      <span className={`text-[10px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded ${ok ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}>
+      <span className={`text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded ${ok ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}>
         {ok ? "Linked" : "Missing"}
       </span>
     </div>
@@ -838,6 +849,8 @@ function GraphCanvas({
   onNodeClick: (_e: React.MouseEvent, node: Node) => void;
   onPaneClick: () => void;
 }) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const [nodes, setNodes, onNodesChange] = useNodesState(graph.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(graph.edges);
 
@@ -889,15 +902,15 @@ function GraphCanvas({
       fitView fitViewOptions={{ padding: 0.2 }}
       minZoom={0.01} maxZoom={2.0}
       proOptions={{ hideAttribution: true }}
-      colorMode="dark"
+      colorMode={isLight ? "light" : "dark"}
     >
-      <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="#27272a" />
+      <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color={isLight ? "#cbd5e1" : "#27272a"} />
       <Controls showInteractive={false} />
       <MiniMap
         nodeStrokeWidth={3} pannable zoomable
-        nodeColor={n => TYPE_COLORS[(n.data as TraceNodeData).nodeType] ?? "#3f3f46"}
-        maskColor="rgba(9, 9, 11, 0.7)"
-        style={{ backgroundColor: "#09090b", border: "1px solid rgba(255,255,255,0.05)", borderRadius: "12px" }}
+        nodeColor={n => TYPE_COLORS[(n.data as TraceNodeData).nodeType] ?? (isLight ? "#cbd5e1" : "#3f3f46")}
+        maskColor={isLight ? "rgba(248, 250, 252, 0.7)" : "rgba(9, 9, 11, 0.7)"}
+        style={{ backgroundColor: isLight ? "#f8fafc" : "#09090b", border: isLight ? "1px solid rgba(0,0,0,0.05)" : "1px solid rgba(255,255,255,0.05)", borderRadius: "12px" }}
       />
     </ReactFlow>
   );
@@ -919,6 +932,8 @@ export function TraceabilityPanel(props: Props) {
 }
 
 function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const [view, setView] = useState<TraceView>("graph");
   const [activeJourney, setActiveJourney] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -992,64 +1007,47 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
   }, [filteredTraces]);
 
   return (
-    <div className="traceability-panel flex flex-col h-full overflow-hidden bg-[#09090b] text-zinc-100">
+    <div className={`traceability-panel flex flex-col h-full overflow-hidden ${isLight ? "bg-[#f7f9fc] text-slate-900" : "bg-[#09090b] text-zinc-100"}`}>
 
       {/* ── Toolbar ─────────────────────────────────────────────────────── */}
-      <div className="traceability-toolbar shrink-0 border-b border-white/5 bg-zinc-950/80 backdrop-blur-xl px-5 py-3 flex items-center gap-4 flex-wrap z-20">
-        <h2 className="text-[13px] font-black uppercase tracking-[0.1em] text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400 shrink-0">Command Traces</h2>
+      <div className={`traceability-toolbar shrink-0 px-5 py-3 flex items-center gap-4 flex-wrap z-20 ${isLight ? "border-b border-slate-200 bg-white/90 backdrop-blur-xl" : "border-b border-white/5 bg-zinc-950/80 backdrop-blur-xl"}`}>
+        <h2 className={`text-[10px] font-black uppercase tracking-[0.1em] shrink-0 ${isLight ? "text-slate-900" : "text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 to-zinc-400"}`}>Command Traces</h2>
 
-        <div className="flex items-center gap-1.5 p-1 rounded-lg border border-white/5 bg-zinc-900/60">
+        <div className={`flex items-center gap-1.5 p-1 rounded-lg ${isLight ? "border border-slate-200 bg-slate-100" : "border border-white/5 bg-zinc-900/60"}`}>
           {([
             { id: "graph", label: "Graph" },
             { id: "chain", label: "Chain" },
-            { id: "coverage", label: "Coverage" },
-            { id: "universe", label: "Universe" },
           ] as Array<{ id: TraceView; label: string }>).map(mode => (
             <button
               key={mode.id}
               onClick={() => setView(mode.id)}
-              className={`px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest transition-all ${view === mode.id ? "bg-blue-600 text-white shadow-[0_0_10px_rgba(37,99,235,0.45)]" : "text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800/70"}`}
+              className={`px-2.5 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${view === mode.id ? "bg-blue-600 text-white shadow-[0_0_10px_rgba(37,99,235,0.45)]" : (isLight ? "text-slate-500 hover:text-slate-900 hover:bg-white" : "text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800/70")}`}
             >
               {mode.label}
             </button>
           ))}
         </div>
 
-        {/* Stats pills */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {[
-            { label: "Stories",  value: stats.stories,  color: "text-blue-400" },
-            { label: "Screens",  value: stats.screens,  color: "text-emerald-400" },
-            { label: "APIs",     value: stats.apis,     color: "text-teal-400"   },
-            { label: "Models",   value: stats.models,   color: "text-amber-400"  },
-            { label: "NFRs",     value: stats.nfrs,     color: "text-rose-400"   },
-          ].map(({ label, value, color }, i) => (
-            <span key={label} className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest">
-              {i > 0 && <span className="text-zinc-800 mx-1">/</span>}
-              <span className={`text-[12px] font-black tabular-nums transition-colors drop-shadow-sm ${color}`}>{value}</span>
-              <span className="text-zinc-500">{label}</span>
-            </span>
-          ))}
-        </div>
+
 
         {/* Search */}
         <div className="relative shrink-0 ml-auto">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 text-xs pointer-events-none">⌕</span>
+          <span className={`absolute left-3 top-1/2 -translate-y-1/2 text-[8px] pointer-events-none ${isLight ? "text-slate-400" : "text-zinc-500"}`}>⌕</span>
           <input
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder="Trace search..."
-            className="pl-8 pr-7 py-1.5 rounded-lg bg-zinc-900/40 border border-white/5 text-[11px] font-black tracking-widest uppercase text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-blue-500/50 focus:bg-zinc-800/60 w-48 transition-all shadow-inner"
+            className={`pl-8 pr-7 py-1.5 rounded-lg text-[8px] font-black tracking-widest uppercase w-48 transition-all shadow-inner focus:outline-none ${isLight ? "bg-slate-100 border border-slate-300 text-slate-700 placeholder:text-slate-500 focus:border-blue-400 focus:bg-white" : "bg-zinc-900/40 border border-white/5 text-zinc-200 placeholder:text-zinc-600 focus:border-blue-500/50 focus:bg-zinc-800/60"}`}
           />
           {search && (
-            <button onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white transition-colors text-xs font-black">✕</button>
+            <button onClick={() => setSearch("")} className={`absolute right-2.5 top-1/2 -translate-y-1/2 transition-colors text-[8px] font-black ${isLight ? "text-slate-400 hover:text-slate-600" : "text-zinc-500 hover:text-white"}`}>✕</button>
           )}
         </div>
 
         {/* Graph-only: orphan toggle */}
         {view === "graph" && (
-          <label className="flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer select-none">
+          <label className="flex items-center gap-1.5 text-[8px] text-slate-400 cursor-pointer select-none">
             <input
               type="checkbox" checked={hideOrphans}
               onChange={e => setHideOrphans(e.target.checked)}
@@ -1062,11 +1060,11 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
 
       {/* ── Journey filter ───────────────────────────────────────────────── */}
       {journeys.length > 1 && (
-        <div className="traceability-journeys shrink-0 border-b border-white/5 bg-zinc-900/20 px-5 py-2.5 flex items-center gap-2 overflow-x-auto scrollbar-none z-10 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]">
-          <span className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600 shrink-0 border-r border-zinc-800 pr-3 mr-1">Journey Focus</span>
+        <div className={`traceability-journeys shrink-0 border-b px-5 py-2.5 flex items-center gap-2 overflow-x-auto scrollbar-none z-10 ${isLight ? "border-slate-200 bg-slate-50/30" : "border-white/5 bg-zinc-900/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]"}`}>
+          <span className={`text-[7px] font-black uppercase tracking-[0.2em] shrink-0 border-r pr-3 mr-1 ${isLight ? "text-slate-500 border-slate-200" : "text-zinc-600 border-zinc-800"}`}>Journey Focus</span>
           <button
             onClick={() => setActiveJourney(null)}
-            className={`shrink-0 px-3 py-1 rounded-md text-[10px] font-black uppercase tracking-widest transition-all ${activeJourney === null ? "bg-blue-600 text-white shadow-[0_0_10px_rgba(37,99,235,0.4)]" : "bg-zinc-900/60 border border-white/5 text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-200"}`}
+            className={`shrink-0 px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${activeJourney === null ? "bg-blue-600 text-white shadow-[0_0_10px_rgba(37,99,235,0.4)]" : (isLight ? "bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-900" : "bg-zinc-900/60 border border-white/5 text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-200")}`}
           >
             GLOBAL MAP
           </button>
@@ -1074,7 +1072,7 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
             <button
               key={j}
               onClick={() => setActiveJourney(j)}
-              className={`shrink-0 px-3 py-1 rounded-md text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${activeJourney === j ? "bg-blue-600 text-white shadow-[0_0_10px_rgba(37,99,235,0.4)]" : "bg-zinc-900/60 border border-white/5 text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-200"}`}
+              className={`shrink-0 px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${activeJourney === j ? "bg-blue-600 text-white shadow-[0_0_10px_rgba(37,99,235,0.4)]" : (isLight ? "bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-900" : "bg-zinc-900/60 border border-white/5 text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-200")}`}
             >
               {j.replace(/_/g, " ")}
             </button>
@@ -1089,9 +1087,9 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
         {view === "chain" && (
           <div className="flex flex-1 overflow-hidden flex-col lg:flex-row">
             {/* Left: story list */}
-            <div className="w-full lg:w-[320px] shrink-0 border-r border-white/5 bg-zinc-900/30 flex flex-col overflow-hidden backdrop-blur-md">
-              <div className="px-5 py-3.5 border-b border-white/5 bg-zinc-900/20 shrink-0">
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">
+            <div className={`w-full lg:w-[320px] shrink-0 border-r flex flex-col overflow-hidden backdrop-blur-md ${isLight ? "border-slate-200 bg-white/50" : "border-white/5 bg-zinc-900/30"}`}>
+              <div className={`px-5 py-3.5 border-b shrink-0 ${isLight ? "border-slate-200 bg-slate-50/50" : "border-white/5 bg-zinc-900/20"}`}>
+                <p className={`text-[7px] font-black uppercase tracking-[0.2em] ${isLight ? "text-slate-500" : "text-zinc-500"}`}>
                   {filteredTraces.length} Available Nodes
                 </p>
               </div>
@@ -1099,7 +1097,7 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
                 {byJourney.map(([journey, traces]) => (
                   <div key={journey} className="mb-2">
                     <div className="px-5 py-2.5">
-                      <p className="text-[10px] font-black uppercase tracking-[0.15em] text-transparent bg-clip-text bg-gradient-to-r from-zinc-500 to-zinc-700">
+                      <p className={`text-[7px] font-black uppercase tracking-[0.15em] text-transparent bg-clip-text bg-gradient-to-r ${isLight ? "from-slate-500 to-slate-700" : "from-zinc-500 to-zinc-700"}`}>
                         {journey.replace(/_/g, " ")}
                       </p>
                     </div>
@@ -1113,23 +1111,23 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
                           className={[
                             "w-full text-left px-5 py-3 transition-colors border-l-2 relative overflow-hidden group",
                             isSelected
-                              ? "bg-zinc-800/80 border-l-blue-500"
-                              : "border-l-transparent hover:bg-zinc-800/40",
+                              ? (isLight ? "bg-slate-100 border-l-blue-500" : "bg-zinc-800/80 border-l-blue-500")
+                              : (isLight ? "border-l-transparent hover:bg-slate-50" : "border-l-transparent hover:bg-zinc-800/40"),
                           ].join(" ")}
                         >
-                          {isSelected && <div className="absolute inset-0 bg-gradient-to-r from-blue-500/10 to-transparent pointer-events-none" />}
+                          {isSelected && <div className={`absolute inset-0 bg-gradient-to-r ${isLight ? "from-blue-500/5" : "from-blue-500/10"} to-transparent pointer-events-none`} />}
                           <div className="flex items-start gap-3 min-w-0 relative z-10">
                             <span className={`shrink-0 mt-1 h-2 w-2 rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] ${hasCov ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.4)]" : "bg-zinc-700"}`} />
                             <div className="min-w-0">
-                              <p className={`text-[12px] font-bold leading-snug truncate ${isSelected ? "text-zinc-100" : "text-zinc-400 group-hover:text-zinc-300"}`}>
+                              <p className={`text-[9px] font-bold leading-snug truncate ${isSelected ? (isLight ? "text-slate-900" : "text-zinc-100") : (isLight ? "text-slate-600 group-hover:text-slate-900" : "text-zinc-400 group-hover:text-zinc-300")}`}>
                                 {t.story.title || t.story.id}
                               </p>
-                              <p className="text-[10px] font-black uppercase tracking-widest text-zinc-600 mt-1 truncate">{t.story.persona}</p>
+                              <p className={`text-[7px] font-black uppercase tracking-widest mt-1 truncate ${isLight ? "text-slate-500" : "text-zinc-600"}`}>{t.story.persona}</p>
                               <div className="flex items-center gap-2 mt-2">
-                                {t.screens.length > 0 && <span className="text-[9px] font-black text-emerald-400/80 bg-emerald-500/10 px-1.5 py-0.5 rounded-sm">{t.screens.length} SRC</span>}
-                                {t.apis.length > 0 && <span className="text-[9px] font-black text-teal-400/80 bg-teal-500/10 px-1.5 py-0.5 rounded-sm">{t.apis.length} API</span>}
-                                {t.models.length > 0 && <span className="text-[9px] font-black text-amber-400/80 bg-amber-500/10 px-1.5 py-0.5 rounded-sm">{t.models.length} MDL</span>}
-                                {t.nfrs.length > 0 && <span className="text-[9px] font-black text-rose-400/80 bg-rose-500/10 px-1.5 py-0.5 rounded-sm">{t.nfrs.length} NFR</span>}
+                                {t.screens.length > 0 && <span className="text-[7px] font-black text-emerald-400/80 bg-emerald-500/10 px-1.5 py-0.5 rounded-sm">{t.screens.length} SRC</span>}
+                                {t.apis.length > 0 && <span className="text-[7px] font-black text-teal-400/80 bg-teal-500/10 px-1.5 py-0.5 rounded-sm">{t.apis.length} API</span>}
+                                {t.models.length > 0 && <span className="text-[7px] font-black text-amber-400/80 bg-amber-500/10 px-1.5 py-0.5 rounded-sm">{t.models.length} MDL</span>}
+                                {t.nfrs.length > 0 && <span className="text-[7px] font-black text-rose-400/80 bg-rose-500/10 px-1.5 py-0.5 rounded-sm">{t.nfrs.length} NFR</span>}
                               </div>
                             </div>
                           </div>
@@ -1139,7 +1137,7 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
                   </div>
                 ))}
                 {filteredTraces.length === 0 && (
-                  <p className="text-[11px] font-bold text-zinc-600 uppercase tracking-widest px-5 py-6">No mapped data detected.</p>
+                  <p className="text-[8px] font-bold text-zinc-600 uppercase tracking-widest px-5 py-6">No mapped data detected.</p>
                 )}
               </div>
             </div>
@@ -1151,9 +1149,9 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
                   <ChainPanel key={selectedTrace.story.id} trace={selectedTrace} />
                 ) : (
                   <div key="empty" className="flex flex-col items-center justify-center flex-1 text-slate-600">
-                    <span className="text-4xl mb-3">⛓️</span>
-                    <p className="text-sm font-medium">Select a story</p>
-                    <p className="text-xs mt-1">Choose a story on the left to see its full trace chain.</p>
+                    <span className="text-3xl mb-3">⛓️</span>
+                    <p className="text-[10px] font-medium">Select a story</p>
+                    <p className="text-[8px] mt-1">Choose a story on the left to see its full trace chain.</p>
                   </div>
                 )}
               </AnimatePresence>
@@ -1161,21 +1159,13 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
           </div>
         )}
 
-        {/* ── Coverage View ───────────────────────────────────────────────── */}
-        {view === "coverage" && (
-          <CoverageView traces={filteredTraces} activeJourney={activeJourney} />
-        )}
 
-        {/* ── Universe View ───────────────────────────────────────────────── */}
-        {view === "universe" && (
-          <CoverageUniverseView traces={filteredTraces} />
-        )}
 
         {/* ── Graph View ──────────────────────────────────────────────────── */}
         {view === "graph" && (
           <div className="flex flex-1 overflow-hidden flex-col lg:flex-row">
             <div
-              className="traceability-graph flex-1 bg-slate-950 relative"
+              className={`traceability-graph flex-1 relative ${isLight ? "bg-slate-50" : "bg-slate-950"}`}
               key={`${activeJourney ?? "__all__"}_${hideOrphans}_${search}`}
             >
               {graph.nodes.length > 0 ? (
@@ -1189,9 +1179,9 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
                 />
               ) : (
                 <div className="flex flex-col items-center justify-center h-full text-slate-600">
-                  <span className="text-4xl mb-3">🕸️</span>
-                  <p className="text-sm font-medium">No connected nodes</p>
-                  <p className="text-xs mt-1 text-center max-w-xs">
+                  <span className="text-3xl mb-3">🕸️</span>
+                  <p className="text-[10px] font-medium">No connected nodes</p>
+                  <p className="text-[8px] mt-1 text-center max-w-xs">
                     {activeJourney
                       ? `No connected nodes for "${activeJourney}". Try "All" or disable "Connected only".`
                       : "No traceability data found."}
@@ -1202,24 +1192,24 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
 
             {/* Graph detail drawer */}
             {graphSelectedNode && (
-              <aside className="traceability-drawer w-full lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900 flex flex-col overflow-hidden max-h-[320px] lg:max-h-none">
-                <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+              <aside className={`traceability-drawer w-full lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l flex flex-col overflow-hidden max-h-[320px] lg:max-h-none ${isLight ? "border-slate-200 bg-white" : "border-slate-800 bg-slate-900"}`}>
+                <div className={`flex items-center justify-between px-4 py-3 border-b ${isLight ? "border-slate-200" : "border-slate-800"}`}>
                   <div>
-                    <span className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded text-white ${
+                    <span className={`text-[7px] font-bold uppercase px-2 py-0.5 rounded text-white ${
                       { story: "bg-indigo-500", screen: "bg-violet-500", api: "bg-teal-500", datamodel: "bg-amber-500", nfr: "bg-rose-500" }[graphSelectedNode.nodeType]
                     }`}>
                       {graphSelectedNode.nodeType}
                     </span>
-                    <p className="text-sm font-semibold text-slate-100 mt-1 break-words">
+                    <p className={`text-[10px] font-semibold mt-1 break-words ${isLight ? "text-slate-900" : "text-slate-100"}`}>
                       {graphSelectedNode.nodeType === "api"
                         ? graphSelectedNode.label.split(" ").slice(1).join(" ")
                         : graphSelectedNode.label}
                     </p>
                   </div>
-                  <button onClick={() => setGraphSelectedNode(null)} className="text-slate-500 hover:text-slate-200 w-6 h-6 flex items-center justify-center rounded hover:bg-slate-700 transition-colors">✕</button>
+                  <button onClick={() => setGraphSelectedNode(null)} className={`w-6 h-6 flex items-center justify-center rounded transition-colors ${isLight ? "text-slate-500 hover:text-slate-900 hover:bg-slate-100" : "text-slate-500 hover:text-slate-200 hover:bg-slate-700"}`}>✕</button>
                 </div>
-                <div className="flex-1 overflow-y-auto p-4 text-xs text-slate-400 space-y-2">
-                  <p className="text-[10px] text-slate-600 italic">Click a node in the graph to inspect its details here.</p>
+                <div className={`flex-1 overflow-y-auto p-4 text-[8px] space-y-2 ${isLight ? "text-slate-600" : "text-slate-400"}`}>
+                  <p className={`text-[7px] italic ${isLight ? "text-slate-500" : "text-slate-600"}`}>Click a node in the graph to inspect its details here.</p>
                 </div>
               </aside>
             )}
@@ -1228,7 +1218,7 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
       </div>
 
       {/* ── Legend (always visible) ───────────────────────────────────────── */}
-      <div className="traceability-legend shrink-0 border-t border-slate-800/60 bg-slate-900/60 px-5 py-2 flex items-center gap-4 flex-wrap">
+      <div className={`traceability-legend shrink-0 border-t px-5 py-2 flex items-center gap-4 flex-wrap ${isLight ? "border-slate-200 bg-white" : "border-slate-800/60 bg-slate-900/60"}`}>
         {[
           { dot: "bg-indigo-500",  label: "Story" },
           { dot: "bg-violet-500",  label: "Screen" },
@@ -1238,10 +1228,10 @@ function TraceabilityPanelInner({ data, selectedId, onSelectNode }: Props) {
         ].map(({ dot, label }) => (
           <div key={label} className="flex items-center gap-1.5">
             <span className={`h-2 w-2 rounded-full ${dot}`} />
-            <span className="text-[10px] text-slate-500">{label}</span>
+            <span className={`text-[7px] ${isLight ? "text-slate-600" : "text-slate-400"}`}>{label}</span>
           </div>
         ))}
-        <span className="ml-auto text-[10px] text-slate-700">
+        <span className={`ml-auto text-[7px] ${isLight ? "text-slate-600" : "text-slate-500"}`}>
           ● = linked · ○ = no artifacts
         </span>
       </div>

@@ -25,7 +25,7 @@ export function WireframeBlock({ components, screenName }: WireframeBlockProps) 
   if (components.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-slate-700/40 px-4 py-6 text-center">
-        <p className="text-xs text-slate-600">No components defined</p>
+        <p className="text-[8px] text-slate-600">No components defined</p>
       </div>
     );
   }
@@ -45,7 +45,7 @@ export function WireframeBlock({ components, screenName }: WireframeBlockProps) 
           className="flex items-center gap-2.5 rounded-md bg-slate-800/60 border border-slate-700/20 px-3 py-2 hover:border-slate-600/40 transition-colors"
         >
           {componentIcon(comp)}
-          <span className="text-xs text-slate-300 font-medium truncate flex-1">
+          <span className="text-[8px] text-slate-300 font-medium truncate flex-1">
             {comp}
           </span>
           <div className="w-8 h-2 rounded-full bg-slate-700/60 shrink-0" />

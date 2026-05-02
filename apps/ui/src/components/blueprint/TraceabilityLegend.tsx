@@ -30,29 +30,29 @@ export function TraceabilityLegend() {
   return (
     <div className="flex items-center gap-4 border-t border-slate-800 bg-slate-950 px-4 py-2 shrink-0 flex-wrap">
       {/* Node types */}
-      <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider shrink-0">Nodes</span>
+      <span className="text-[7px] font-semibold text-slate-600 uppercase tracking-wider shrink-0">Nodes</span>
       {NODE_ITEMS.map(({ color, label }) => (
         <div key={label} className="flex items-center gap-1.5">
           <span className={`inline-block w-2.5 h-2.5 rounded-sm ${color}`} />
-          <span className="text-[11px] text-slate-400">{label}</span>
+          <span className="text-[8px] text-slate-400">{label}</span>
         </div>
       ))}
 
       <span className="text-slate-700 mx-0.5">|</span>
 
       {/* Edge types */}
-      <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider shrink-0">Edges</span>
+      <span className="text-[7px] font-semibold text-slate-600 uppercase tracking-wider shrink-0">Edges</span>
       <div className="flex items-center gap-1.5">
         <SolidLine color="#818cf8" />
-        <span className="text-[11px] text-slate-400">Data flow</span>
+        <span className="text-[8px] text-slate-400">Data flow</span>
       </div>
       <div className="flex items-center gap-1.5">
         <DashedLine color="#fb7185" />
-        <span className="text-[11px] text-slate-400">NFR link</span>
+        <span className="text-[8px] text-slate-400">NFR link</span>
       </div>
       <div className="flex items-center gap-1.5">
         <DashedLine color="#fbbf24" />
-        <span className="text-[11px] text-slate-400">Model relation</span>
+        <span className="text-[8px] text-slate-400">Model relation</span>
       </div>
     </div>
   );
