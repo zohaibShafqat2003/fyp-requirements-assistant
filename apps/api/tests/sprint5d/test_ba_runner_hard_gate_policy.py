@@ -2,7 +2,20 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
+from maf.runner import (
+    BA_FALLBACK_AF_QUALITY_GATE_FAILED,
+    BA_SOURCE_LLM,
+    BA_SOURCE_NATIVE_FALLBACK,
+)
 from tests.sprint5c.test_ba_af_source_observability import _run_ba_scenario, _stories
+
+
+@pytest.fixture(autouse=True)
+def _relax_leaddev_for_ba_gate_scenarios(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Full MAF runs in these tests use mocked LeadDev; strict gates would abort before BA asserts."""
+    monkeypatch.setenv("MAF_STRICT_LEADDEV_GATES", "0")
 
 
 def test_sprint5d_ac_diversity_is_soft_penalty_only():
@@ -27,7 +40,7 @@ def test_sprint5d_ac_diversity_is_soft_penalty_only():
     af_contract = {"stories": af_stories, "derived_nfrs": []}
     state = asyncio.run(_run_ba_scenario(af_mode="active", af_output=af_contract, af_ok=True))
 
-    assert state.get("ba_source") == "af_llm"
+    assert state.get("ba_source") == BA_SOURCE_LLM
     errors = list(state.get("ba_af_quality_errors") or [])
     assert "ac_diversity_below_threshold" in errors
 
@@ -44,7 +57,7 @@ def test_sprint5d_malformed_story_rate_is_soft_without_critical_gap():
     }
     state = asyncio.run(_run_ba_scenario(af_mode="active", af_output=af_contract, af_ok=True))
 
-    assert state.get("ba_source") == "af_llm"
+    assert state.get("ba_source") == BA_SOURCE_LLM
     assert "malformed_story_rate_exceeded" not in list(state.get("ba_af_quality_errors") or [])
 
 
@@ -66,8 +79,8 @@ def test_sprint5d_malformed_story_rate_is_hard_gate_with_critical_gap():
     }
     state = asyncio.run(_run_ba_scenario(af_mode="active", af_output=af_contract, af_ok=True))
 
-    assert state.get("ba_source") == "af_fallback_to_native"
-    assert state.get("ba_fallback_reason") == "af_quality_failed"
+    assert state.get("ba_source") == BA_SOURCE_NATIVE_FALLBACK
+    assert state.get("ba_fallback_reason") == BA_FALLBACK_AF_QUALITY_GATE_FAILED
     assert "malformed_story_rate_exceeded" in list(state.get("ba_af_quality_errors") or [])
 
 
@@ -86,8 +99,8 @@ def test_sprint5d_critical_flow_missing_is_hard_gate():
     }
     state = asyncio.run(_run_ba_scenario(af_mode="active", af_output=af_contract, af_ok=True))
 
-    assert state.get("ba_source") == "af_fallback_to_native"
-    assert state.get("ba_fallback_reason") == "af_quality_failed"
+    assert state.get("ba_source") == BA_SOURCE_NATIVE_FALLBACK
+    assert state.get("ba_fallback_reason") == BA_FALLBACK_AF_QUALITY_GATE_FAILED
     assert "critical_flow_missing" in list(state.get("ba_af_quality_errors") or [])
 
 
@@ -103,6 +116,6 @@ def test_sprint5d_nfr_leakage_is_hard_gate():
     }
     state = asyncio.run(_run_ba_scenario(af_mode="active", af_output=af_contract, af_ok=True))
 
-    assert state.get("ba_source") == "af_fallback_to_native"
-    assert state.get("ba_fallback_reason") == "af_quality_failed"
+    assert state.get("ba_source") == BA_SOURCE_NATIVE_FALLBACK
+    assert state.get("ba_fallback_reason") == BA_FALLBACK_AF_QUALITY_GATE_FAILED
     assert "nfr_leakage_detected" in list(state.get("ba_af_quality_errors") or [])

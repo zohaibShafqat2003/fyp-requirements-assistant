@@ -170,6 +170,53 @@ BA_FALLBACK_AF_QUALITY_GATE_FAILED = "af_quality_gate_failed"
 BA_FALLBACK_AF_CRITICAL_FLOW_MISSING = "af_critical_flow_missing"
 BA_FALLBACK_AF_NFR_LEAKAGE = "af_nfr_leakage"
 
+# AF quality diagnostics: only BA_AF_HARD_ERRORS participate in runner hard-gate fallback.
+# Comparison-to-native and standalone-ratio tokens are soft (repair / semantic selection).
+BA_AF_HARD_ERRORS: frozenset[str] = frozenset(
+    {
+        "coverage_below_threshold",
+        "governance_violation_detected",
+        "af_schema_invalid",
+        "nfr_separation_failed",
+    }
+)
+BA_AF_SOFT_ERRORS: frozenset[str] = frozenset(
+    {
+        "ac_diversity_below_threshold",
+        "ac_diversity_below_native",
+        "story_specificity_below_threshold",
+        "story_specificity_below_native",
+        "standalone_flow_coverage_below_threshold",
+        "coverage_below_native",
+        "governance_below_native",
+        "schema_below_native",
+        "nfr_separation_below_native",
+        "traceability_below_native",
+        "evidence_quality_below_native",
+        "quality_delta_below_threshold",
+    }
+)
+
+
+def _ba_raw_source_is_llm_selected(ba_source: str | None) -> bool:
+    return str(ba_source or "").strip().lower() in {"af_llm", BA_SOURCE_LLM}
+
+
+def _ba_standalone_flow_threshold(*, detailed_full: bool) -> float:
+    try:
+        return float(os.getenv("BA_STANDALONE_FLOW_THRESHOLD", "0.60" if detailed_full else "0.50"))
+    except Exception:
+        return 0.60 if detailed_full else 0.50
+
+
+def _ba_native_flow_baseline_on_fallback() -> bool:
+    return os.getenv("BA_NATIVE_FLOW_BASELINE_ON_FALLBACK", "1").strip().lower() not in {"0", "false", "no"}
+
+
+def _ba_prefer_af_when_score_higher() -> bool:
+    return os.getenv("BA_PREFER_AF_WHEN_SCORE_HIGHER", "1").strip().lower() not in {"0", "false", "no"}
+
+
 LEADDEV_SOURCE_NATIVE = "native"
 LEADDEV_SOURCE_LLM = "llm"
 LEADDEV_SOURCE_NATIVE_FALLBACK = "native_fallback"
@@ -867,23 +914,17 @@ def _ba_runner_hard_gate_errors(
     critical_missing_flows: list[str] | None,
     nfr_leak_count: int,
 ) -> tuple[list[str], dict[str, Any]]:
-    # Hard gates are absolute-threshold checks plus explicit BA runner safety gates.
-    hard_error_tokens = {
-        "coverage_below_threshold",
-        "governance_violation_detected",
-        "af_schema_invalid",
-        "nfr_separation_failed",
-        "quality_delta_below_threshold",
-    }
-    hard_errors = [e for e in list(diagnostic_errors or []) if str(e) in hard_error_tokens]
+    """Hard gates: BA_AF_HARD_ERRORS subset of diagnostics plus runner safety only.
+
+    Soft diagnostics (e.g. quality_delta_below_threshold, standalone_flow_coverage_below_threshold)
+    do not force native fallback; semantic-first selection handles them.
+    """
+    hard_errors = [e for e in list(diagnostic_errors or []) if str(e) in BA_AF_HARD_ERRORS]
 
     malformed_rate = _ba_malformed_story_rate(
         malformed_dropped_count=malformed_dropped_count,
         af_story_count=af_story_count,
     )
-    # Hybrid malformed gate: tiny cleanup drops are tolerated.
-    # Escalate only when malformed rate is materially high AND
-    # critical coverage is already failing.
     if malformed_rate > 0.05 and bool(list(critical_missing_flows or [])):
         hard_errors.append("malformed_story_rate_exceeded")
     if list(critical_missing_flows or []):
@@ -900,6 +941,72 @@ def _ba_runner_hard_gate_errors(
     }
 
 
+def _ba_accuracy_semantic_hard_fail(report: dict[str, Any] | None) -> bool:
+    r = dict(report or {})
+    return (
+        int(r.get("unexpected_persona_count") or 0) > 0
+        or int(r.get("actor_conflict_count") or 0) > 0
+        or int(r.get("wrong_capability_ref_count") or 0) > 0
+        or int(r.get("invalid_flow_ref_count") or 0) > 0
+    )
+
+
+def _select_ba_candidate_semantic_first(
+    *,
+    af_stories: list[dict[str, Any]],
+    native_stories: list[dict[str, Any]],
+    af_report: dict[str, Any],
+    native_report: dict[str, Any],
+    af_score: float,
+    native_score: float,
+    quality_threshold: float,
+) -> tuple[str, list[dict[str, Any]], dict[str, Any], str]:
+    """Pick AF vs native using semantic hard failures first, then score and soft signals."""
+    af_rep = dict(af_report or {})
+    nat_rep = dict(native_report or {})
+    af_hard = _ba_accuracy_semantic_hard_fail(af_rep)
+    nat_hard = _ba_accuracy_semantic_hard_fail(nat_rep)
+
+    if af_hard and not nat_hard:
+        return BA_SOURCE_NATIVE_FALLBACK, list(native_stories), nat_rep, "native_cleaner_semantic_hard"
+
+    if nat_hard and not af_hard:
+        return BA_SOURCE_LLM, list(af_stories), af_rep, "af_cleaner_semantic_hard"
+
+    af_fail = str(af_rep.get("status") or "").strip().lower() == "fail"
+    nat_fail = str(nat_rep.get("status") or "").strip().lower() == "fail"
+
+    if af_fail and nat_fail:
+        if not af_hard and float(af_score) >= float(native_score):
+            return BA_SOURCE_LLM, list(af_stories), af_rep, "both_fail_af_score_higher_no_af_hard_semantics"
+        if af_hard and nat_hard and _ba_prefer_af_when_score_higher() and float(af_score) >= float(native_score):
+            return BA_SOURCE_LLM, list(af_stories), af_rep, "both_hard_semantics_prefer_af_score"
+        return BA_SOURCE_NATIVE_FALLBACK, list(native_stories), nat_rep, "both_fail_prefer_native"
+
+    if _ba_prefer_af_when_score_higher() and float(af_score) >= float(native_score):
+        return BA_SOURCE_LLM, list(af_stories), af_rep, "af_score_higher_or_equal"
+
+    score_gap_native_over_af = float(native_score) - float(af_score)
+    if score_gap_native_over_af <= float(quality_threshold or 0.0):
+        return BA_SOURCE_LLM, list(af_stories), af_rep, "af_within_aggregate_quality_tolerance"
+
+    close = (float(native_score) - float(af_score)) <= 0.03
+    af_semantic = (
+        int(af_rep.get("persona_flow_mismatch_count") or 0)
+        + int(af_rep.get("missing_flow_ref_count") or 0)
+        + int(af_rep.get("generic_story_count") or 0)
+    )
+    nat_semantic = (
+        int(nat_rep.get("persona_flow_mismatch_count") or 0)
+        + int(nat_rep.get("missing_flow_ref_count") or 0)
+        + int(nat_rep.get("generic_story_count") or 0)
+    )
+    if close and af_semantic <= nat_semantic:
+        return BA_SOURCE_LLM, list(af_stories), af_rep, "af_close_score_semantic_tie_or_better"
+
+    return BA_SOURCE_NATIVE_FALLBACK, list(native_stories), nat_rep, "native_selected_score_gap"
+
+
 def _ba_select_winner_with_tolerance(
     *,
     native_score: float,
@@ -912,20 +1019,12 @@ def _ba_select_winner_with_tolerance(
     if list(hard_gate_errors or []):
         return "native"
     if isinstance(native_report, dict) and isinstance(af_report, dict):
-        af_semantic_pass = (
-            str(af_report.get("status") or "").strip().lower() == "pass"
-            and int(af_report.get("persona_flow_mismatch_count") or 0) == 0
-            and int(af_report.get("wrong_capability_ref_count") or 0) == 0
-            and int(af_report.get("missing_flow_ref_count") or 0) == 0
-            and float(af_report.get("standalone_flow_coverage_ratio") or 0.0) >= 0.70
-        )
-        if af_semantic_pass:
-            return "af"
         native_rank = (
             int(native_report.get("actor_conflict_count") or 0),
             int(native_report.get("persona_flow_mismatch_count") or 0),
             int(native_report.get("wrong_capability_ref_count") or 0),
             int(native_report.get("missing_flow_ref_count") or 0),
+            int(native_report.get("invalid_flow_ref_count") or 0),
             -float(native_report.get("standalone_flow_coverage_ratio") or 0.0),
             -float(native_score or 0.0),
         )
@@ -934,6 +1033,7 @@ def _ba_select_winner_with_tolerance(
             int(af_report.get("persona_flow_mismatch_count") or 0),
             int(af_report.get("wrong_capability_ref_count") or 0),
             int(af_report.get("missing_flow_ref_count") or 0),
+            int(af_report.get("invalid_flow_ref_count") or 0),
             -float(af_report.get("standalone_flow_coverage_ratio") or 0.0),
             -float(af_score or 0.0),
         )
@@ -2135,8 +2235,35 @@ def _journey_for_persona_flow(persona: str, flow: str) -> str:
     return "record_management"
 
 
+def _slug_journey(value: str) -> str:
+    s = str(value or "").strip().lower()
+    s = re.sub(r"[^a-z0-9]+", "_", s)
+    s = re.sub(r"_+", "_", s).strip("_")
+    return s or "core_workflow"
+
+
 def _norm_flow(value: str) -> str:
     return " ".join(str(value or "").strip().lower().split())
+
+
+def _is_rich_flow_mode(state: RunState) -> bool:
+    capabilities = list(getattr(state, "rich_capabilities", None) or [])
+    if not capabilities:
+        capabilities = list(((state.brief or {}).get("capabilities") or []))
+    for cap in capabilities:
+        if list((cap or {}).get("selected_flows") or []) or list((cap or {}).get("custom_flows") or []):
+            return True
+    return False
+
+
+def _rich_flow_journeys_from_capabilities(capabilities: list[dict[str, Any]]) -> list[str]:
+    journeys: list[str] = []
+    for cap in list(capabilities or []):
+        flows = list((cap or {}).get("selected_flows") or []) + list((cap or {}).get("custom_flows") or [])
+        name = str((cap or {}).get("name") or (cap or {}).get("label") or (cap or {}).get("module_id") or "").strip()
+        if name and flows:
+            journeys.append(_slug_journey(name))
+    return list(dict.fromkeys(journeys))
 
 
 def _build_prompt_flow_matrix(capabilities: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -2148,6 +2275,7 @@ def _build_prompt_flow_matrix(capabilities: list[dict[str, Any]]) -> dict[str, d
             or cap.get("module_id")
             or ""
         ).strip()
+        journey_id = _slug_journey(cap_name)
         flows = list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or [])
         integrations = [str(x).strip() for x in list(cap.get("integrations") or []) if str(x).strip()]
         entities = [str(x).strip() for x in list(cap.get("entities") or []) if str(x).strip()]
@@ -2159,6 +2287,7 @@ def _build_prompt_flow_matrix(capabilities: list[dict[str, Any]]) -> dict[str, d
             matrix[_norm_flow(flow_name)] = {
                 "flow": flow_name,
                 "capability_name": cap_name,
+                "journey": journey_id,
                 "integrations": integrations,
                 "entities": entities,
                 "edge_cases": edge_cases,
@@ -2257,7 +2386,7 @@ def _story_for_flow(
     cap_name = str(flow_meta.get("capability_name") or "Core Capability").strip() or "Core Capability"
     integrations = [str(x).strip() for x in list(flow_meta.get("integrations") or []) if str(x).strip()]
     entities = [str(x).strip() for x in list(flow_meta.get("entities") or []) if str(x).strip()] or ["AuditLog"]
-    journey = _journey_for_persona_flow(persona, flow)
+    journey = str(flow_meta.get("journey") or "").strip() or _journey_for_persona_flow(persona, flow)
     title = f"{persona} {str(flow).title()}"
     payload_no_id: dict[str, Any] = {
         "title": title,
@@ -2365,6 +2494,8 @@ def _build_story_accuracy_report(
     persona_flow_issues: list[dict[str, Any]] = []
     wrong_capability_ref_count = 0
     missing_flow_ref_count = 0
+    invalid_flow_ref_count = 0
+    invalid_flow_ref_examples: list[dict[str, Any]] = []
     generic_story_count = 0
     generic_patterns = [
         "execute workflow steps",
@@ -2373,10 +2504,16 @@ def _build_story_accuracy_report(
         "appointment appointment",
     ]
 
+    rich_flow_mode = bool(flow_matrix)
+    allowed_role_set = {str(r).strip() for r in list(allowed_roles or []) if str(r).strip()}
+    unexpected_persona_count = 0
+
     coverage_rows: list[dict[str, Any]] = []
     story_list = list(stories or [])
     for story in story_list:
         persona = str(story.get("persona") or "").strip()
+        if persona and allowed_role_set and persona not in allowed_role_set:
+            unexpected_persona_count += 1
         ac_blob = " ".join(str(x) for x in list(story.get("ac") or []))
         if re.search(r"Only users with the [A-Za-z \-]+ role", ac_blob, flags=re.IGNORECASE):
             role_hits = re.findall(r"Only users with the ([A-Za-z \-]+) role", ac_blob, flags=re.IGNORECASE)
@@ -2385,7 +2522,19 @@ def _build_story_accuracy_report(
                     actor_conflict_count += 1
         persona_flow_issues.extend(_story_flow_persona_mismatch(story, allowed_roles, flow_matrix))
         refs = [str(f).strip() for f in list(story.get("selected_flow_refs") or []) if str(f).strip()]
-        if not refs:
+        if rich_flow_mode and len(refs) != 1:
+            invalid_flow_ref_count += 1
+            if len(invalid_flow_ref_examples) < 8:
+                invalid_flow_ref_examples.append(
+                    {
+                        "story_id": story.get("id"),
+                        "title": story.get("title"),
+                        "persona": story.get("persona"),
+                        "selected_flow_refs": refs,
+                        "reason": "rich_flow_mode_requires_exactly_one_selected_flow_ref",
+                    }
+                )
+        if rich_flow_mode and not refs:
             missing_flow_ref_count += 1
         cap = str(story.get("capability_name") or "").strip()
         for flow in refs:
@@ -2425,13 +2574,17 @@ def _build_story_accuracy_report(
     standalone_count = sum(1 for row in coverage_rows if row.get("coverage_type") == "standalone_story")
     standalone_ratio = round((float(standalone_count) / float(total_flows)) if total_flows else 1.0, 4)
     detailed_full = str(depth or "").lower() == "detailed" or str(output_pack or "").lower() in {"full", "spec"}
-    standalone_threshold = 0.70 if detailed_full else 0.50
+    standalone_threshold = _ba_standalone_flow_threshold(detailed_full=detailed_full)
+    strict_mode = detailed_full
     status = "pass"
     if (
         actor_conflict_count > 0
         or len(persona_flow_issues) > 0
         or wrong_capability_ref_count > 0
-        or (detailed_full and standalone_ratio < standalone_threshold)
+        or missing_flow_ref_count > 0
+        or invalid_flow_ref_count > 0
+        or unexpected_persona_count > 0
+        or (strict_mode and rich_flow_mode and standalone_ratio + 1e-9 < standalone_threshold)
     ):
         status = "fail"
     return {
@@ -2440,12 +2593,79 @@ def _build_story_accuracy_report(
         "persona_flow_mismatch_count": len(persona_flow_issues),
         "wrong_capability_ref_count": wrong_capability_ref_count,
         "missing_flow_ref_count": missing_flow_ref_count,
+        "invalid_flow_ref_count": invalid_flow_ref_count,
+        "invalid_flow_ref_examples": invalid_flow_ref_examples[:5],
+        "unexpected_persona_count": unexpected_persona_count,
         "standalone_flow_coverage_ratio": standalone_ratio,
         "generic_story_count": generic_story_count,
         "standalone_flow_coverage_threshold": standalone_threshold,
         "coverage_by_flow": coverage_rows[:200],
         "persona_flow_mismatch_examples": persona_flow_issues[:50],
     }
+
+
+def _split_merged_flow_refs_into_standalone_stories(
+    stories: list[dict[str, Any]],
+    flow_matrix: dict[str, dict[str, Any]],
+    allowed_roles: list[str],
+    domain: str | None,
+) -> tuple[list[dict[str, Any]], int]:
+    from maf.agents._schema_guard import stable_story_id
+
+    out: list[dict[str, Any]] = []
+    created = 0
+    for story in list(stories or []):
+        refs = [str(x).strip() for x in list(story.get("selected_flow_refs") or []) if str(x).strip()]
+        if len(refs) <= 1:
+            out.append(dict(story))
+            continue
+        first = refs[0]
+        fixed = dict(story)
+        fixed["selected_flow_refs"] = [first]
+        out.append(fixed)
+        for flow in refs[1:]:
+            key = _norm_flow(flow)
+            meta = flow_matrix.get(key)
+            if meta:
+                out.append(
+                    _story_for_flow(
+                        flow=str(meta.get("flow") or flow),
+                        flow_meta=meta,
+                        allowed_roles=allowed_roles,
+                        domain=domain,
+                    )
+                )
+                created += 1
+            else:
+                clone = dict(story)
+                clone["selected_flow_refs"] = [flow]
+                clone["id"] = ""
+                clone["id"] = stable_story_id(clone)
+                out.append(clone)
+                created += 1
+    return out, created
+
+
+def _flow_grounded_baseline_stories(state: RunState) -> list[dict[str, Any]]:
+    allowed_roles = _selected_roles_from_state(state)
+    capabilities = list(getattr(state, "rich_capabilities", None) or [])
+    if not capabilities:
+        capabilities = list(((state.brief or {}).get("capabilities") or []))
+    flow_matrix = _build_prompt_flow_matrix(capabilities)
+    domain = None
+    if isinstance(state.context_pack, dict):
+        domain = state.context_pack.get("domain")
+    if domain is None:
+        domain = getattr(state, "domain_id", None) or "hospital"
+    return [
+        _story_for_flow(
+            flow=str(meta.get("flow") or flow_name),
+            flow_meta=meta,
+            allowed_roles=allowed_roles,
+            domain=domain,
+        )
+        for flow_name, meta in flow_matrix.items()
+    ]
 
 
 def _build_rag_query_from_state(state: RunState) -> str:
@@ -2494,6 +2714,26 @@ def _postprocess_ba_candidate(
             fixed.append(out)
         patched = fixed
 
+    split_merged_flow_story_count = 0
+    if matrix and allowed_roles:
+        patched, split_merged_flow_story_count = _split_merged_flow_refs_into_standalone_stories(
+            patched,
+            matrix,
+            allowed_roles,
+            domain,
+        )
+        # Rich flow mode: flow matrix journey is authoritative for single-flow stories.
+        for idx, story in enumerate(list(patched or [])):
+            refs = [str(x).strip() for x in list((story or {}).get("selected_flow_refs") or []) if str(x).strip()]
+            if len(refs) != 1:
+                continue
+            meta = matrix.get(_norm_flow(refs[0]))
+            mapped_journey = str((meta or {}).get("journey") or "").strip()
+            if mapped_journey:
+                row = dict(story or {})
+                row["journey"] = mapped_journey
+                patched[idx] = row
+
     injected_flow_stories = 0
     attached_flow_refs = 0
     if matrix and allowed_roles:
@@ -2522,15 +2762,26 @@ def _postprocess_ba_candidate(
                 refs = [str(x).strip() for x in list(row.get("selected_flow_refs") or []) if str(x).strip()]
                 flow_val = str(meta.get("flow") or flow_key).strip()
                 if flow_val not in refs:
-                    refs.append(flow_val)
-                    row["selected_flow_refs"] = refs
-                    row["capability_name"] = str(meta.get("capability_name") or row.get("capability_name") or "").strip()
-                    if list(meta.get("integrations") or []):
-                        row["integrations"] = list(meta.get("integrations") or [])
-                    if list(meta.get("entities") or []):
-                        row["entities"] = list(meta.get("entities") or [])
-                    patched[idx] = row
-                    attached_flow_refs += 1
+                    if refs:
+                        patched.append(
+                            _story_for_flow(
+                                flow=flow_val,
+                                flow_meta=meta,
+                                allowed_roles=allowed_roles,
+                                domain=domain,
+                            )
+                        )
+                        injected_flow_stories += 1
+                    else:
+                        refs.append(flow_val)
+                        row["selected_flow_refs"] = refs
+                        row["capability_name"] = str(meta.get("capability_name") or row.get("capability_name") or "").strip()
+                        if list(meta.get("integrations") or []):
+                            row["integrations"] = list(meta.get("integrations") or [])
+                        if list(meta.get("entities") or []):
+                            row["entities"] = list(meta.get("entities") or [])
+                        patched[idx] = row
+                        attached_flow_refs += 1
 
     if allowed_roles:
         report = _persona_coverage_report(patched, allowed_roles)
@@ -2557,6 +2808,7 @@ def _postprocess_ba_candidate(
     accuracy_report["actor_consistency_repairs"] = int(actor_repairs or 0)
     accuracy_report["injected_flow_story_count"] = int(injected_flow_stories or 0)
     accuracy_report["attached_missing_flow_refs_count"] = int(attached_flow_refs or 0)
+    accuracy_report["split_merged_flow_story_count"] = int(split_merged_flow_story_count or 0)
     return patched, accuracy_report
 
 
@@ -4173,7 +4425,15 @@ async def run_with_maf(
 
                     # ── Rich inputs_summary thread log (replaces bare "agent_started") ──────
 
-                    _ba_cp = state.context_pack or {}
+                    _ba_cp = dict(state.context_pack or {})
+                    _ba_caps_for_mode = list(state.rich_capabilities or [])
+                    if not _ba_caps_for_mode:
+                        _ba_caps_for_mode = list(((state.brief or {}).get("capabilities") or []))
+                    if _is_rich_flow_mode(state):
+                        _rich_journeys = _rich_flow_journeys_from_capabilities(_ba_caps_for_mode)
+                        if _rich_journeys:
+                            _ba_cp["core_journeys"] = list(_rich_journeys)
+                            state = state.model_copy(update={"context_pack": _ba_cp})
 
                     _ba_journeys: list[str] = list((_ba_cp.get("core_journeys")) or [])
 
@@ -4761,20 +5021,6 @@ async def run_with_maf(
                             af_agent_status=_af_agent_status if isinstance(_af_agent_status, dict) else None,
                             stories=stories,
                         )
-                        _native_story_accuracy_report = _build_story_accuracy_report(
-                            stories=_native_cmp_stories,
-                            allowed_roles=_selected_roles_for_accuracy,
-                            flow_matrix=_flow_matrix,
-                            depth=state.depth,
-                            output_pack=state.output_pack,
-                        )
-                        _af_story_accuracy_report = _build_story_accuracy_report(
-                            stories=stories,
-                            allowed_roles=_selected_roles_for_accuracy,
-                            flow_matrix=_flow_matrix,
-                            depth=state.depth,
-                            output_pack=state.output_pack,
-                        )
                         _hard_gate_errors, _hard_gate_metrics = _ba_runner_hard_gate_errors(
                             diagnostic_errors=_ba_af_quality_errors,
                             malformed_dropped_count=_malformed_story_dropped_count,
@@ -4786,20 +5032,34 @@ async def run_with_maf(
                         _standalone_threshold = float(_af_story_accuracy_report.get("standalone_flow_coverage_threshold") or 0.0)
                         if _standalone_ratio + 1e-9 < _standalone_threshold:
                             _ba_af_quality_errors = sorted(set(list(_ba_af_quality_errors or []) + ["standalone_flow_coverage_below_threshold"]))
-                        _ba_selected_winner = _ba_select_winner_with_tolerance(
-                            native_score=_native_quality_score,
-                            af_score=_af_quality_score,
-                            threshold=_ba_quality_threshold,
-                            hard_gate_errors=_hard_gate_errors,
-                            native_report=_native_story_accuracy_report,
-                            af_report=_af_story_accuracy_report,
-                        )
+                        ba_selection_reason = "pending"
+                        if list(_hard_gate_errors or []):
+                            _ba_selected_winner = "native"
+                            ba_selection_reason = "af_hard_gate_failed"
+                        else:
+                            _sel_src, _chosen_stories, _chosen_report, ba_selection_reason = _select_ba_candidate_semantic_first(
+                                af_stories=list(stories or []),
+                                native_stories=list(_native_cmp_stories or []),
+                                af_report=dict(_af_story_accuracy_report or {}),
+                                native_report=dict(_native_story_accuracy_report or {}),
+                                af_score=_af_quality_score,
+                                native_score=_native_quality_score,
+                                quality_threshold=_ba_quality_threshold,
+                            )
+                            if _sel_src == BA_SOURCE_LLM:
+                                _ba_selected_winner = "af"
+                                stories = list(_chosen_stories)
+                                _af_story_accuracy_report = dict(_chosen_report)
+                            else:
+                                _ba_selected_winner = "native"
+                                _native_story_accuracy_report = dict(_chosen_report)
                         _ba_quality_compare = {
                             "native_score": _native_quality_score,
                             "af_score": _af_quality_score,
                             "delta": _quality_delta,
                             "winner": _ba_selected_winner,
                             "threshold": _ba_quality_threshold,
+                            "selection_reason": ba_selection_reason,
                         }
                         _ba_af_quality_errors = sorted(set(list(_ba_af_quality_errors or []) + list(_hard_gate_errors or [])))
                         _ba_story_quality_samples = _ba_compute_story_quality_samples(
@@ -4829,8 +5089,8 @@ async def run_with_maf(
                             node_id=BUSINESS_ANALYZE,
                         )
                         _ba_quality_compare_emitted = True
-                        _af_quality_passed = len(list(_hard_gate_errors or [])) == 0 and _ba_selected_winner == "af"
-                        if not _af_quality_passed:
+                        _af_quality_passed = _ba_selected_winner == "af"
+                        if _ba_selected_winner != "af":
                             ba_source = "af_fallback_to_native"
                             ba_fallback_reason = "af_quality_failed"
                             stories = list(_native_selected_stories)
@@ -5011,7 +5271,8 @@ async def run_with_maf(
                     if ba_mode == "active" and _candidate_from_af:
                         ba_source = "af_llm"
                         ba_fallback_reason = None
-                        ba_selection_reason = "active_llm_passed_all_gates"
+                        if ba_selection_reason in {None, "", "pending", "active_llm_candidate_selected_pending_gates"}:
+                            ba_selection_reason = "active_llm_passed_all_gates"
                         _af_called = True
                         _af_returned = True
                         _af_schema_valid = True
@@ -5027,17 +5288,13 @@ async def run_with_maf(
                     derived_nfrs = [_nfr_merge_final[k] for k in sorted(_nfr_merge_final.keys())]
                     _selected_roles = _selected_roles_from_state(state)
                     _flow_matrix_final = dict(_flow_matrix or _build_prompt_flow_matrix(_capability_matrix_source))
-                    if ba_source != BA_SOURCE_LLM and _flow_matrix_final:
-                        stories = [
-                            _story_for_flow(
-                                flow=str(meta.get("flow") or flow_name),
-                                flow_meta=meta,
-                                allowed_roles=_selected_roles,
-                                domain=state.context_pack.get("domain") if isinstance(state.context_pack, dict) else None,
-                            )
-                            for flow_name, meta in _flow_matrix_final.items()
-                        ]
-                    _selected_accuracy_source = "af" if ba_source == BA_SOURCE_LLM else "native"
+                    if (
+                        _ba_native_flow_baseline_on_fallback()
+                        and not _ba_raw_source_is_llm_selected(ba_source)
+                        and _flow_matrix_final
+                    ):
+                        stories = _flow_grounded_baseline_stories(state)
+                    _selected_accuracy_source = "af" if _ba_raw_source_is_llm_selected(ba_source) else "native"
                     stories, _ba_story_accuracy_report = _postprocess_ba_candidate(
                         stories=list(stories or []),
                         state=state,

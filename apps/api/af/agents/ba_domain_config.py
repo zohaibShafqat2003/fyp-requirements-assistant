@@ -780,10 +780,39 @@ def _flow_policy_key(domain: str, flow: str) -> str:
     return alias_key or norm_flow
 
 
+SPECIALIZED_HOSPITAL_FLOW_PERSONAS: dict[str, list[str]] = {
+    "mass casualty intake": ["Triage Specialist", "Anesthesiologist"],
+    "triage re-assessment": ["Triage Specialist"],
+    "trauma bay assignment": ["Triage Specialist", "Anesthesiologist"],
+    "real-time acuity dashboard": ["Triage Specialist"],
+    "ventilator telemetry tracking": ["Medical Bio-Engineer"],
+    "preventive maintenance scheduling": ["Medical Bio-Engineer"],
+    "critical device failure alerts": ["Medical Bio-Engineer"],
+    "patient meal plan creation": ["Dietician"],
+    "allergen-safe kitchen orders": ["Dietician"],
+    "nasogastric feed calculation": ["Dietician"],
+    "outbreak cluster detection": ["Epidemiologist"],
+    "notifiable disease reporting": ["Epidemiologist"],
+    "sterilization cycle logging": ["Epidemiologist", "Waste Management Supervisor"],
+    "medico-legal case tagging": ["Hospital Legal Counsel"],
+    "incident report filing": ["Hospital Legal Counsel", "QA Specialist"],
+    "malpractice claim documentation": ["Hospital Legal Counsel"],
+    "mobility goal tracking": ["Physiotherapist"],
+    "long-term rehab scheduling": ["Physiotherapist"],
+    "psychological assessment logging": ["Mental Health Counselor"],
+    "private donor tracking": ["Donor Relations Manager"],
+    "endowment fund utilization": ["Donor Relations Manager"],
+    "dedicated ward naming rights management": ["Donor Relations Manager"],
+}
+
+
 def get_flow_preferred_personas(domain: str, flow: str) -> list[str]:
     canon = canonical_ba_domain(domain)
-    key = _flow_policy_key(canon, flow)
-    return list(BA_FLOW_PREFERRED_PERSONAS.get(canon, {}).get(key, []))
+    key = _norm_text(flow)
+    if canon == "hospital" and key in SPECIALIZED_HOSPITAL_FLOW_PERSONAS:
+        return list(SPECIALIZED_HOSPITAL_FLOW_PERSONAS[key])
+    policy_key = _flow_policy_key(canon, flow)
+    return list(BA_FLOW_PREFERRED_PERSONAS.get(canon, {}).get(policy_key, []))
 
 
 def get_flow_forbidden_personas(domain: str, flow: str) -> set[str]:
