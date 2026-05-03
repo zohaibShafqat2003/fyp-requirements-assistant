@@ -470,14 +470,7 @@ async def _run_stitch_generation(api_key: str, job_id: str, req: GenerateScreenR
                 logger.info(f"[Stitch Worker] Job {job_id} complete on attempt {attempt}!")
                 import urllib.parse
                 encoded_url = urllib.parse.quote_plus(found_url)
-                backend_public_url = os.getenv("BACKEND_PUBLIC_URL", "").strip().rstrip("/")
-                proxy_path = f"/api/stitch/proxy-image?url={encoded_url}"
-
-                proxied_url = (
-                    f"{backend_public_url}{proxy_path}"
-                    if backend_public_url
-                    else proxy_path
-                )
+                proxied_url = f"http://localhost:8000/api/stitch/proxy-image?url={encoded_url}"
                 _jobs[job_id] = {
                     "status": "COMPLETE",
                     "screenshot_url": proxied_url,

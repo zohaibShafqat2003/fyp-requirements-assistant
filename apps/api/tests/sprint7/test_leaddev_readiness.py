@@ -29,13 +29,13 @@ def _sample_dev_plan() -> dict:
             {
                 "resource": "patients",
                 "method": "GET",
-                "path": "/api/v1/patients",
+                "path": "/v1/patients",
                 "authz": ["Doctor", "Nurse"],
             },
             {
                 "resource": "patients",
                 "method": "POST",
-                "path": "/api/v1/patients",
+                "path": "/v1/patients",
                 "authz": ["Receptionist"],
             },
         ],
@@ -66,7 +66,7 @@ def test_leaddev_readiness_warns_for_unresolved_ui_calls_from_traceability() -> 
         _sample_dev_plan(),
         traceability_summary={
             "unresolved_ui_call_count": 3,
-            "unresolved_ui_calls": [{"method": "GET", "path": "/api/v1/x", "screen_id": "s1", "screen_name": "S", "contract_id": "c1"}],
+            "unresolved_ui_calls": [{"method": "GET", "path": "/v1/x", "screen_id": "s1", "screen_name": "S", "contract_id": "c1"}],
         },
     )
     assert int(summary.get("unresolved_ui_call_count") or 0) == 3
@@ -91,10 +91,10 @@ def test_leaddev_repair_fills_task_dependencies() -> None:
 def test_endpoint_repair_skips_action_resources() -> None:
     plan = {
         "api_endpoints": [
-            {"resource": "patients", "method": "GET", "path": "/api/v1/patients", "authz": ["Doctor"]},
-            {"resource": "audit-logs/verify", "method": "GET", "path": "/api/v1/audit-logs/verify/{id}", "authz": ["Hospital Admin"]},
-            {"resource": "audit-logs/query", "method": "GET", "path": "/api/v1/audit-logs/query", "authz": ["Hospital Admin"]},
-            {"resource": "users/{id}/roles", "method": "POST", "path": "/api/v1/users/{id}/roles", "authz": ["Hospital Admin"]},
+            {"resource": "patients", "method": "GET", "path": "/v1/patients", "authz": ["Doctor"]},
+            {"resource": "audit-logs/verify", "method": "GET", "path": "/v1/audit-logs/verify/{id}", "authz": ["Hospital Admin"]},
+            {"resource": "audit-logs/query", "method": "GET", "path": "/v1/audit-logs/query", "authz": ["Hospital Admin"]},
+            {"resource": "users/{id}/roles", "method": "POST", "path": "/v1/users/{id}/roles", "authz": ["Hospital Admin"]},
         ]
     }
     repaired, _ = add_patch_delete_endpoints(plan)
@@ -102,11 +102,11 @@ def test_endpoint_repair_skips_action_resources() -> None:
         (str(ep.get("method") or "").upper(), str(ep.get("path") or ""))
         for ep in repaired["api_endpoints"]
     }
-    assert ("PATCH", "/api/v1/patients/{id}") in generated_paths
-    assert ("DELETE", "/api/v1/patients/{id}") in generated_paths
-    assert ("PATCH", "/api/v1/audit-logs/verify/{id}/{id}") not in generated_paths
-    assert ("DELETE", "/api/v1/audit-logs/query/{id}") not in generated_paths
-    assert ("PATCH", "/api/v1/users/{id}/roles/{id}") not in generated_paths
+    assert ("PATCH", "/v1/patients/{id}") in generated_paths
+    assert ("DELETE", "/v1/patients/{id}") in generated_paths
+    assert ("PATCH", "/v1/audit-logs/verify/{id}/{id}") not in generated_paths
+    assert ("DELETE", "/v1/audit-logs/query/{id}") not in generated_paths
+    assert ("PATCH", "/v1/users/{id}/roles/{id}") not in generated_paths
 
 
 def test_soft_delete_fields_added_to_mutable_models() -> None:
@@ -160,13 +160,13 @@ def test_patch_delete_dedup_semantic_path_templates() -> None:
             {
                 "resource": "appointments",
                 "method": "PATCH",
-                "path": "/api/v1/appointments/{appointment_id}",
+                "path": "/v1/appointments/{appointment_id}",
                 "authz": ["Doctor"],
             },
             {
                 "resource": "appointments",
                 "method": "DELETE",
-                "path": "/api/v1/appointments/{appointment_id}",
+                "path": "/v1/appointments/{appointment_id}",
                 "authz": ["Doctor"],
             },
         ]
@@ -175,8 +175,8 @@ def test_patch_delete_dedup_semantic_path_templates() -> None:
     assert int(summary.get("added_patch_endpoints") or 0) == 0
     assert int(summary.get("added_delete_endpoints") or 0) == 0
     paths = {(ep["method"], ep["path"]) for ep in repaired["api_endpoints"]}
-    assert ("PATCH", "/api/v1/appointments/{appointment_id}") in paths
-    assert ("PATCH", "/api/v1/appointments/{id}") not in paths
+    assert ("PATCH", "/v1/appointments/{appointment_id}") in paths
+    assert ("PATCH", "/v1/appointments/{id}") not in paths
 
 
 def test_ui_contract_paths_normalize_to_v1_and_id() -> None:
@@ -193,7 +193,7 @@ def test_ui_contract_paths_normalize_to_v1_and_id() -> None:
     repaired, _ = normalize_ui_contract_api_paths(plan)
     call = repaired["ui_contracts"][0]["api_calls"][0]
     assert call["method"] == "GET"
-    assert call["path"] == "/api/v1/lab-results/{id}"
+    assert call["path"] == "/v1/lab-results/{id}"
 
 
 def test_ui_contract_call_aliases_rewritten() -> None:
@@ -203,29 +203,29 @@ def test_ui_contract_call_aliases_rewritten() -> None:
                 "screen_name": "Audit Console",
                 "derived_from_story_ids": ["story_1"],
                 "permissions_required": ["Hospital Admin"],
-                "api_calls": [{"method": "GET", "path": "/api/v1/audit/logs/query", "purpose": "search"}],
+                "api_calls": [{"method": "GET", "path": "/v1/audit/logs/query", "purpose": "search"}],
             }
         ]
     }
     repaired, summary = repair_ui_contract_call_aliases(plan)
     assert int(summary.get("ui_call_aliases_rewritten") or 0) == 1
     call = repaired["ui_contracts"][0]["api_calls"][0]
-    assert call["path"] == "/api/v1/audit-logs/query"
+    assert call["path"] == "/v1/audit-logs/query"
 
 
 def test_system_internal_only_for_internal_endpoints() -> None:
     plan = {
         "api_endpoints": [
-            {"resource": "audit-logs", "method": "POST", "path": "/api/v1/audit-logs", "authz": ["Hospital Admin"]},
-            {"resource": "patients", "method": "GET", "path": "/api/v1/patients", "authz": ["Doctor", "system_internal"]},
+            {"resource": "audit-logs", "method": "POST", "path": "/v1/audit-logs", "authz": ["Hospital Admin"]},
+            {"resource": "patients", "method": "GET", "path": "/v1/patients", "authz": ["Doctor", "system_internal"]},
         ]
     }
     repaired, _ = harden_audit_endpoints_system_internal(plan)
     repaired, _ = enforce_system_internal_role_scope(repaired)
     endpoint_by_path = {ep["path"]: ep for ep in repaired["api_endpoints"]}
-    assert endpoint_by_path["/api/v1/audit-events/internal"]["authz"] == ["system_internal"]
-    assert endpoint_by_path["/api/v1/audit-events/internal"]["internal_only"] is True
-    assert "system_internal" not in endpoint_by_path["/api/v1/patients"]["authz"]
+    assert endpoint_by_path["/v1/audit-events/internal"]["authz"] == ["system_internal"]
+    assert endpoint_by_path["/v1/audit-events/internal"]["internal_only"] is True
+    assert "system_internal" not in endpoint_by_path["/v1/patients"]["authz"]
 
 
 def test_readiness_traceability_payload_uses_shared_summary_snapshot() -> None:
@@ -245,7 +245,7 @@ def test_readiness_traceability_payload_uses_shared_summary_snapshot() -> None:
             {
                 "resource": "appointments",
                 "method": "GET",
-                "path": "/api/v1/appointments",
+                "path": "/v1/appointments",
                 "authz": ["Doctor"],
                 "derived_from_story_ids": ["story_1"],
             }
@@ -274,7 +274,7 @@ def test_repair_missing_response_schemas_adds_default_and_provenance() -> None:
             {
                 "resource": "patients",
                 "method": "GET",
-                "path": "/api/v1/patients",
+                "path": "/v1/patients",
                 "authz": ["Doctor"],
                 "request_schema": {},
                 "response_schema": {},
@@ -299,7 +299,7 @@ def test_completeness_response_schema_warning_removed_after_repair() -> None:
             {
                 "resource": "patients",
                 "method": "POST",
-                "path": "/api/v1/patients",
+                "path": "/v1/patients",
                 "authz": ["Doctor"],
                 "request_schema": {"name": "string"},
                 "response_schema": {},
@@ -338,7 +338,7 @@ def test_completeness_excludes_query_only_models_from_relations_warning() -> Non
             {
                 "resource": "dashboards",
                 "method": "GET",
-                "path": "/api/v1/dashboards/operational",
+                "path": "/v1/dashboards/operational",
                 "authz": ["Hospital Admin"],
                 "request_schema": {},
                 "response_schema": {"status": "string"},
@@ -379,7 +379,7 @@ def test_completeness_missing_nfr_categories_removed_after_repair() -> None:
             {
                 "resource": "patients",
                 "method": "GET",
-                "path": "/api/v1/patients",
+                "path": "/v1/patients",
                 "authz": ["Doctor"],
                 "request_schema": {},
                 "response_schema": {"status": "string"},

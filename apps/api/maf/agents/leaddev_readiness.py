@@ -13,7 +13,6 @@ from maf.agents.leaddev_shared_checks import (
 )
 
 MUTABLE_METHODS = {"POST", "PUT", "PATCH"}
-API_PREFIX = "/api/v1"
 
 REPAIRABLE_RESOURCE_ALLOWLIST = {
     "admissions",
@@ -141,27 +140,27 @@ RESOURCE_TO_MODEL_MAP = {
 }
 
 MISSING_UI_CONTRACT_ENDPOINTS = {
-    ("GET", "/api/v1/doctors/{id}/schedule"): {
+    ("GET", "/v1/doctors/{id}/schedule"): {
         "resource": "doctor-schedules",
         "purpose": "Fetch doctor schedule details for UI schedule views.",
         "query_only": True,
     },
-    ("GET", "/api/v1/patients/{id}/appointments"): {
+    ("GET", "/v1/patients/{id}/appointments"): {
         "resource": "appointments",
         "purpose": "Fetch appointments scoped to patient timeline view.",
         "query_only": True,
     },
-    ("GET", "/api/v1/reports/operational"): {
+    ("GET", "/v1/reports/operational"): {
         "resource": "reports",
         "purpose": "Fetch operational report payload for reporting screens.",
         "query_only": True,
     },
-    ("GET", "/api/v1/dashboards/operational"): {
+    ("GET", "/v1/dashboards/operational"): {
         "resource": "dashboards",
         "purpose": "Fetch operational dashboard KPI aggregates.",
         "query_only": True,
     },
-    ("GET", "/api/v1/patients/{id}/invoices/download"): {
+    ("GET", "/v1/patients/{id}/invoices/download"): {
         "resource": "invoices",
         "purpose": "Download invoice documents for patient billing workflow.",
         "query_only": True,
@@ -169,18 +168,18 @@ MISSING_UI_CONTRACT_ENDPOINTS = {
 }
 
 UI_API_ALIAS_MAP = {
-    "/api/v1/audit/logs": "/api/v1/audit-logs",
-    "/api/v1/audit/logs/verify": "/api/v1/audit-logs/verify",
-    "/api/v1/audit/logs/query": "/api/v1/audit-logs/query",
-    "/api/v1/billing/invoices/generate": "/api/v1/invoices",
-    "/api/v1/billing/payments/process": "/api/v1/payments",
-    "/api/v1/billing/claims/{id}/reconcile": "/api/v1/insurance-claims/{id}/reconcile",
-    "/api/v1/labs/results/{id}": "/api/v1/lab-results/{id}",
-    "/api/v1/labs/results/{id}/release": "/api/v1/lab-results/{id}/release",
-    "/api/v1/labs/critical-alerts/{id}/acknowledge": "/api/v1/critical-alerts/{id}/acknowledge",
-    "/api/v1/surgery/theatre-slots": "/api/v1/surgery-cases/theatre-slots",
-    "/api/v1/surgery/pre-op-checklists/{id}/complete": "/api/v1/pre-op-checklists/{id}/complete",
-    "/api/v1/surgery/post-op-handoffs/{id}": "/api/v1/post-op-handoffs/{id}",
+    "/v1/audit/logs": "/v1/audit-logs",
+    "/v1/audit/logs/verify": "/v1/audit-logs/verify",
+    "/v1/audit/logs/query": "/v1/audit-logs/query",
+    "/v1/billing/invoices/generate": "/v1/invoices",
+    "/v1/billing/payments/process": "/v1/payments",
+    "/v1/billing/claims/{id}/reconcile": "/v1/insurance-claims/{id}/reconcile",
+    "/v1/labs/results/{id}": "/v1/lab-results/{id}",
+    "/v1/labs/results/{id}/release": "/v1/lab-results/{id}/release",
+    "/v1/labs/critical-alerts/{id}/acknowledge": "/v1/critical-alerts/{id}/acknowledge",
+    "/v1/surgery/theatre-slots": "/v1/surgery-cases/theatre-slots",
+    "/v1/surgery/pre-op-checklists/{id}/complete": "/v1/pre-op-checklists/{id}/complete",
+    "/v1/surgery/post-op-handoffs/{id}": "/v1/post-op-handoffs/{id}",
 }
 
 NFR_CATEGORY_ALIAS_MAP = {
@@ -226,30 +225,12 @@ def has_method(endpoints: list[dict[str, Any]], method: str) -> bool:
 
 
 def normalize_path_template(path: str) -> str:
-    clean = str(path or "").strip().split("?", 1)[0].strip()
-
-    if not clean:
-        clean = "/"
-
+    clean = str(path or "").strip().split("?", 1)[0]
     if not clean.startswith("/"):
         clean = "/" + clean
-
-    clean = re.sub(r"/+", "/", clean)
-
-    # Normalize broken or duplicate version prefixes.
-    # /v1/api/v1/patients     -> /api/v1/patients
-    # /api/v1/v1/patients     -> /api/v1/patients
-    # /api/v1/api/v1/patients -> /api/v1/patients
-    # /v1/patients            -> /api/v1/patients
-    clean = re.sub(r"^/v1/api/v1(?=/|$)", API_PREFIX, clean)
-    clean = re.sub(r"^/api/v1/v1(?=/|$)", API_PREFIX, clean)
-    clean = re.sub(r"^/api/v1/api/v1(?=/|$)", API_PREFIX, clean)
-    clean = re.sub(r"^/v1(?=/|$)", API_PREFIX, clean)
-
-    if not clean.startswith(API_PREFIX + "/") and clean != API_PREFIX:
-        clean = API_PREFIX + clean
-
-    clean = clean.rstrip("/") or API_PREFIX
+    if not clean.startswith("/v1/"):
+        clean = "/v1" + clean
+    clean = clean.rstrip("/")
     clean = re.sub(r"\{[^/]+\}", "{id}", clean)
     return clean
 
@@ -271,16 +252,9 @@ def canonicalize_resource_name(resource: str) -> str:
 def infer_resource_from_path(path: str) -> str:
     norm = normalize_path_template(path)
     parts = [p for p in norm.split("/") if p]
-
-    # Canonical path is /api/v1/{resource}
-    if len(parts) >= 3 and parts[0] == "api" and parts[1] == "v1":
-        return canonicalize_resource_name(parts[2])
-
-    # Backward-compatible fallback, should rarely be used after normalization.
-    if len(parts) >= 2 and parts[0] == "v1":
-        return canonicalize_resource_name(parts[1])
-
-    return ""
+    if len(parts) < 2:
+        return ""
+    return canonicalize_resource_name(parts[1])
 
 
 def is_internal_endpoint(endpoint: dict[str, Any]) -> bool:
@@ -387,7 +361,7 @@ def add_patch_delete_endpoints(dev_plan: dict[str, Any]) -> tuple[dict[str, Any]
     added_delete = 0
 
     for resource in resources:
-        base_path = f"{API_PREFIX}/{resource}"
+        base_path = f"/v1/{resource}"
         patch_path = normalize_path_template(f"{base_path}/{{id}}")
         delete_path = normalize_path_template(f"{base_path}/{{id}}")
 
@@ -833,7 +807,7 @@ def harden_audit_endpoints_system_internal(dev_plan: dict[str, Any]) -> tuple[di
     for ep in endpoints:
         path = normalize_path_template(str(ep.get("path") or ""))
         method = str(ep.get("method") or "").upper()
-        if method == "POST" and path == f"{API_PREFIX}/audit-events/internal":
+        if method == "POST" and path == "/v1/audit-events/internal":
             ep["authz"] = ["system_internal"]
             ep["internal_only"] = True
             ep["generated_by"] = ep.get("generated_by") or "leaddev_readiness_repair"
@@ -842,8 +816,8 @@ def harden_audit_endpoints_system_internal(dev_plan: dict[str, Any]) -> tuple[di
             changed += 1
             continue
 
-        if method == "POST" and path == f"{API_PREFIX}/audit-logs":
-            ep["path"] = f"{API_PREFIX}/audit-events/internal"
+        if method == "POST" and path == "/v1/audit-logs":
+            ep["path"] = "/v1/audit-events/internal"
             ep["resource"] = "audit-logs"
             ep["purpose"] = "System-only audit event ingestion endpoint."
             ep["authz"] = ["system_internal"]
@@ -858,7 +832,7 @@ def harden_audit_endpoints_system_internal(dev_plan: dict[str, Any]) -> tuple[di
             {
                 "resource": "audit-logs",
                 "method": "POST",
-                "path": f"{API_PREFIX}/audit-events/internal",
+                "path": "/v1/audit-events/internal",
                 "purpose": "System-only audit event ingestion endpoint.",
                 "authz": ["system_internal"],
                 "request_schema": {"event_type": "string", "payload": "object"},

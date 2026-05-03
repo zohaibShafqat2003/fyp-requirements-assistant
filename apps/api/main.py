@@ -267,17 +267,9 @@ app.add_middleware(
 
     allow_origins=[
 
-        origin
+        "http://localhost:3000",  # Next.js dev
 
-        for origin in [
-
-            "http://localhost:3000",
-
-            os.getenv("FRONTEND_ORIGIN", "").strip(),
-
-        ]
-
-        if origin
+        # add your Vercel domain later
 
     ],
 
