@@ -133,20 +133,56 @@ class BusinessAnalystAFAgent(BaseAFAgent):
         if rich_roles:
             _personas = sorted(set(_personas + rich_roles))
         _persona_count = len(_personas)
-        _target_meta["target_min"] = max(int(_target_meta.get("target_min") or 0), _persona_count)
+        _required_flow_count = len(list(_required_flows or []))
+        _stories_per_flow = _ba_stories_per_flow()
+        _flow_target = _story_target_from_flows(
+            required_flow_count=_required_flow_count,
+            persona_count=_persona_count,
+            max_stories=_soft_cap,
+            stories_per_flow=_stories_per_flow,
+        )
+        _target_meta["target_min"] = max(int(_target_meta.get("target_min") or 0), int(_flow_target["target_min"]))
         _target_meta["target_recommended"] = max(
             int(_target_meta.get("target_recommended") or 0),
-            _persona_count,
+            int(_flow_target["target_recommended"]),
         )
         _target_meta["target_final_generation_limit"] = max(
             int(_target_meta.get("target_final_generation_limit") or 0),
-            _persona_count,
+            int(_flow_target["target_final_generation_limit"]),
         )
 
         # V2: build capability context block â€” structured as explicit coverage requirements
         _cap_block = ""
-        if rich_capabilities:
-            lines = ["Required capability coverage (you MUST produce at least 1 story per block):"]
+        if _required_flows:
+            lines = [
+                "Required flow coverage:",
+                f"- Required flow count: {len(_required_flows)}",
+                f"- Stories per flow target: {_stories_per_flow}",
+                f"- Minimum expected stories from flows: {len(_required_flows) * _stories_per_flow}",
+                "- Generate standalone stories per flow, not only per capability.",
+                "- Each generated story must normally set selected_flow_refs to exactly one primary flow.",
+                "- Do not merge unrelated flows into one story.",
+                "- Do not attach a flow to a persona unless that persona is suitable for the flow.",
+            ]
+            for idx, req in enumerate(_required_flows, start=1):
+                flow = str(req.get("flow") or "").strip()
+                capability = str(req.get("capability_name") or "Core Capability").strip()
+                journey = str(req.get("journey") or "").strip()
+                preferred_persona = _preferred_persona_for_flow(
+                    flow_refs=[flow],
+                    allowed_personas=_personas,
+                    journey=journey,
+                    domain=canonical_ba_domain((context_pack or {}).get("domain") or brief.get("domain_hint")),
+                )
+                preferred = [preferred_persona] if preferred_persona and preferred_persona != "User" else []
+                lines.append(f"[FLOW {idx}] {flow}")
+                lines.append(f"    capability_name: {capability}")
+                lines.append(f"    journey: {journey}")
+                lines.append(f"    preferred_personas: {preferred}")
+                lines.append("    requirement: generate standalone story for this flow")
+            _cap_block = "\n" + "\n".join(lines)
+        elif rich_capabilities:
+            lines = ["Required capability coverage (fallback mode):"]
             for idx, cap in enumerate(rich_capabilities, start=1):
                 name = cap.get("label") or cap.get("name") or cap.get("module_id") or f"Capability {idx}"
                 flows = list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or [])
@@ -156,10 +192,7 @@ class BusinessAnalystAFAgent(BaseAFAgent):
                     lines.append(f"    flows: {', '.join(flows[:5])}")
                 if entities:
                     lines.append(f"    entities: {', '.join(entities[:5])}")
-                lines.append(
-                    f"    â†’ Set selected_flow_refs to 1-3 of these flows; "
-                    f"set capability_name to \"{name}\""
-                )
+                lines.append(f"    → Set selected_flow_refs to 1-3 of these flows; set capability_name to \"{name}\"")
             _cap_block = "\n" + "\n".join(lines)
 
         _objective_block = f"\nPrimary Objective: {primary_objective}" if primary_objective else ""
@@ -192,6 +225,8 @@ class BusinessAnalystAFAgent(BaseAFAgent):
                     "  - NEVER anchor to domain_pack.journey alone ('labs' etc.).\n"
                     "  - Every story must have non-empty 'journey' and 'persona' fields.\n"
                     "  - When roles are provided, use them as the primary persona source.\n"
+                    f"  - Required flow count: {_required_flow_count}; stories per flow target: {_stories_per_flow}.\n"
+                    "  - In rich flow mode, each story should normally have exactly one primary selected_flow_ref.\n"
                     "PERSONA COVERAGE CONTRACT:\n"
                     "  - The allowed personas list is authoritative.\n"
                     "  - Use ONLY personas from the allowed personas list.\n"
@@ -209,7 +244,7 @@ class BusinessAnalystAFAgent(BaseAFAgent):
                     "  - business_value must describe a concrete measurable operational outcome, "
                     "not a filler phrase like 'operations stay reliable' or 'things work'.\n"
                     "  - If capabilities are provided, set 'selected_flow_refs' to the flow names from "
-                    "the capability that this story addresses (1-3 flows), and set 'capability_name' "
+                    "the capability that this story addresses (normally exactly one primary flow in rich flow mode), and set 'capability_name' "
                     "to the capability label.\n"
                     "  - Every story must have entities (>= 2 domain entities) and rich trace_hints "
                     "(api_hints, entity_hints, screen_hints all non-empty)."
@@ -2880,6 +2915,42 @@ def _coerce_positive_int(value: Any) -> int | None:
     return n if n > 0 else None
 
 
+def _ba_stories_per_flow() -> int:
+    try:
+        return max(1, int(os.getenv("BA_STORIES_PER_FLOW", "1")))
+    except Exception:
+        return 1
+
+
+def _story_target_from_flows(
+    required_flow_count: int,
+    persona_count: int,
+    max_stories: int | None,
+    *,
+    stories_per_flow: int = 1,
+    absolute_safety_cap: int = ABSOLUTE_SAFETY_CAP,
+) -> dict[str, int]:
+    required_flow_count = max(0, int(required_flow_count or 0))
+    persona_count = max(0, int(persona_count or 0))
+    stories_per_flow = max(1, int(stories_per_flow or 1))
+    flow_target = required_flow_count * stories_per_flow
+    target_min = max(required_flow_count, persona_count)
+    target_recommended = max(flow_target, persona_count)
+    soft_cap = int(max_stories or 0)
+    if soft_cap <= 0:
+        soft_cap = target_recommended
+    final_limit = max(soft_cap, target_recommended)
+    final_limit = min(final_limit, int(absolute_safety_cap or ABSOLUTE_SAFETY_CAP))
+    return {
+        "required_flow_count": required_flow_count,
+        "persona_count": persona_count,
+        "stories_per_flow": stories_per_flow,
+        "target_min": int(target_min),
+        "target_recommended": int(target_recommended),
+        "target_final_generation_limit": int(final_limit),
+    }
+
+
 def _coverage_target(
     required_flows: list[dict[str, Any]] | None,
     core_journeys: list[str] | None,
@@ -4642,6 +4713,26 @@ async def run_business_analyst_agent_af(
         soft_cap=_soft_cap,
         absolute_safety_cap=ABSOLUTE_SAFETY_CAP,
     )
+    _stories_per_flow = _ba_stories_per_flow()
+    _flow_target_meta = _story_target_from_flows(
+        required_flow_count=len(list(_required_flows or [])),
+        persona_count=len(_personas),
+        max_stories=_soft_cap,
+        stories_per_flow=_stories_per_flow,
+        absolute_safety_cap=ABSOLUTE_SAFETY_CAP,
+    )
+    _story_target_meta["target_min"] = max(
+        int(_story_target_meta.get("target_min") or 0),
+        int(_flow_target_meta.get("target_min") or 0),
+    )
+    _story_target_meta["target_recommended"] = max(
+        int(_story_target_meta.get("target_recommended") or 0),
+        int(_flow_target_meta.get("target_recommended") or 0),
+    )
+    _story_target_meta["target_final_generation_limit"] = max(
+        int(_story_target_meta.get("target_final_generation_limit") or 0),
+        int(_flow_target_meta.get("target_final_generation_limit") or 0),
+    )
     _n_journeys = max(len(_core_journeys), 6)
     _dp_journey: str = str((domain_pack or {}).get("journey") or "").strip().lower()
 
@@ -4664,6 +4755,8 @@ async def run_business_analyst_agent_af(
             "dp_journey": _dp_journey,
             "context_pack_keys": sorted((context_pack or {}).keys()),
             "story_target_mode": _story_target_meta.get("mode"),
+            "required_flow_count": int(_flow_target_meta.get("required_flow_count") or 0),
+            "stories_per_flow": int(_flow_target_meta.get("stories_per_flow") or 1),
             "story_target_min": int(_story_target_meta.get("target_min") or 0),
             "story_target_recommended": int(_story_target_meta.get("target_recommended") or 0),
             "story_soft_cap": _story_target_meta.get("target_soft_cap"),
@@ -4691,11 +4784,13 @@ async def run_business_analyst_agent_af(
         "1. Generate coverage-driven stories (not an exact fixed count).\n"
         f"2. Every story MUST have a 'journey' field set to one of the canonical journey IDs below.\n"
         f"3. Distribute stories ACROSS ALL {_n_journeys} journeys - at most 3 stories per journey.\n"
-        "4. Cover all required flows and keep all critical flows as standalone stories.\n"
+        f"4. Cover all required flows and keep all critical flows as standalone stories. Required flow count={len(_required_flows)}; stories per flow target={_stories_per_flow}.\n"
         f"5. Keep story count under safety limit {_story_target_meta['target_final_generation_limit']}.\n"
         "6. Each story MUST use a different 'persona' from the personas list where possible.\n"
-        "7. NEVER use domain_pack.journey ('labs' etc.) as the sole journey - use context_pack.core_journeys.\n"
-        "8. The `persona` field MUST exactly match the role in 'As a <persona>, I want...' in the `story` field.\n"
+        "7. In rich flow mode, selected_flow_refs should normally contain exactly one primary flow.\n"
+        "8. Do not merge unrelated flows into one story.\n"
+        "9. NEVER use domain_pack.journey ('labs' etc.) as the sole journey - use context_pack.core_journeys.\n"
+        "10. The `persona` field MUST exactly match the role in 'As a <persona>, I want...' in the `story` field.\n"
         "   e.g. story='As a Lab Technician, I want...' -> persona='Lab Technician' (not 'Doctor' or 'User').\n\n"
         "## REQUIRED JOURNEY COVERAGE (MANDATORY)\n"
         "You must produce at least one story for each required journey listed below.\n"

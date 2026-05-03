@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+from af.agents.business_analyst import _story_target_from_flows
 from maf.runner import (
+    _ba_story_specificity_score,
     _ba_select_winner_with_tolerance,
     _build_prompt_flow_matrix,
     _build_story_accuracy_report,
     _force_actor_consistency,
+    _postprocess_ba_candidate,
     _preferred_personas_for_flow,
 )
+from maf.state.contracts import RunState
 
 
 def test_prompt_flow_matrix_includes_selected_and_custom_flows():
@@ -108,3 +112,85 @@ def test_winner_selection_prefers_better_semantic_report():
         },
     )
     assert winner == "native"
+
+
+def test_postprocess_repairs_actor_and_injects_missing_flow_story():
+    state = RunState(
+        run_id="r1",
+        session_id="s1",
+        brief={"capabilities": []},
+        allowed_roles=["Mental Health Counselor", "Donor Relations Manager", "Nurse"],
+        rich_roles=["Mental Health Counselor", "Donor Relations Manager", "Nurse"],
+        rich_capabilities=[
+            {
+                "name": "Donation and Endowment Management",
+                "selected_flows": ["private donor tracking"],
+                "integrations": ["Salesforce_Philanthropy_Cloud"],
+            }
+        ],
+        depth="detailed",
+        output_pack="full",
+    )
+    stories = [
+        {
+            "id": "story_1",
+            "persona": "Mental Health Counselor",
+            "title": "Mental Health Counselor Nurse Schedule Appointment",
+            "story": "As a Mental Health Counselor, I want to schedule appointments.",
+            "objective": "Enable Nurse to complete this workflow.",
+            "journey": "appointment_management",
+            "flow": ["Open", "Submit", "Close"],
+            "ac": ["Only users with the Nurse role can perform this action."],
+            "selected_flow_refs": [],
+            "capability_name": "",
+        }
+    ]
+    fixed, report = _postprocess_ba_candidate(stories=stories, state=state, source="af")
+    assert report["actor_consistency_repairs"] >= 1
+    assert report["injected_flow_story_count"] >= 1
+    assert any(
+        "private donor tracking" in [str(x).strip().lower() for x in list(s.get("selected_flow_refs") or [])]
+        for s in fixed
+    )
+
+
+def test_flow_count_drives_af_target():
+    target = _story_target_from_flows(
+        required_flow_count=22,
+        persona_count=13,
+        max_stories=50,
+        stories_per_flow=1,
+    )
+    assert target["target_min"] == 22
+    assert target["target_recommended"] == 22
+    assert target["target_final_generation_limit"] >= 22
+
+
+def test_flow_multiplier_drives_af_target():
+    target = _story_target_from_flows(
+        required_flow_count=22,
+        persona_count=13,
+        max_stories=50,
+        stories_per_flow=2,
+    )
+    assert target["target_recommended"] == 44
+    assert target["target_final_generation_limit"] >= 44
+
+
+def test_generic_story_is_not_high_specificity():
+    story = {
+        "title": "Medical Bio-Engineer Manage Identity And Access Management",
+        "story": (
+            "As a Medical Bio-Engineer, I want to manage identity and access management operations "
+            "with validated inputs, so that teams can execute identity and access management tasks consistently."
+        ),
+        "flow": ["Open workspace", "Capture inputs", "Submit action"],
+        "ac": [
+            "All mandatory fields are validated.",
+            "Only authorized users can execute action.",
+            "Successful updates are logged.",
+        ],
+        "selected_flow_refs": [],
+        "capability_name": "",
+    }
+    assert _ba_story_specificity_score(story) < 0.7

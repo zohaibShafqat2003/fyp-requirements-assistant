@@ -564,17 +564,49 @@ def _ba_story_evidence_score(story: dict[str, Any]) -> float:
     return 1.0
 
 
+GENERIC_BAD_PHRASES = [
+    "manage operations",
+    "manage actions",
+    "execute workflow steps",
+    "perform core workflows",
+    "operations remain reliable",
+    "teams can execute",
+    "assigned tasks",
+    "workspace for assigned tasks",
+    "review required record, status, and integration response",
+]
+
+
 def _ba_story_specificity_score(story: dict[str, Any]) -> float:
     points = 0.0
     story_text = str(story.get("story") or "").strip().lower()
+    title = str(story.get("title") or "").strip().lower()
+    objective = str(story.get("objective") or "").strip().lower()
+    selected_flow_refs = list(story.get("selected_flow_refs") or [])
+    capability_name = str(story.get("capability_name") or "").strip()
+    integrations = list(story.get("integrations") or [])
     if story_text.startswith("as a ") and " i want to " in story_text and " so that " in story_text:
-        points += 0.4
+        points += 0.25
     flow = list(story.get("flow") or [])
     if len(flow) >= 3:
-        points += 0.3
+        points += 0.15
     ac = list(story.get("ac") or [])
     if len(ac) >= 3:
-        points += 0.3
+        points += 0.15
+    if selected_flow_refs:
+        points += 0.20
+    if capability_name:
+        points += 0.15
+    if integrations:
+        points += 0.10
+
+    joined = " ".join([title, story_text, objective])
+    if any(phrase in joined for phrase in GENERIC_BAD_PHRASES):
+        points -= 0.35
+    if not selected_flow_refs:
+        points -= 0.20
+    if not capability_name:
+        points -= 0.20
     return max(0.0, min(1.0, points))
 
 
@@ -880,9 +912,19 @@ def _ba_select_winner_with_tolerance(
     if list(hard_gate_errors or []):
         return "native"
     if isinstance(native_report, dict) and isinstance(af_report, dict):
+        af_semantic_pass = (
+            str(af_report.get("status") or "").strip().lower() == "pass"
+            and int(af_report.get("persona_flow_mismatch_count") or 0) == 0
+            and int(af_report.get("wrong_capability_ref_count") or 0) == 0
+            and int(af_report.get("missing_flow_ref_count") or 0) == 0
+            and float(af_report.get("standalone_flow_coverage_ratio") or 0.0) >= 0.70
+        )
+        if af_semantic_pass:
+            return "af"
         native_rank = (
             int(native_report.get("actor_conflict_count") or 0),
             int(native_report.get("persona_flow_mismatch_count") or 0),
+            int(native_report.get("wrong_capability_ref_count") or 0),
             int(native_report.get("missing_flow_ref_count") or 0),
             -float(native_report.get("standalone_flow_coverage_ratio") or 0.0),
             -float(native_score or 0.0),
@@ -890,6 +932,7 @@ def _ba_select_winner_with_tolerance(
         af_rank = (
             int(af_report.get("actor_conflict_count") or 0),
             int(af_report.get("persona_flow_mismatch_count") or 0),
+            int(af_report.get("wrong_capability_ref_count") or 0),
             int(af_report.get("missing_flow_ref_count") or 0),
             -float(af_report.get("standalone_flow_coverage_ratio") or 0.0),
             -float(af_score or 0.0),
@@ -2092,6 +2135,10 @@ def _journey_for_persona_flow(persona: str, flow: str) -> str:
     return "record_management"
 
 
+def _norm_flow(value: str) -> str:
+    return " ".join(str(value or "").strip().lower().split())
+
+
 def _build_prompt_flow_matrix(capabilities: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     matrix: dict[str, dict[str, Any]] = {}
     for cap in list(capabilities or []):
@@ -2109,7 +2156,7 @@ def _build_prompt_flow_matrix(capabilities: list[dict[str, Any]]) -> dict[str, d
             flow_name = str(flow or "").strip()
             if not flow_name:
                 continue
-            matrix[flow_name.lower()] = {
+            matrix[_norm_flow(flow_name)] = {
                 "flow": flow_name,
                 "capability_name": cap_name,
                 "integrations": integrations,
@@ -2120,7 +2167,7 @@ def _build_prompt_flow_matrix(capabilities: list[dict[str, Any]]) -> dict[str, d
 
 
 def _preferred_personas_for_flow(flow: str, allowed_roles: list[str]) -> list[str]:
-    text = str(flow or "").lower()
+    text = _norm_flow(flow)
     rules: list[tuple[list[str], list[str]]] = [
         (["mass casualty", "triage", "trauma", "acuity"], ["Triage Specialist", "Anesthesiologist"]),
         (["ventilator", "device", "telemetry", "maintenance", "biomedical", "battery"], ["Medical Bio-Engineer"]),
@@ -2129,8 +2176,11 @@ def _preferred_personas_for_flow(flow: str, allowed_roles: list[str]) -> list[st
         (["medico", "legal", "incident", "malpractice", "court", "notary"], ["Hospital Legal Counsel", "QA Specialist"]),
         (["mobility", "rehab", "physio"], ["Physiotherapist"]),
         (["psychological", "mental", "counseling"], ["Mental Health Counselor"]),
-        (["donor", "endowment", "ward naming", "donation", "zakat"], ["Donor Relations Manager"]),
-        (["insurance", "coverage", "claim"], ["Insurance Liaison"]),
+        (["donor", "endowment", "ward naming", "donation", "zakat"], ["Donor Relations Manager", "Welfare Officer"]),
+        (["insurance", "coverage", "claim", "pre-auth"], ["Insurance Liaison", "Welfare Officer"]),
+        (["audit", "privacy", "rbac", "mfa", "access log"], ["Auditor", "Data Protection Officer", "Hospital Admin"]),
+        (["radiology", "dicom", "pacs", "imaging", "image"], ["Radiologist"]),
+        (["ot", "surgery", "pre-op", "post-op", "theatre"], ["Surgical Coordinator", "Surgical Lead", "Anesthesiologist"]),
         (["biohazard", "waste", "clearance"], ["Waste Management Supervisor"]),
         (["quality", "qa", "data integrity", "audit"], ["QA Specialist"]),
         (["feedback", "experience", "complaint"], ["Patient Experience Advocate"]),
@@ -2152,7 +2202,7 @@ def _story_flow_persona_mismatch(
     persona = str(story.get("persona") or "").strip()
     refs = [str(f).strip() for f in list(story.get("selected_flow_refs") or []) if str(f).strip()]
     for flow in refs:
-        flow_key = flow.lower()
+        flow_key = _norm_flow(flow)
         preferred = _preferred_personas_for_flow(flow, allowed_roles)
         if not preferred and flow_key in flow_matrix:
             preferred = _preferred_personas_for_flow(str(flow_matrix[flow_key].get("flow") or ""), allowed_roles)
@@ -2175,7 +2225,7 @@ def _find_story_for_flow(
     allowed_roles: list[str],
 ) -> int | None:
     preferred = _preferred_personas_for_flow(flow, allowed_roles)
-    flow_l = str(flow or "").strip().lower()
+    flow_l = _norm_flow(flow)
     for idx, story in enumerate(list(stories or [])):
         persona = str(story.get("persona") or "").strip()
         if preferred and persona not in preferred:
@@ -2188,7 +2238,7 @@ def _find_story_for_flow(
                 " ".join(map(str, story.get("flow") or [])),
             ]
         ).lower()
-        if flow_l in blob:
+        if flow_l and flow_l in _norm_flow(blob):
             return idx
     return None
 
@@ -2214,7 +2264,7 @@ def _story_for_flow(
         "journey": journey,
         "persona": persona,
         "capability_name": cap_name,
-        "selected_flow_refs": [flow],
+        "selected_flow_refs": [str(flow_meta.get("flow") or flow).strip()],
         "entities": entities,
         "integrations": integrations,
         "story": (
@@ -2246,7 +2296,7 @@ def _story_for_flow(
         "linked_nfr_ids": ["NFR-AUD-001", "NFR-RBAC-001"],
         "trace_hints": {
             "screen_hints": [f"{cap_name} Workbench"],
-            "api_hints": [f"/{journey.replace('_', '-')}/{str(flow).lower().replace(' ', '-')}"],
+            "api_hints": [f"/{journey.replace('_', '-')}/{_norm_flow(str(flow_meta.get('flow') or flow)).replace(' ', '-')}"],
             "entity_hints": entities,
             "nfr_hint_ids": ["NFR-AUD-001", "NFR-RBAC-001"],
         },
@@ -2339,7 +2389,7 @@ def _build_story_accuracy_report(
             missing_flow_ref_count += 1
         cap = str(story.get("capability_name") or "").strip()
         for flow in refs:
-            meta = flow_matrix.get(flow.lower())
+            meta = flow_matrix.get(_norm_flow(flow))
             if meta and cap and str(meta.get("capability_name") or "").strip() and cap.lower() != str(meta.get("capability_name")).strip().lower():
                 wrong_capability_ref_count += 1
         blob = " ".join(
@@ -2356,7 +2406,7 @@ def _build_story_accuracy_report(
         refs = []
         standalone = False
         for story in story_list:
-            story_refs = [str(x).strip().lower() for x in list(story.get("selected_flow_refs") or []) if str(x).strip()]
+            story_refs = [_norm_flow(str(x)) for x in list(story.get("selected_flow_refs") or []) if str(x).strip()]
             if flow_key in story_refs:
                 refs.append(story)
                 if len(story_refs) == 1:
@@ -2414,6 +2464,100 @@ def _build_rag_query_from_state(state: RunState) -> str:
         lines.append(str(cap.get("edge_cases") or "").strip())
     query = " ".join([x for x in lines if x]).strip()
     return query or "requirements"
+
+
+def _postprocess_ba_candidate(
+    *,
+    stories: list[dict[str, Any]],
+    state: RunState,
+    source: str,
+    flow_matrix: dict[str, dict[str, Any]] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    patched = list(stories or [])
+    allowed_roles = _selected_roles_from_state(state)
+    capabilities = list(state.rich_capabilities or [])
+    if not capabilities:
+        capabilities = list(((state.brief or {}).get("capabilities") or []))
+    matrix = dict(flow_matrix or _build_prompt_flow_matrix(capabilities))
+    domain = str(((state.context_pack or {}).get("domain") or state.domain_id or "generic")).strip() or "generic"
+
+    rewrite_report = {"rewritten_count": 0, "changes": []}
+    if allowed_roles:
+        patched, rewrite_report = _rewrite_unexpected_personas(patched, allowed_roles)
+
+    actor_repairs = 0
+    if allowed_roles:
+        fixed: list[dict[str, Any]] = []
+        for story in patched:
+            out, repairs = _force_actor_consistency(story, allowed_roles)
+            actor_repairs += int(repairs or 0)
+            fixed.append(out)
+        patched = fixed
+
+    injected_flow_stories = 0
+    attached_flow_refs = 0
+    if matrix and allowed_roles:
+        covered = {
+            _norm_flow(str(ref))
+            for story in patched
+            for ref in list(story.get("selected_flow_refs") or [])
+            if str(ref).strip()
+        }
+        for flow_key, meta in sorted(matrix.items()):
+            if flow_key in covered:
+                continue
+            idx = _find_story_for_flow(patched, str(meta.get("flow") or flow_key), allowed_roles)
+            if idx is None:
+                patched.append(
+                    _story_for_flow(
+                        flow=str(meta.get("flow") or flow_key),
+                        flow_meta=meta,
+                        allowed_roles=allowed_roles,
+                        domain=domain,
+                    )
+                )
+                injected_flow_stories += 1
+            else:
+                row = dict(patched[idx] or {})
+                refs = [str(x).strip() for x in list(row.get("selected_flow_refs") or []) if str(x).strip()]
+                flow_val = str(meta.get("flow") or flow_key).strip()
+                if flow_val not in refs:
+                    refs.append(flow_val)
+                    row["selected_flow_refs"] = refs
+                    row["capability_name"] = str(meta.get("capability_name") or row.get("capability_name") or "").strip()
+                    if list(meta.get("integrations") or []):
+                        row["integrations"] = list(meta.get("integrations") or [])
+                    if list(meta.get("entities") or []):
+                        row["entities"] = list(meta.get("entities") or [])
+                    patched[idx] = row
+                    attached_flow_refs += 1
+
+    if allowed_roles:
+        report = _persona_coverage_report(patched, allowed_roles)
+        if report.get("missing_personas"):
+            for persona in list(report.get("missing_personas") or []):
+                patched.append(
+                    _story_for_missing_persona(
+                        persona=str(persona),
+                        capabilities=capabilities,
+                        allowed_roles=allowed_roles,
+                        domain=domain,
+                    )
+                )
+
+    accuracy_report = _build_story_accuracy_report(
+        stories=patched,
+        allowed_roles=allowed_roles,
+        flow_matrix=matrix,
+        depth=state.depth,
+        output_pack=state.output_pack,
+    )
+    accuracy_report["source"] = source
+    accuracy_report["unexpected_persona_rewrite_report"] = rewrite_report
+    accuracy_report["actor_consistency_repairs"] = int(actor_repairs or 0)
+    accuracy_report["injected_flow_story_count"] = int(injected_flow_stories or 0)
+    accuracy_report["attached_missing_flow_refs_count"] = int(attached_flow_refs or 0)
+    return patched, accuracy_report
 
 
 def _story_for_missing_persona(
@@ -4076,8 +4220,17 @@ async def run_with_maf(
                     # ── User message: brief + coverage expectations ───────────────────────
 
                     _ba_brief = dict(state.brief or brief)
-
-                    _ba_target = max(len(_ba_journeys) * 2, 12)
+                    _ba_stories_per_flow = max(1, int(os.getenv("BA_STORIES_PER_FLOW", "1") or 1))
+                    _ba_target_flow_count = len(
+                        _build_prompt_flow_matrix(
+                            list(state.rich_capabilities or [])
+                            or list((_ba_brief.get("capabilities") or []))
+                        )
+                    )
+                    _ba_target = max(
+                        int(_ba_target_flow_count * _ba_stories_per_flow),
+                        len(_ba_personas),
+                    )
 
                     _thread_log(
 
@@ -4096,6 +4249,8 @@ async def run_with_maf(
                             "coverage_contract": {
 
                                 "target_stories": _ba_target,
+                                "required_flow_count": int(_ba_target_flow_count),
+                                "stories_per_flow": int(_ba_stories_per_flow),
 
                                 "min_journeys": min(len(_ba_journeys), 6),
 
@@ -4245,6 +4400,8 @@ async def run_with_maf(
                     _flow_matrix = _build_prompt_flow_matrix(_capability_matrix_source)
                     _native_story_accuracy_report: dict[str, Any] = {}
                     _af_story_accuracy_report: dict[str, Any] = {}
+                    _native_selected_stories = list(native_stories)
+                    _native_selected_derived_nfrs = list(native_derived_nfrs)
                     _ba_native_preview = _ba_preview(native_stories)
                     _agent_grounding_summary = _af_agent_status.get("grounding_summary") if isinstance(_af_agent_status, dict) else None
                     _agent_trace_summary = _af_agent_status.get("trace_summary") if isinstance(_af_agent_status, dict) else None
@@ -4537,11 +4694,14 @@ async def run_with_maf(
                         _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
 
                     if _candidate_from_af:
-                        _native_cmp_norm = normalize_ba_output(
-                            list(native_stories),
-                            allowed_personas=_norm_allowed or None,
-                        )
+                        _native_cmp_norm = normalize_ba_output(list(native_stories), allowed_personas=_norm_allowed or None)
                         _native_cmp_stories = list(_native_cmp_norm.stories)
+                        _native_cmp_stories, _native_story_accuracy_report = _postprocess_ba_candidate(
+                            stories=_native_cmp_stories,
+                            state=state,
+                            source="native",
+                            flow_matrix=_flow_matrix,
+                        )
                         auto_link_nfr_ids(_native_cmp_stories)
                         _native_cmp_stories, _native_cmp_derived_from_selected = separate_nfr_candidates(
                             _native_cmp_stories,
@@ -4549,6 +4709,21 @@ async def run_with_maf(
                             constraints=_sep_constraints,
                         )
                         _native_cmp_derived = list(native_derived_nfrs) + list(_native_cmp_derived_from_selected)
+                        _native_selected_stories = list(_native_cmp_stories)
+                        _native_selected_derived_nfrs = list(_native_cmp_derived)
+                        stories, _af_story_accuracy_report = _postprocess_ba_candidate(
+                            stories=list(stories or []),
+                            state=state,
+                            source="af",
+                            flow_matrix=_flow_matrix,
+                        )
+                        auto_link_nfr_ids(stories)
+                        stories, _af_cmp_derived_from_selected = separate_nfr_candidates(
+                            stories,
+                            allowed_journeys=_allowed_journeys_set,
+                            constraints=_sep_constraints,
+                        )
+                        derived_nfrs = list(derived_nfrs or []) + list(_af_cmp_derived_from_selected)
 
                         _ba_quality_breakdown = {
                             "native": _ba_compute_quality_breakdown(
@@ -4610,7 +4785,7 @@ async def run_with_maf(
                         _standalone_ratio = float(_af_story_accuracy_report.get("standalone_flow_coverage_ratio") or 0.0)
                         _standalone_threshold = float(_af_story_accuracy_report.get("standalone_flow_coverage_threshold") or 0.0)
                         if _standalone_ratio + 1e-9 < _standalone_threshold:
-                            _hard_gate_errors = sorted(set(list(_hard_gate_errors or []) + ["standalone_flow_coverage_below_threshold"]))
+                            _ba_af_quality_errors = sorted(set(list(_ba_af_quality_errors or []) + ["standalone_flow_coverage_below_threshold"]))
                         _ba_selected_winner = _ba_select_winner_with_tolerance(
                             native_score=_native_quality_score,
                             af_score=_af_quality_score,
@@ -4658,8 +4833,8 @@ async def run_with_maf(
                         if not _af_quality_passed:
                             ba_source = "af_fallback_to_native"
                             ba_fallback_reason = "af_quality_failed"
-                            stories = list(native_stories)
-                            derived_nfrs = list(native_derived_nfrs)
+                            stories = list(_native_selected_stories)
+                            derived_nfrs = list(_native_selected_derived_nfrs)
                             _candidate_from_af = False
                             _journey_dist = {}
                             for _s in stories:
@@ -4734,8 +4909,8 @@ async def run_with_maf(
 
                         )
 
-                        stories = native_stories
-                        derived_nfrs = list(native_derived_nfrs)
+                        stories = list(_native_selected_stories)
+                        derived_nfrs = list(_native_selected_derived_nfrs)
                         ba_source = "af_fallback_to_native"
                         ba_fallback_reason = "af_coverage_failed"
                         _candidate_from_af = False
@@ -4782,8 +4957,8 @@ async def run_with_maf(
                     if len(_final_unique_j) < _min_required and _candidate_from_af:
                         ba_source = "af_fallback_to_native"
                         ba_fallback_reason = "af_coverage_failed"
-                        stories = list(native_stories)
-                        derived_nfrs = list(native_derived_nfrs)
+                        stories = list(_native_selected_stories)
+                        derived_nfrs = list(_native_selected_derived_nfrs)
                         _candidate_from_af = False
                         _journey_dist = {}
                         for _s in stories:
@@ -4851,66 +5026,30 @@ async def run_with_maf(
                             _nfr_merge_final[_k] = _n
                     derived_nfrs = [_nfr_merge_final[k] for k in sorted(_nfr_merge_final.keys())]
                     _selected_roles = _selected_roles_from_state(state)
-                    _unexpected_persona_rewrite_report: dict[str, Any] = {"rewritten_count": 0, "changes": []}
-                    _ba_persona_coverage = _persona_coverage_report(stories, _selected_roles)
-                    _actor_consistency_repairs = 0
-                    _missing_flow_story_injected_count = 0
-                    _flow_matrix_final = _build_prompt_flow_matrix(_capability_matrix_source)
-                    if _selected_roles:
-                        stories, _unexpected_persona_rewrite_report = _rewrite_unexpected_personas(
-                            stories,
-                            _selected_roles,
-                        )
-                        if _flow_matrix_final:
-                            for _flow_key, _flow_meta in sorted(_flow_matrix_final.items()):
-                                _flow = str(_flow_meta.get("flow") or _flow_key).strip()
-                                _hit_idx = _find_story_for_flow(stories, _flow, _selected_roles)
-                                _already_ref = any(
-                                    _flow_key in [str(x).strip().lower() for x in list((s or {}).get("selected_flow_refs") or [])]
-                                    for s in list(stories or [])
-                                )
-                                if _already_ref:
-                                    continue
-                                if _hit_idx is None:
-                                    stories.append(
-                                        _story_for_flow(
-                                            flow=_flow,
-                                            flow_meta=_flow_meta,
-                                            allowed_roles=_selected_roles,
-                                            domain=str((_ba_cp or {}).get("domain") or state.domain_id or "generic"),
-                                        )
-                                    )
-                                    _missing_flow_story_injected_count += 1
-                        _ba_persona_coverage = _persona_coverage_report(stories, _selected_roles)
-                        if _ba_persona_coverage.get("missing_personas"):
-                            _inject_capabilities = list(state.rich_capabilities or [])
-                            if not _inject_capabilities:
-                                _inject_capabilities = list(((state.brief or {}).get("capabilities")) or [])
-                            _inject_domain = str((_ba_cp or {}).get("domain") or state.domain_id or "generic")
-                            for _persona in list(_ba_persona_coverage.get("missing_personas") or []):
-                                stories.append(
-                                    _story_for_missing_persona(
-                                        persona=str(_persona),
-                                        capabilities=_inject_capabilities,
-                                        allowed_roles=_selected_roles,
-                                        domain=_inject_domain,
-                                    )
-                                )
-                            _ba_persona_coverage = _persona_coverage_report(stories, _selected_roles)
-                        _fixed_stories: list[dict[str, Any]] = []
-                        for _story in list(stories or []):
-                            _fixed, _repairs = _force_actor_consistency(_story, _selected_roles)
-                            _actor_consistency_repairs += int(_repairs or 0)
-                            _fixed_stories.append(_fixed)
-                        stories = _fixed_stories
-
-                    _ba_story_accuracy_report = _build_story_accuracy_report(
-                        stories=stories,
-                        allowed_roles=_selected_roles,
+                    _flow_matrix_final = dict(_flow_matrix or _build_prompt_flow_matrix(_capability_matrix_source))
+                    if ba_source != BA_SOURCE_LLM and _flow_matrix_final:
+                        stories = [
+                            _story_for_flow(
+                                flow=str(meta.get("flow") or flow_name),
+                                flow_meta=meta,
+                                allowed_roles=_selected_roles,
+                                domain=state.context_pack.get("domain") if isinstance(state.context_pack, dict) else None,
+                            )
+                            for flow_name, meta in _flow_matrix_final.items()
+                        ]
+                    _selected_accuracy_source = "af" if ba_source == BA_SOURCE_LLM else "native"
+                    stories, _ba_story_accuracy_report = _postprocess_ba_candidate(
+                        stories=list(stories or []),
+                        state=state,
+                        source=_selected_accuracy_source,
                         flow_matrix=_flow_matrix_final,
-                        depth=state.depth,
-                        output_pack=state.output_pack,
                     )
+                    _unexpected_persona_rewrite_report = dict(
+                        _ba_story_accuracy_report.get("unexpected_persona_rewrite_report") or {}
+                    )
+                    _actor_consistency_repairs = int(_ba_story_accuracy_report.get("actor_consistency_repairs") or 0)
+                    _missing_flow_story_injected_count = int(_ba_story_accuracy_report.get("injected_flow_story_count") or 0)
+                    _ba_persona_coverage = _persona_coverage_report(stories, _selected_roles)
 
                     from maf.agents._schema_guard import sha256_of_obj
                     _af_raw_output_summary = {
@@ -5045,6 +5184,9 @@ async def run_with_maf(
                             "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                             "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                             "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                            "ba_af_story_accuracy_report": _af_story_accuracy_report,
+                            "ba_native_story_accuracy_report": _native_story_accuracy_report,
+                            "ba_story_accuracy_report": _ba_story_accuracy_report,
                             "af_parse_errors": _af_parse_errors,
                         },
                         node_id=BUSINESS_ANALYZE,
@@ -5176,6 +5318,8 @@ async def run_with_maf(
                         "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                         "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                         "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                        "ba_af_story_accuracy_report": _af_story_accuracy_report,
+                        "ba_native_story_accuracy_report": _native_story_accuracy_report,
                         "ba_persona_coverage_report": _ba_persona_coverage,
                         "ba_selected_persona_coverage_report": _ba_persona_coverage,
                         "ba_story_accuracy_report": _ba_story_accuracy_report,
@@ -5238,6 +5382,8 @@ async def run_with_maf(
                             "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                             "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                             "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                            "ba_af_story_accuracy_report": _af_story_accuracy_report,
+                            "ba_native_story_accuracy_report": _native_story_accuracy_report,
                             "ba_persona_coverage_report": _ba_persona_coverage,
                             "ba_unexpected_persona_rewrite_report": _unexpected_persona_rewrite_report,
                             "ba_story_accuracy_report": _ba_story_accuracy_report,
