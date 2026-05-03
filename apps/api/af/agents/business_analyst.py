@@ -1329,6 +1329,60 @@ def _normalize_primary_flow(value: str) -> str:
     return norm
 
 
+def _coerce_cap_list(value: Any) -> list[str]:
+    if isinstance(value, list):
+        return [str(x).strip() for x in value if str(x).strip()]
+    if isinstance(value, str):
+        parts = re.split(r"[\n,;|]+", value)
+        return [str(x).strip() for x in parts if str(x).strip()]
+    return []
+
+
+def _capability_name_from_payload(cap: dict[str, Any], idx: int | None = None) -> str:
+    name = str(
+        cap.get("label")
+        or cap.get("name")
+        or cap.get("title")
+        or cap.get("capability_name")
+        or cap.get("module_id")
+        or cap.get("moduleId")
+        or ""
+    ).strip()
+    if name:
+        return name
+    if idx is not None:
+        return f"Capability {int(idx) + 1}"
+    return "Capability"
+
+
+def _capability_flows_from_payload(cap: dict[str, Any]) -> tuple[list[str], list[str], list[str]]:
+    selected: list[str] = []
+    for key in ("selected_flows", "selectedFlows", "flows", "selected_flow_refs", "selectedFlowRefs"):
+        selected.extend(_coerce_cap_list(cap.get(key)))
+    custom: list[str] = []
+    for key in ("custom_flows", "customFlows", "additional_flows", "extra_flows"):
+        custom.extend(_coerce_cap_list(cap.get(key)))
+    out: list[str] = []
+    seen: set[str] = set()
+    selected_norms: set[str] = set()
+    for flow in selected:
+        norm = _normalize_primary_flow(flow)
+        if not norm:
+            continue
+        selected_norms.add(norm)
+        if norm in seen:
+            continue
+        seen.add(norm)
+        out.append(flow)
+    for flow in custom:
+        norm = _normalize_primary_flow(flow)
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        out.append(flow)
+    return out, selected, custom
+
+
 def _resolve_flow_journey(
     *,
     flow: str,
@@ -1338,11 +1392,19 @@ def _resolve_flow_journey(
     domain: str | None = None,
 ) -> str:
     flow_norm = _normalize_primary_flow(flow)
-    override = get_flow_journey_override(canonical_ba_domain(domain), flow_norm)
-    if override:
-        return str(override)
+    allowed_ids = {
+        str(row.get("id") or "").strip()
+        for row in list(journey_catalog or [])
+        if str(row.get("id") or "").strip()
+    }
+    override_raw = get_flow_journey_override(canonical_ba_domain(domain), flow_norm)
+    oc = str(override_raw or "").strip() if override_raw else ""
+    # Rich briefs use slug journey IDs derived from capabilities; legacy overrides
+    # (e.g. patient_onboarding) are not in that catalog — fall through to catalog resolution.
+    if oc and (not allowed_ids or oc in allowed_ids):
+        return oc
     if not journey_catalog:
-        return str(capability_journey or "").strip()
+        return oc or str(capability_journey or "").strip()
     resolved = resolve_story_journey(
         {
             "journey": capability_name,
@@ -1358,6 +1420,13 @@ def _resolve_flow_journey(
     return journey_id or str(capability_journey or "").strip()
 
 
+def _rich_capabilities_include_declared_flows(rich_capabilities: list[dict[str, Any]] | None) -> bool:
+    for cap in list(rich_capabilities or []):
+        if list((cap or {}).get("selected_flows") or []) or list((cap or {}).get("custom_flows") or []):
+            return True
+    return False
+
+
 def _build_capability_journey_map(
     rich_capabilities: list[dict] | None,
     journey_catalog: list[dict[str, Any]] | None = None,
@@ -1366,11 +1435,11 @@ def _build_capability_journey_map(
 ) -> dict[str, dict]:
     """Build capability map keyed by normalized capability name."""
     cap_map: dict[str, dict] = {}
-    for cap in list(rich_capabilities or []):
-        name = str(cap.get("label") or cap.get("name") or cap.get("module_id") or "").strip()
+    for idx, cap in enumerate(list(rich_capabilities or [])):
+        name = _capability_name_from_payload(dict(cap or {}), idx=idx)
         if not name:
             continue
-        raw_flows: list[str] = list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or [])
+        raw_flows, _, _ = _capability_flows_from_payload(dict(cap or {}))
         flows: list[str] = []
         seen_norms: set[str] = set()
         for flow in raw_flows:
@@ -3008,13 +3077,12 @@ def _build_required_flow_catalog(
     domain: str | None = None,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    for cap in list(rich_capabilities or []):
-        cap_name = str(cap.get("label") or cap.get("name") or cap.get("module_id") or "").strip()
+    for idx, cap in enumerate(list(rich_capabilities or [])):
+        cap_obj = dict(cap or {})
+        cap_name = _capability_name_from_payload(cap_obj, idx=idx)
         if not cap_name:
             continue
-        selected_flows = [str(f or "").strip() for f in list(cap.get("selected_flows") or []) if str(f or "").strip()]
-        custom_flows = [str(f or "").strip() for f in list(cap.get("custom_flows") or []) if str(f or "").strip()]
-        flows = list(selected_flows) + list(custom_flows)
+        flows, selected_flows, custom_flows = _capability_flows_from_payload(cap_obj)
         if not flows:
             continue
         cap_resolved = resolve_story_journey(
@@ -3161,10 +3229,12 @@ def _complete_missing_flows_with_repair_stories(
     core_journeys: list[str],
     context_pack: dict[str, Any] | None,
     journey_catalog: list[dict[str, Any]] | None = None,
+    rich_capabilities: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], int]:
     out = list(stories or [])
     domain = canonical_ba_domain(str((context_pack or {}).get("domain") or ""))
     must_be_standalone = {_normalize_primary_flow(x) for x in get_must_be_standalone_flows(domain)}
+    skip_extraneous_must_standalone = _rich_capabilities_include_declared_flows(rich_capabilities)
     coverage = _flow_coverage_summary(out, required_flows, domain=domain)
     missing = list(coverage.get("missing_flows") or [])
 
@@ -3213,28 +3283,29 @@ def _complete_missing_flows_with_repair_stories(
         for ref in list((story or {}).get("selected_flow_refs") or [])
         if str(ref or "").strip()
     }
-    for norm in sorted(must_be_standalone):
-        if norm in _must_records_by_norm:
-            continue
-        if norm in _present_flow_refs:
-            continue
-        flow_text = _must_flow_text_by_norm.get(norm) or norm
-        journey = _resolve_flow_journey(
-            flow=flow_text,
-            capability_name="Mandatory Standalone Flows",
-            journey_catalog=list(journey_catalog or []),
-            capability_journey=(core_journeys[0] if core_journeys else ""),
-            domain=domain,
-        )
-        if not journey and core_journeys:
-            journey = str(core_journeys[0] or "")
-        _must_records_by_norm[norm] = {
-            "flow": flow_text,
-            "flow_norm": norm,
-            "capability_name": "Mandatory Standalone Flows",
-            "journey": journey,
-            "priority": "normal",
-        }
+    if not skip_extraneous_must_standalone:
+        for norm in sorted(must_be_standalone):
+            if norm in _must_records_by_norm:
+                continue
+            if norm in _present_flow_refs:
+                continue
+            flow_text = _must_flow_text_by_norm.get(norm) or norm
+            journey = _resolve_flow_journey(
+                flow=flow_text,
+                capability_name="Mandatory Standalone Flows",
+                journey_catalog=list(journey_catalog or []),
+                capability_journey=(core_journeys[0] if core_journeys else ""),
+                domain=domain,
+            )
+            if not journey and core_journeys:
+                journey = str(core_journeys[0] or "")
+            _must_records_by_norm[norm] = {
+                "flow": flow_text,
+                "flow_norm": norm,
+                "capability_name": "Mandatory Standalone Flows",
+                "journey": journey,
+                "priority": "normal",
+            }
 
     must_standalone_records = [
         _must_records_by_norm[norm]
@@ -4211,8 +4282,10 @@ def _terminal_af_cleanup(
     af_constraints: list[str] | None,
     governance_restricted_roles: set[str] | None,
     domain: str | None = None,
+    rich_capabilities: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     canon_domain = canonical_ba_domain(domain)
+    skip_domain_must_standalone = _rich_capabilities_include_declared_flows(rich_capabilities)
     current_stories = list(stories or [])
     current_derived = list(derived_nfrs or [])
     summary = dict(story_polish_summary or {})
@@ -4335,13 +4408,13 @@ def _terminal_af_cleanup(
             continue
         if priority == "critical" and cov_type != "standalone_story":
             _queue_repair_record(base, "flow_repair")
-        if flow_norm in must_norms and cov_type != "standalone_story":
+        if flow_norm in must_norms and cov_type != "standalone_story" and not skip_domain_must_standalone:
             _queue_repair_record(base, "must_standalone")
     for rec in list(coherence_backlog or []):
         flow_norm = _normalize_primary_flow(str(rec.get("flow") or ""))
         if not flow_norm:
             continue
-        if flow_norm in must_norms:
+        if flow_norm in must_norms and not skip_domain_must_standalone:
             _queue_repair_record(rec, "must_standalone")
         elif str(rec.get("priority") or "supporting") == "critical":
             _queue_repair_record(rec, "flow_repair")
@@ -4369,6 +4442,7 @@ def _terminal_af_cleanup(
             core_journeys=core_journeys,
             context_pack=context_pack,
             journey_catalog=journey_catalog,
+            rich_capabilities=rich_capabilities,
         )
         flow_repair_story_count = int(flow_repair_story_count or 0) + int(post_trim_created or 0)
 
@@ -4803,12 +4877,14 @@ async def run_business_analyst_agent_af(
         )
         + f"4. Cover all required flows and keep all critical flows as standalone stories. Required flow count={len(_required_flows)}; stories per flow target={_stories_per_flow}.\n"
         + f"5. Keep story count under safety limit {_story_target_meta['target_final_generation_limit']}.\n"
-        + "6. Each story MUST use a different 'persona' from the personas list where possible.\n"
+        + "6. Prefer personas that credibly own each flow (clinical fit over variety); do not rotate roles just to use every persona.\n"
         + "7. In rich flow mode, selected_flow_refs MUST contain exactly one flow (list length 1). Do not merge flows.\n"
         + "8. Do not merge unrelated flows into one story; use separate stories per flow.\n"
         + "9. NEVER use domain_pack.journey ('labs' etc.) as the sole journey - use context_pack.core_journeys.\n"
         + "10. The `persona` field MUST exactly match the role in 'As a <persona>, I want...' in the `story` field.\n"
         + "   e.g. story='As a Lab Technician, I want...' -> persona='Lab Technician' (not 'Doctor' or 'User').\n\n"
+        + "11. Add at least one explicit quality tag per story when applicable: performance, availability, reliability, security, usability, scalability.\n"
+        + "12. Capability edge_cases must be represented in Acceptance Criteria for at least one story per selected flow.\n\n"
         + "## REQUIRED JOURNEY COVERAGE (MANDATORY)\n"
         + "You must produce at least one story for each required journey listed below.\n"
         + "Do not omit any journey.\n"
@@ -5359,6 +5435,7 @@ async def run_business_analyst_agent_af(
         core_journeys=_core_journeys,
         context_pack=context_pack,
         journey_catalog=_journey_catalog,
+        rich_capabilities=rich_capabilities,
     )
     _flow_repair_story_count = int(_flow_coverage_post.get("repair_story_count") or 0)
     if int(_flow_coverage_post.get("repair_story_count") or 0) > 0:
@@ -5504,6 +5581,7 @@ async def run_business_analyst_agent_af(
         af_constraints=_af_constraints,
         governance_restricted_roles=_governance_restricted_roles,
         domain=canon_domain,
+        rich_capabilities=rich_capabilities,
     )
     stories_list = list(_terminal_cleanup.get("stories") or [])
     _af_derived_nfrs = list(_terminal_cleanup.get("derived_nfrs") or [])

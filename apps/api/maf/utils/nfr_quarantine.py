@@ -103,6 +103,10 @@ def looks_like_nfr_story(story: dict[str, Any], allowed_journeys: set[str] | Non
     if "nfr" in tags:
         return True, "explicit_nfr_tag_non_functional"
 
+    quality_attribute_tags = {"performance", "reliability", "scalability", "availability"}
+    if tags & quality_attribute_tags:
+        return True, "quality_attribute_tags_non_functional"
+
     has_metric_signal = any(term in blob for term in STRONG_NFR_TERMS) or bool(
         re.search(r"\b(p95|p99|99\.9%|uptime|concurrent users?|response times?|latency|throughput|failover)\b", blob)
     )

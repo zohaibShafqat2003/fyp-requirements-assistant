@@ -141,6 +141,40 @@ def test_must_be_standalone_flows_are_injected_even_if_not_in_required_flow_cata
     assert float(coverage.get("standalone_coverage_ratio") or 0.0) >= 1.0
 
 
+def test_rich_capabilities_skip_extraneous_must_standalone_injection():
+    caps = [{"name": "Advanced Triage", "selected_flows": ["mass casualty intake"]}]
+    stories, _, _ = _complete_missing_flows_with_repair_stories(
+        stories=[],
+        required_flows=[],
+        allowed_personas=["Triage Specialist"],
+        target_story_count=None,
+        core_journeys=["advanced_triage"],
+        context_pack={"domain": "hospital"},
+        rich_capabilities=caps,
+    )
+    assert len(stories) == 0
+
+
+def test_story_for_missing_persona_resolves_via_domain_flow_preferences():
+    from maf.runner import _story_for_missing_persona
+
+    caps = [
+        {"name": "Advanced Triage", "selected_flows": ["mass casualty intake"]},
+        {
+            "name": "Donation and Endowment Management",
+            "selected_flows": ["private donor tracking"],
+        },
+    ]
+    st = _story_for_missing_persona(
+        persona="Donor Relations Manager",
+        capabilities=caps,
+        allowed_roles=["Donor Relations Manager", "Triage Specialist"],
+        domain="hospital",
+    )
+    assert st is not None
+    assert st.get("selected_flow_refs") == ["private donor tracking"]
+
+
 def test_align_story_role_language_rewrites_conflicting_mentions():
     story = {
         "persona": "Receptionist",

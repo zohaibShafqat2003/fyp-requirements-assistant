@@ -49,6 +49,26 @@ def test_all_prompt_roles_are_used_after_ba_repair():
     assert final["used_persona_count"] == 13
 
 
+def test_force_actor_consistency_rewrites_nurse_subject_steps_for_non_nurse_persona():
+    from maf.runner import _force_actor_consistency
+
+    story = {
+        "persona": "Dietician",
+        "story": "As a Dietician, I want nutrition data, so that care matches diet orders.",
+        "objective": "Enable Dietician nutrition review.",
+        "title": "Dietician Meal Review",
+        "flow": [
+            "Nurse accesses patient record.",
+            "System saves updated diet flags.",
+        ],
+        "ac": ["Nurse verifies meal restrictions before save."],
+    }
+    out, repairs = _force_actor_consistency(story, ["Dietician", "Nurse"])
+    assert repairs >= 1
+    assert out["flow"][0].startswith("Dietician ")
+    assert out["ac"][0].startswith("Dietician ")
+
+
 def test_billing_officer_rewritten_to_welfare_officer_when_not_selected():
     roles = ["Patient", "Hospital Admin", "Welfare Officer"]
     stories = [

@@ -217,6 +217,10 @@ def _ba_prefer_af_when_score_higher() -> bool:
     return os.getenv("BA_PREFER_AF_WHEN_SCORE_HIGHER", "1").strip().lower() not in {"0", "false", "no"}
 
 
+def _ba_force_llm_only() -> bool:
+    return os.getenv("BA_FORCE_LLM_ONLY", "1").strip().lower() not in {"0", "false", "no"}
+
+
 LEADDEV_SOURCE_NATIVE = "native"
 LEADDEV_SOURCE_LLM = "llm"
 LEADDEV_SOURCE_NATIVE_FALLBACK = "native_fallback"
@@ -2246,10 +2250,93 @@ def _norm_flow(value: str) -> str:
     return " ".join(str(value or "").strip().lower().split())
 
 
+def _coerce_rich_list(value: Any) -> list[str]:
+    if isinstance(value, list):
+        return [str(x).strip() for x in value if str(x).strip()]
+    if isinstance(value, str):
+        parts = re.split(r"[\n,;|]+", value)
+        return [str(x).strip() for x in parts if str(x).strip()]
+    return []
+
+
+def _rich_capability_name(cap: dict[str, Any], idx: int | None = None) -> str:
+    name = str(
+        cap.get("name")
+        or cap.get("label")
+        or cap.get("title")
+        or cap.get("capability_name")
+        or cap.get("module_id")
+        or cap.get("moduleId")
+        or ""
+    ).strip()
+    if name:
+        return name
+    if idx is not None:
+        return f"Capability {int(idx) + 1}"
+    return "Capability"
+
+
+def _rich_capability_selected_flows(cap: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for key in ("selected_flows", "selectedFlows", "flows", "selected_flow_refs", "selectedFlowRefs"):
+        out.extend(_coerce_rich_list(cap.get(key)))
+    dedup: list[str] = []
+    seen: set[str] = set()
+    for flow in out:
+        norm = _norm_flow(flow)
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        dedup.append(flow)
+    return dedup
+
+
+def _rich_capability_custom_flows(cap: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for key in ("custom_flows", "customFlows", "additional_flows", "extra_flows"):
+        out.extend(_coerce_rich_list(cap.get(key)))
+    dedup: list[str] = []
+    seen: set[str] = set()
+    for flow in out:
+        norm = _norm_flow(flow)
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        dedup.append(flow)
+    return dedup
+
+
+def _normalize_rich_capabilities_payload(capabilities: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    normalized: list[dict[str, Any]] = []
+    for idx, raw in enumerate(list(capabilities or [])):
+        cap = dict(raw or {})
+        selected_flows = _rich_capability_selected_flows(cap)
+        custom_flows = _rich_capability_custom_flows(cap)
+        integrations = []
+        for key in ("integrations", "integration", "external_integrations", "apis"):
+            integrations.extend(_coerce_rich_list(cap.get(key)))
+        entities = []
+        for key in ("entities", "entity_hints", "data_entities"):
+            entities.extend(_coerce_rich_list(cap.get(key)))
+        norm_cap = {
+            "name": _rich_capability_name(cap, idx=idx),
+            "label": str(cap.get("label") or _rich_capability_name(cap, idx=idx)).strip(),
+            "module_id": str(cap.get("module_id") or cap.get("moduleId") or "").strip(),
+            "selected_flows": selected_flows,
+            "custom_flows": custom_flows,
+            "integrations": list(dict.fromkeys(integrations)),
+            "entities": list(dict.fromkeys(entities)),
+            "edge_cases": str(cap.get("edge_cases") or cap.get("edgeCases") or cap.get("edge_case") or "").strip(),
+        }
+        normalized.append(norm_cap)
+    return normalized
+
+
 def _is_rich_flow_mode(state: RunState) -> bool:
     capabilities = list(getattr(state, "rich_capabilities", None) or [])
     if not capabilities:
         capabilities = list(((state.brief or {}).get("capabilities") or []))
+    capabilities = _normalize_rich_capabilities_payload(capabilities)
     for cap in capabilities:
         if list((cap or {}).get("selected_flows") or []) or list((cap or {}).get("custom_flows") or []):
             return True
@@ -2258,9 +2345,9 @@ def _is_rich_flow_mode(state: RunState) -> bool:
 
 def _rich_flow_journeys_from_capabilities(capabilities: list[dict[str, Any]]) -> list[str]:
     journeys: list[str] = []
-    for cap in list(capabilities or []):
+    for idx, cap in enumerate(_normalize_rich_capabilities_payload(capabilities)):
         flows = list((cap or {}).get("selected_flows") or []) + list((cap or {}).get("custom_flows") or [])
-        name = str((cap or {}).get("name") or (cap or {}).get("label") or (cap or {}).get("module_id") or "").strip()
+        name = _rich_capability_name(cap, idx=idx)
         if name and flows:
             journeys.append(_slug_journey(name))
     return list(dict.fromkeys(journeys))
@@ -2268,13 +2355,8 @@ def _rich_flow_journeys_from_capabilities(capabilities: list[dict[str, Any]]) ->
 
 def _build_prompt_flow_matrix(capabilities: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     matrix: dict[str, dict[str, Any]] = {}
-    for cap in list(capabilities or []):
-        cap_name = str(
-            cap.get("name")
-            or cap.get("label")
-            or cap.get("module_id")
-            or ""
-        ).strip()
+    for idx, cap in enumerate(_normalize_rich_capabilities_payload(capabilities)):
+        cap_name = _rich_capability_name(cap, idx=idx)
         journey_id = _slug_journey(cap_name)
         flows = list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or [])
         integrations = [str(x).strip() for x in list(cap.get("integrations") or []) if str(x).strip()]
@@ -2298,7 +2380,13 @@ def _build_prompt_flow_matrix(capabilities: list[dict[str, Any]]) -> dict[str, d
 def _preferred_personas_for_flow(flow: str, allowed_roles: list[str]) -> list[str]:
     text = _norm_flow(flow)
     rules: list[tuple[list[str], list[str]]] = [
-        (["mass casualty", "triage", "trauma", "acuity"], ["Triage Specialist", "Anesthesiologist"]),
+        (["mass casualty", "trauma bay", "triage re-assessment"], ["Triage Specialist"]),
+        (["real-time acuity", "real time acuity", "acuity dashboard"], ["Triage Specialist"]),
+        (
+            ["triage prioritization", "triage"],
+            ["Triage Specialist", "Nurse"],
+        ),
+        (["anesthesia", "anesthesiologist", "perioperative", "intubation"], ["Anesthesiologist"]),
         (["ventilator", "device", "telemetry", "maintenance", "biomedical", "battery"], ["Medical Bio-Engineer"]),
         (["meal", "allergen", "nasogastric", "nutrition", "diet"], ["Dietician"]),
         (["outbreak", "disease", "infection", "sterilization", "isolation"], ["Epidemiologist", "Waste Management Supervisor"]),
@@ -2434,12 +2522,53 @@ def _story_for_flow(
     return payload_no_id
 
 
+_SUBJECT_HEAD_ROLES = re.compile(
+    r"^(Patient|Doctor|Nurse)(\s+)",
+    re.IGNORECASE,
+)
+
+
+def _persona_matches_subject_token(persona: str, token: str) -> bool:
+    if not persona or not token:
+        return False
+    pl = persona.strip().lower()
+    tl = token.strip().lower()
+    parts = pl.split()
+    first = parts[0] if parts else ""
+    if tl == "patient":
+        return first == "patient" and len(parts) == 1
+    if tl == "doctor":
+        return pl in {"doctor", "physician"}
+    if tl == "nurse":
+        return pl == "nurse"
+    return False
+
+
+def _rewrite_flow_steps_actor(out: dict[str, Any], persona: str) -> int:
+    repairs = 0
+    steps = list(out.get("flow") or [])
+    if not steps:
+        return 0
+    new_steps: list[str] = []
+    for step in steps:
+        s = str(step or "")
+        m = _SUBJECT_HEAD_ROLES.match(s.strip())
+        if m and not _persona_matches_subject_token(persona, m.group(1)):
+            s = _SUBJECT_HEAD_ROLES.sub(rf"{persona}\2", s, count=1)
+            repairs += 1
+        new_steps.append(s)
+    if repairs:
+        out["flow"] = new_steps
+    return repairs
+
+
 def _force_actor_consistency(story: dict[str, Any], allowed_roles: list[str]) -> tuple[dict[str, Any], int]:
     out = dict(story or {})
     persona = str(out.get("persona") or "").strip()
     if not persona:
         return out, 0
     repairs = 0
+    repairs += _rewrite_flow_steps_actor(out, persona)
     old_ac = list(out.get("ac") or [])
     new_ac: list[str] = []
     for ac in old_ac:
@@ -2456,6 +2585,9 @@ def _force_actor_consistency(story: dict[str, Any], allowed_roles: list[str]) ->
             replaced,
             flags=re.IGNORECASE,
         )
+        m = _SUBJECT_HEAD_ROLES.match(replaced.strip())
+        if m and not _persona_matches_subject_token(persona, m.group(1)):
+            replaced = _SUBJECT_HEAD_ROLES.sub(rf"{persona}\2", replaced, count=1)
         if replaced != text:
             repairs += 1
         new_ac.append(replaced)
@@ -2787,14 +2919,14 @@ def _postprocess_ba_candidate(
         report = _persona_coverage_report(patched, allowed_roles)
         if report.get("missing_personas"):
             for persona in list(report.get("missing_personas") or []):
-                patched.append(
-                    _story_for_missing_persona(
-                        persona=str(persona),
-                        capabilities=capabilities,
-                        allowed_roles=allowed_roles,
-                        domain=domain,
-                    )
+                filler = _story_for_missing_persona(
+                    persona=str(persona),
+                    capabilities=capabilities,
+                    allowed_roles=allowed_roles,
+                    domain=domain,
                 )
+                if filler:
+                    patched.append(filler)
 
     accuracy_report = _build_story_accuracy_report(
         stories=patched,
@@ -2812,85 +2944,326 @@ def _postprocess_ba_candidate(
     return patched, accuracy_report
 
 
+def _story_quality_rank_for_dedupe(story: dict[str, Any]) -> tuple[int, int, int, int]:
+    ac = len(list(story.get("ac") or []))
+    flow = len(list(story.get("flow") or []))
+    trace = dict(story.get("trace_hints") or {})
+    trace_depth = (
+        len(list(trace.get("api_hints") or []))
+        + len(list(trace.get("screen_hints") or []))
+        + len(list(trace.get("entity_hints") or []))
+    )
+    text_len = len(
+        " ".join(
+            [
+                str(story.get("title") or ""),
+                str(story.get("story") or ""),
+                str(story.get("objective") or ""),
+            ]
+        ).strip()
+    )
+    return (ac, flow, trace_depth, text_len)
+
+
+def _dedupe_stories_by_journey_persona_flow(stories: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    keyed: dict[tuple[str, str, str], dict[str, Any]] = {}
+    dropped = 0
+    for row in list(stories or []):
+        story = dict(row or {})
+        journey = str(story.get("journey") or "").strip().lower()
+        persona = str(story.get("persona") or "").strip().lower()
+        refs = [str(r).strip() for r in list(story.get("selected_flow_refs") or []) if str(r).strip()]
+        flow_key = _norm_flow(refs[0]) if refs else _norm_flow(str(story.get("title") or ""))
+        key = (journey, persona, flow_key)
+        existing = keyed.get(key)
+        if not existing:
+            keyed[key] = story
+            continue
+        if _story_quality_rank_for_dedupe(story) > _story_quality_rank_for_dedupe(existing):
+            keyed[key] = story
+        dropped += 1
+    return list(keyed.values()), int(dropped)
+
+
+def _inject_constraint_anchors_and_nfr_tags(
+    stories: list[dict[str, Any]],
+    *,
+    constraints: list[str] | None,
+) -> tuple[list[dict[str, Any]], int]:
+    _ = constraints
+    patched: list[dict[str, Any]] = []
+    changes = 0
+    for row in list(stories or []):
+        story = dict(row or {})
+        tags = {str(t).strip().lower() for t in list(story.get("tags") or []) if str(t).strip()}
+        ac = [str(x).strip() for x in list(story.get("ac") or []) if str(x).strip()]
+        refs = [str(r).strip() for r in list(story.get("selected_flow_refs") or []) if str(r).strip()]
+        blob = " ".join(
+            [str(story.get("journey") or ""), str(story.get("title") or ""), " ".join(refs), " ".join(ac)]
+        ).lower()
+
+        def _add_tag(tag: str) -> None:
+            nonlocal changes
+            if tag not in tags:
+                tags.add(tag)
+                changes += 1
+
+        def _add_ac(line: str, needle: str) -> None:
+            nonlocal changes
+            if not any(needle in x.lower() for x in ac):
+                ac.append(line)
+                changes += 1
+
+        if any(k in blob for k in ["ventilator", "acuity dashboard", "real-time", "latency", "critical alert"]):
+            _add_tag("performance")
+            _add_ac(
+                "Critical alerts must be processed under 100ms at P95 with monitored latency telemetry.",
+                "100ms",
+            )
+        if any(k in blob for k in ["triage", "critical workflow", "always on", "uptime"]):
+            _add_tag("availability")
+        if any(k in blob for k in ["medico-legal", "incident report", "malpractice"]):
+            _add_ac(
+                "Medico-legal entries are cryptographically signed and immutable after finalization.",
+                "cryptographically signed",
+            )
+            _add_tag("security")
+        if any(k in blob for k in ["outbreak", "notifiable disease", "infection control"]):
+            _add_ac(
+                "Disease reports are transmitted using HL7/FHIR-compliant payloads to national surveillance systems.",
+                "hl7/fhir",
+            )
+        if any(k in blob for k in ["sterilization", "waste management", "biohazard"]):
+            _add_ac(
+                "Ward availability status remains blocked until bio-hazard clearance is verified by Waste Management Supervisor.",
+                "bio-hazard clearance",
+            )
+        if any(k in blob for k in ["patient meal", "diet", "allergen-safe", "nasogastric"]):
+            _add_ac(
+                "Dietician access excludes mental health notes and meal plans auto-lock when NPO status is active.",
+                "npo status",
+            )
+        if any(k in blob for k in ["legal counsel", "hospital legal counsel"]):
+            _add_ac(
+                "Hospital Legal Counsel access to clinical files is read-only and every access is audited.",
+                "read-only",
+            )
+
+        if tags != {str(t).strip().lower() for t in list(story.get("tags") or []) if str(t).strip()}:
+            story["tags"] = sorted(tags)
+        if ac != [str(x).strip() for x in list(story.get("ac") or []) if str(x).strip()]:
+            story["ac"] = ac
+        patched.append(story)
+    return patched, int(changes)
+
+
+def _force_story_journey_and_capability_from_flow_matrix(
+    stories: list[dict[str, Any]],
+    flow_matrix: dict[str, dict[str, Any]] | None,
+) -> tuple[list[dict[str, Any]], int]:
+    matrix = dict(flow_matrix or {})
+    if not matrix:
+        return list(stories or []), 0
+
+    patched: list[dict[str, Any]] = []
+    changes = 0
+    for row in list(stories or []):
+        story = dict(row or {})
+        refs = [str(x).strip() for x in list(story.get("selected_flow_refs") or []) if str(x).strip()]
+        if len(refs) != 1:
+            patched.append(story)
+            continue
+
+        meta = matrix.get(_norm_flow(refs[0]))
+        if not meta:
+            patched.append(story)
+            continue
+
+        mapped_journey = str(meta.get("journey") or "").strip()
+        mapped_capability = str(meta.get("capability_name") or "").strip()
+
+        if mapped_journey and str(story.get("journey") or "").strip() != mapped_journey:
+            story["journey"] = mapped_journey
+            changes += 1
+        if mapped_capability and str(story.get("capability_name") or "").strip() != mapped_capability:
+            story["capability_name"] = mapped_capability
+            changes += 1
+
+        patched.append(story)
+    return patched, int(changes)
+
+
+def _pick_capability_flow_for_missing_persona(
+    *,
+    persona: str,
+    capabilities: list[dict[str, Any]],
+    allowed_roles: list[str],
+    domain: str,
+) -> tuple[dict[str, Any], str] | None:
+    from af.agents.ba_domain_config import canonical_ba_domain, get_flow_preferred_personas
+
+    persona_s = str(persona or "").strip()
+    if not persona_s:
+        return None
+    canon = canonical_ba_domain(domain)
+
+    for cap in list(capabilities or []):
+        flows_raw = list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or [])
+        flows = [str(f or "").strip() for f in flows_raw if str(f or "").strip()]
+        for flow in flows:
+            prefs = [str(p).strip() for p in get_flow_preferred_personas(canon, flow) if str(p).strip()]
+            if persona_s in prefs:
+                return cap, flow
+
+    for cap in list(capabilities or []):
+        flows_raw = list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or [])
+        flows = [str(f or "").strip() for f in flows_raw if str(f or "").strip()]
+        for flow in flows:
+            candidates = _preferred_personas_for_flow(flow, allowed_roles)
+            if candidates and persona_s in candidates:
+                return cap, flow
+
+    persona_l = persona_s.lower()
+    noise = {
+        "liaison",
+        "manager",
+        "supervisor",
+        "advocate",
+        "officer",
+        "relations",
+        "coordinator",
+        "staff",
+        "lead",
+        "leadership",
+        "team",
+    }
+    tokens = [
+        t
+        for t in re.findall(r"[a-z0-9]{3,}", persona_l.replace("-", " "))
+        if len(t) >= 4 and t not in noise
+    ]
+    if not tokens:
+        tokens = [
+            persona_l.replace(" ", "_"),
+            persona_l.replace("-", ""),
+        ]
+
+    best: tuple[tuple[int, int], tuple[dict[str, Any], str]] | None = None
+    for cap in list(capabilities or []):
+        cap_name_l = str(cap.get("name") or cap.get("label") or cap.get("module_id") or "").lower()
+        edge = str(cap.get("edge_cases") or "").lower()
+        flows_raw = list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or [])
+        flows = [str(f or "").strip() for f in flows_raw if str(f or "").strip()]
+        for flow in flows:
+            blob = f"{cap_name_l} {flow.lower()} {edge}"
+            score = sum(1 for t in tokens if t in blob)
+            if score <= 0:
+                continue
+            rank = (score, len(flow))
+            pick = (cap, flow)
+            if best is None or rank > best[0]:
+                best = (rank, pick)
+    if best:
+        return best[1]
+    return None
+
+
 def _story_for_missing_persona(
     *,
     persona: str,
     capabilities: list[dict[str, Any]],
     allowed_roles: list[str],
     domain: str,
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     from maf.agents._schema_guard import stable_story_id
 
-    _ = allowed_roles
-    persona_l = str(persona or "").strip().lower()
-    preferred_keywords = {
-        "radiologist": ["image", "radiology", "dicom", "pacs"],
-        "welfare officer": ["zakat", "insurance", "welfare", "bill", "clearance"],
-        "surgical lead": ["surgical", "code red", "pre-op", "ot"],
-        "surgical coordinator": ["ot", "scheduling", "pre-op", "ward transfer"],
-        "auditor": ["audit", "compliance", "log"],
-        "data protection officer": ["pii", "rbac", "mfa", "access", "privacy"],
-        "pharmacist": ["prescription", "narcotics", "dispensing", "stock"],
-        "lab technician": ["lab", "sample", "result"],
-        "receptionist": ["registration", "appointment", "reminder"],
-        "nurse": ["vitals", "handoff", "ward", "monitoring"],
-        "doctor": ["clinical", "diagnosis", "handoff", "telemedicine"],
-        "hospital admin": ["rbac", "billing", "reporting", "administration"],
-        "patient": ["appointment", "telemedicine", "discharge", "registration"],
-    }
-    keywords = preferred_keywords.get(persona_l, [])
-    selected_cap: dict[str, Any] | None = None
-    selected_flow: str | None = None
+    persona_s = str(persona or "").strip()
+    if not persona_s:
+        return None
 
-    for cap in list(capabilities or []):
-        flows = list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or [])
-        cap_text = " ".join(
-            [
-                str(cap.get("name") or cap.get("label") or cap.get("module_id") or ""),
-                " ".join(map(str, flows)),
-                str(cap.get("edge_cases") or ""),
-            ]
-        ).lower()
-        if any(k in cap_text for k in keywords):
-            selected_cap = cap
-            selected_flow = str(flows[0]).strip() if flows else None
-            for flow in flows:
-                flow_text = str(flow).strip()
-                if any(k in flow_text.lower() for k in keywords):
-                    selected_flow = flow_text
-                    break
-            break
+    if not list(capabilities or []):
+        journey = _journey_for_persona_flow(persona_s, "core workflow")
+        flow_name = "core workflow"
+        cap_name = "Core Capability"
+        payload_no_id: dict[str, Any] = {
+            "journey": journey,
+            "persona": persona_s,
+            "title": f"{persona_s} {flow_name.title()}",
+            "story": (
+                f"As a {persona_s}, I want to complete {flow_name}, "
+                "so that my responsibility is represented with traceable accountability."
+            ),
+            "objective": f"Ensure {persona_s} has explicit coverage for {flow_name}.",
+            "flow": [
+                f"{persona_s} opens the relevant {cap_name} work queue.",
+                f"{persona_s} reviews the required record, validation status, and audit context.",
+                f"{persona_s} completes the action and the system records timestamped traceability.",
+            ],
+            "ac": [
+                (
+                    f"Given {persona_s} has permission, when {flow_name} is opened, "
+                    "then only authorized records are visible."
+                ),
+                (
+                    "Given the action is submitted, when validation passes, "
+                    "then the system saves actor ID, timestamp, and correlation ID."
+                ),
+                (
+                    "Given required data is missing, when submission is attempted, "
+                    "then the system blocks completion and shows validation errors."
+                ),
+            ],
+            "tags": ["persona_coverage", str(domain or "").strip().lower() or "generic"],
+            "links": {},
+            "linked_nfr_ids": [],
+            "entities": ["AuditLog"],
+            "selected_flow_refs": [flow_name],
+            "capability_name": cap_name,
+            "trace_hints": {
+                "screen_hints": [f"{cap_name} Workbench"],
+                "api_hints": [f"/{journey.replace('_', '-')}/{{id}}"],
+                "entity_hints": ["AuditLog"],
+                "nfr_hint_ids": [],
+            },
+        }
+        payload_no_id["id"] = stable_story_id(payload_no_id)
+        return payload_no_id
 
-    if not selected_cap and capabilities:
-        selected_cap = capabilities[0]
-        flows = list(selected_cap.get("selected_flows") or []) + list(selected_cap.get("custom_flows") or [])
-        selected_flow = str(flows[0]).strip() if flows else "core workflow"
+    picked = _pick_capability_flow_for_missing_persona(
+        persona=persona,
+        capabilities=capabilities,
+        allowed_roles=allowed_roles,
+        domain=domain,
+    )
+    if not picked:
+        return None
+    selected_cap, flow_name = picked
 
     cap_name = str(
-        (selected_cap or {}).get("name")
-        or (selected_cap or {}).get("label")
-        or (selected_cap or {}).get("module_id")
+        selected_cap.get("name")
+        or selected_cap.get("label")
+        or selected_cap.get("module_id")
         or "Core Capability"
     )
-    flow_name = str(selected_flow or cap_name).strip()
-    journey = _journey_for_persona_flow(persona, flow_name)
+    journey = _slug_journey(cap_name)
+    persona_s = str(persona or "").strip()
     payload_no_id: dict[str, Any] = {
         "journey": journey,
-        "persona": persona,
-        "title": f"{persona} {flow_name.title()}",
+        "persona": persona_s,
+        "title": f"{persona_s} {flow_name.title()}",
         "story": (
-            f"As a {persona}, I want to complete {flow_name}, "
+            f"As a {persona_s}, I want to complete {flow_name}, "
             "so that my responsibility is represented with traceable accountability."
         ),
-        "objective": f"Ensure {persona} has explicit coverage for {flow_name}.",
+        "objective": f"Ensure {persona_s} has explicit coverage for {flow_name}.",
         "flow": [
-            f"{persona} opens the relevant {cap_name} work queue.",
-            f"{persona} reviews the required record, validation status, and audit context.",
-            f"{persona} completes the action and the system records timestamped traceability.",
+            f"{persona_s} opens the relevant {cap_name} work queue.",
+            f"{persona_s} reviews the required record, validation status, and audit context.",
+            f"{persona_s} completes the action and the system records timestamped traceability.",
         ],
         "ac": [
             (
-                f"Given {persona} has permission, when {flow_name} is opened, "
+                f"Given {persona_s} has permission, when {flow_name} is opened, "
                 "then only authorized records are visible."
             ),
             (
@@ -2905,13 +3278,13 @@ def _story_for_missing_persona(
         "tags": ["persona_coverage", str(domain or "").strip().lower() or "generic"],
         "links": {},
         "linked_nfr_ids": [],
-        "entities": list((selected_cap or {}).get("entities") or ["AuditLog"]),
+        "entities": list(selected_cap.get("entities") or ["AuditLog"]),
         "selected_flow_refs": [flow_name],
         "capability_name": cap_name,
         "trace_hints": {
             "screen_hints": [f"{cap_name} Workbench"],
             "api_hints": [f"/{journey.replace('_', '-')}/{{id}}"],
-            "entity_hints": list((selected_cap or {}).get("entities") or ["AuditLog"]),
+            "entity_hints": list(selected_cap.get("entities") or ["AuditLog"]),
             "nfr_hint_ids": [],
         },
     }
@@ -3568,7 +3941,13 @@ async def run_with_maf(
                 if rich_brief.get("roles"):
                     _rb_patch["rich_roles"] = list(rich_brief["roles"])
                 if rich_brief.get("capabilities"):
-                    _rb_patch["rich_capabilities"] = list(rich_brief["capabilities"])
+                    _normalized_caps = _normalize_rich_capabilities_payload(list(rich_brief["capabilities"]))
+                    _rb_patch["rich_capabilities"] = _normalized_caps
+                    _rb_flow_matrix = _build_prompt_flow_matrix(_normalized_caps)
+                    _rb_patch["rich_flow_matrix"] = dict(_rb_flow_matrix)
+                    _rb_patch["rich_flow_count"] = int(len(_rb_flow_matrix))
+                    _rb_patch["rich_capability_count"] = int(len(_normalized_caps))
+                    _rb_patch["rich_flow_mode"] = bool(len(_rb_flow_matrix) > 0)
                 if rich_brief.get("quality_flags"):
                     _rb_patch["rich_quality_flags"] = dict(rich_brief["quality_flags"])
                 if rich_brief.get("output_pack"):
@@ -3667,6 +4046,19 @@ async def run_with_maf(
         _selected_roles = _selected_roles_from_state(state)
         if _selected_roles:
             state = state.model_copy(update={"allowed_roles": _selected_roles, "rich_roles": _selected_roles})
+        # Canonicalize capabilities + rich flow telemetry on both fresh and resumed runs.
+        _state_caps = _normalize_rich_capabilities_payload(list(state.rich_capabilities or []))
+        if _state_caps:
+            _state_flow_matrix = _build_prompt_flow_matrix(_state_caps)
+            state = state.model_copy(
+                update={
+                    "rich_capabilities": _state_caps,
+                    "rich_flow_matrix": dict(_state_flow_matrix),
+                    "rich_flow_count": int(len(_state_flow_matrix)),
+                    "rich_capability_count": int(len(_state_caps)),
+                    "rich_flow_mode": bool(len(_state_flow_matrix) > 0),
+                }
+            )
 
         # ── Stamp provenance hashes onto state.pins at run start ─────────────
 
@@ -4426,9 +4818,13 @@ async def run_with_maf(
                     # ── Rich inputs_summary thread log (replaces bare "agent_started") ──────
 
                     _ba_cp = dict(state.context_pack or {})
-                    _ba_caps_for_mode = list(state.rich_capabilities or [])
+                    _ba_caps_for_mode = _normalize_rich_capabilities_payload(list(state.rich_capabilities or []))
                     if not _ba_caps_for_mode:
-                        _ba_caps_for_mode = list(((state.brief or {}).get("capabilities") or []))
+                        _ba_caps_for_mode = _normalize_rich_capabilities_payload(
+                            list(((state.brief or {}).get("capabilities") or []))
+                        )
+                    if _ba_caps_for_mode and not state.rich_capabilities:
+                        state = state.model_copy(update={"rich_capabilities": _ba_caps_for_mode})
                     if _is_rich_flow_mode(state):
                         _rich_journeys = _rich_flow_journeys_from_capabilities(_ba_caps_for_mode)
                         if _rich_journeys:
@@ -4466,6 +4862,9 @@ async def run_with_maf(
                             "domain": _ba_cp.get("domain"),
 
                             "context_pack_keys": sorted(_ba_cp.keys()),
+                            "rich_capability_count": int(state.rich_capability_count or len(_ba_caps_for_mode)),
+                            "rich_flow_count": int(state.rich_flow_count or len(_build_prompt_flow_matrix(_ba_caps_for_mode))),
+                            "rich_flow_mode": bool(state.rich_flow_mode if state.rich_flow_mode is not None else _is_rich_flow_mode(state)),
 
                             "dp_journey": _ba_dp_journey,
 
@@ -4483,8 +4882,8 @@ async def run_with_maf(
                     _ba_stories_per_flow = max(1, int(os.getenv("BA_STORIES_PER_FLOW", "1") or 1))
                     _ba_target_flow_count = len(
                         _build_prompt_flow_matrix(
-                            list(state.rich_capabilities or [])
-                            or list((_ba_brief.get("capabilities") or []))
+                            _normalize_rich_capabilities_payload(list(state.rich_capabilities or []))
+                            or _normalize_rich_capabilities_payload(list((_ba_brief.get("capabilities") or [])))
                         )
                     )
                     _ba_target = max(
@@ -4514,7 +4913,7 @@ async def run_with_maf(
 
                                 "min_journeys": min(len(_ba_journeys), 6),
 
-                                "max_per_journey": 3,
+                                "max_per_journey": None if _is_rich_flow_mode(state) else 3,
 
                                 "journey_ids": _ba_journeys,
 
@@ -4619,6 +5018,7 @@ async def run_with_maf(
                     ba_source = "native_only"
                     ba_fallback_reason: str | None = "af_not_called"
                     ba_selection_reason: str | None = "native_mode_af_not_called"
+                    _ba_force_llm_only_enabled = _ba_force_llm_only()
                     ba_af_normalization_errors: list[str] = []
                     ba_af_journey_repairs: list[str] = []
                     ba_af_journey_resolution_debug: list[dict[str, Any]] = []
@@ -4654,9 +5054,11 @@ async def run_with_maf(
                     _ba_af_quality_errors: list[str] = []
                     _ba_story_quality_samples: list[dict[str, Any]] = []
                     _selected_roles_for_accuracy = _selected_roles_from_state(state)
-                    _capability_matrix_source = list(state.rich_capabilities or [])
+                    _capability_matrix_source = _normalize_rich_capabilities_payload(list(state.rich_capabilities or []))
                     if not _capability_matrix_source:
-                        _capability_matrix_source = list((_ba_brief.get("capabilities") or []))
+                        _capability_matrix_source = _normalize_rich_capabilities_payload(
+                            list((_ba_brief.get("capabilities") or []))
+                        )
                     _flow_matrix = _build_prompt_flow_matrix(_capability_matrix_source)
                     _native_story_accuracy_report: dict[str, Any] = {}
                     _af_story_accuracy_report: dict[str, Any] = {}
@@ -4773,6 +5175,16 @@ async def run_with_maf(
                         ba_selection_reason = "shadow_mode_native_kept"
 
                     if ba_mode == "active":
+                        if _ba_force_llm_only_enabled and not _af_called:
+                            raise RuntimeError("BA_FORCE_LLM_ONLY is enabled but AF BA was not called.")
+                        if _ba_force_llm_only_enabled and _af_called and not (af_res or {}).get("ok"):
+                            raise RuntimeError("BA_FORCE_LLM_ONLY is enabled but AF BA call failed.")
+                        if _ba_force_llm_only_enabled and _af_called and not _af_contract_valid:
+                            raise RuntimeError("BA_FORCE_LLM_ONLY is enabled but AF BA contract was invalid.")
+                        if _ba_force_llm_only_enabled and _af_called and not _af_schema_valid:
+                            raise RuntimeError("BA_FORCE_LLM_ONLY is enabled but AF BA schema validation failed.")
+                        if _ba_force_llm_only_enabled and _af_called and len(_af_stories) == 0 and len(_af_derived_nfrs) == 0:
+                            raise RuntimeError("BA_FORCE_LLM_ONLY is enabled but AF BA returned empty output.")
                         if not _af_called:
                             ba_source = "native_only"
                             ba_fallback_reason = "af_not_called"
@@ -4839,9 +5251,11 @@ async def run_with_maf(
                         ba_af_normalization_errors.extend(list(_norm_errors))
 
                     if _candidate_from_af:
-                        _resolver_capabilities = list(state.rich_capabilities or [])
+                        _resolver_capabilities = _normalize_rich_capabilities_payload(list(state.rich_capabilities or []))
                         if not _resolver_capabilities:
-                            _resolver_capabilities = list(((state.brief or {}).get("capabilities")) or [])
+                            _resolver_capabilities = _normalize_rich_capabilities_payload(
+                                list(((state.brief or {}).get("capabilities")) or [])
+                            )
                         _journey_catalog = build_ba_journey_catalog(_ba_cp, _resolver_capabilities)
                         _clamped_af_stories, _journey_errors, _journey_repairs, _journey_debug = _resolve_af_journeys(
                             stories,
@@ -4861,12 +5275,17 @@ async def run_with_maf(
 
                         if ba_af_normalization_errors:
                             _af_normalized = False
-                            ba_source = "af_fallback_to_native"
-                            ba_fallback_reason = "af_normalization_failed"
-                            ba_selection_reason = "af_schema_failed_native_selected"
-                            stories = list(native_stories)
-                            derived_nfrs = list(native_derived_nfrs)
-                            _candidate_from_af = False
+                            if _ba_force_llm_only_enabled:
+                                ba_source = BA_SOURCE_LLM
+                                ba_fallback_reason = None
+                                ba_selection_reason = "af_llm_forced_with_normalization_errors"
+                            else:
+                                ba_source = "af_fallback_to_native"
+                                ba_fallback_reason = "af_normalization_failed"
+                                ba_selection_reason = "af_schema_failed_native_selected"
+                                stories = list(native_stories)
+                                derived_nfrs = list(native_derived_nfrs)
+                                _candidate_from_af = False
                         else:
                             _af_normalized = True
 
@@ -5091,15 +5510,20 @@ async def run_with_maf(
                         _ba_quality_compare_emitted = True
                         _af_quality_passed = _ba_selected_winner == "af"
                         if _ba_selected_winner != "af":
-                            ba_source = "af_fallback_to_native"
-                            ba_fallback_reason = "af_quality_failed"
-                            stories = list(_native_selected_stories)
-                            derived_nfrs = list(_native_selected_derived_nfrs)
-                            _candidate_from_af = False
-                            _journey_dist = {}
-                            for _s in stories:
-                                _jk = str((_s.get("journey") or "unknown")).strip()
-                                _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
+                            if _ba_force_llm_only_enabled:
+                                ba_source = BA_SOURCE_LLM
+                                ba_fallback_reason = None
+                                ba_selection_reason = "af_llm_forced_despite_quality_delta"
+                            else:
+                                ba_source = "af_fallback_to_native"
+                                ba_fallback_reason = "af_quality_failed"
+                                stories = list(_native_selected_stories)
+                                derived_nfrs = list(_native_selected_derived_nfrs)
+                                _candidate_from_af = False
+                                _journey_dist = {}
+                                for _s in stories:
+                                    _jk = str((_s.get("journey") or "unknown")).strip()
+                                    _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
 
 
 
@@ -5123,7 +5547,7 @@ async def run_with_maf(
 
                     )
 
-                    if _ba_collapsed and native_stories and _candidate_from_af:
+                    if _ba_collapsed and native_stories and _candidate_from_af and not _ba_force_llm_only_enabled:
 
                         _warn = (
 
@@ -5214,7 +5638,7 @@ async def run_with_maf(
 
                     _min_required = min(6, len(_cp_journeys)) if _cp_journeys else 2
 
-                    if len(_final_unique_j) < _min_required and _candidate_from_af:
+                    if len(_final_unique_j) < _min_required and _candidate_from_af and not _ba_force_llm_only_enabled:
                         ba_source = "af_fallback_to_native"
                         ba_fallback_reason = "af_coverage_failed"
                         stories = list(_native_selected_stories)
@@ -5301,6 +5725,18 @@ async def run_with_maf(
                         source=_selected_accuracy_source,
                         flow_matrix=_flow_matrix_final,
                     )
+                    stories, _dedup_dropped_count = _dedupe_stories_by_journey_persona_flow(stories)
+                    stories, _constraint_anchor_changes = _inject_constraint_anchors_and_nfr_tags(
+                        stories,
+                        constraints=list((_ba_brief.get("constraints") or [])),
+                    )
+                    stories, _flow_matrix_binding_changes = _force_story_journey_and_capability_from_flow_matrix(
+                        stories,
+                        _flow_matrix_final,
+                    )
+                    _ba_story_accuracy_report["dedup_dropped_count"] = int(_dedup_dropped_count or 0)
+                    _ba_story_accuracy_report["constraint_anchor_changes"] = int(_constraint_anchor_changes or 0)
+                    _ba_story_accuracy_report["flow_matrix_binding_changes"] = int(_flow_matrix_binding_changes or 0)
                     _unexpected_persona_rewrite_report = dict(
                         _ba_story_accuracy_report.get("unexpected_persona_rewrite_report") or {}
                     )

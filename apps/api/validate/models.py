@@ -68,6 +68,7 @@ class StoryForValidation(BaseModel):
     )
 
     tags: List[str] = Field(default_factory=list, description="Additional tags (e.g., performance, security)")
+    linked_nfr_ids: List[str] = Field(default_factory=list, description="Optional linked NFR IDs (e.g., NFR-PERF-001)")
 
 
 

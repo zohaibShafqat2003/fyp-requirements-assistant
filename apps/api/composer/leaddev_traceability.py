@@ -71,6 +71,60 @@ def canonicalize_resource_name(resource: str) -> str:
     return mapping.get(raw, raw)
 
 
+def _model_tokens(name: str) -> set[str]:
+    text = re.sub(r"[^a-z0-9]+", " ", str(name or "").strip().lower())
+    return {t for t in text.split() if t}
+
+
+def _infer_models_from_resource_or_story(
+    *,
+    resource: str,
+    story: dict[str, Any],
+    available_model_names: set[str],
+) -> set[str]:
+    if not available_model_names:
+        return set()
+
+    available = {str(x).strip() for x in list(available_model_names or []) if str(x).strip()}
+    by_lower = {x.lower(): x for x in available}
+    hit: set[str] = set()
+
+    resource_norm = canonicalize_resource_name(resource).replace("-", " ").strip().lower()
+    resource_singular = resource_norm[:-1] if resource_norm.endswith("s") else resource_norm
+    resource_compact = re.sub(r"[^a-z0-9]+", "", resource_norm)
+    resource_singular_compact = re.sub(r"[^a-z0-9]+", "", resource_singular)
+
+    for lower, original in by_lower.items():
+        lower_compact = re.sub(r"[^a-z0-9]+", "", lower)
+        if resource_norm and (
+            resource_norm in lower
+            or resource_singular in lower
+            or lower in resource_norm
+            or resource_compact in lower_compact
+            or resource_singular_compact in lower_compact
+        ):
+            hit.add(original)
+
+    if hit:
+        return hit
+
+    # Fallback to story context tokens for resources with non-obvious names.
+    blob = " ".join(
+        [
+            str(story.get("title") or ""),
+            str(story.get("story") or ""),
+            " ".join(str(x) for x in list(story.get("selected_flow_refs") or [])),
+            str(story.get("capability_name") or ""),
+        ]
+    ).lower()
+    blob_tokens = _model_tokens(blob)
+    for lower, original in by_lower.items():
+        model_tokens = _model_tokens(lower)
+        if model_tokens and (model_tokens & blob_tokens):
+            hit.add(original)
+    return hit
+
+
 def normalize_path(path: str) -> str:
     clean = str(path or "").strip().split("?", 1)[0]
     if not clean.startswith("/"):
@@ -347,8 +401,24 @@ def build_story_technical_traceability(
         for endpoint in matched_endpoints:
             resource = canonicalize_resource_name(str(endpoint.get("resource") or ""))
             matched_model_names.update(RESOURCE_TO_MODEL_MAP.get(resource, []))
+            if not matched_model_names:
+                matched_model_names.update(
+                    _infer_models_from_resource_or_story(
+                        resource=resource,
+                        story=story,
+                        available_model_names=available_model_names,
+                    )
+                )
         matched_model_names.update(entity_hints)
         matched_model_names = matched_model_names & available_model_names
+        if not matched_model_names:
+            # Last resort: infer using story wording/entities for traceability completeness.
+            fallback_inferred = _infer_models_from_resource_or_story(
+                resource=" ".join(str(endpoint.get("resource") or "") for endpoint in matched_endpoints),
+                story=story,
+                available_model_names=available_model_names,
+            )
+            matched_model_names = fallback_inferred & available_model_names
 
         permissions = sorted(
             {

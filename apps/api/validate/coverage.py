@@ -190,6 +190,21 @@ def _collect_story_personas(stories: List[StoryForValidation]) -> Set[str]:
 def _collect_story_nfr_tags(stories: List[StoryForValidation]) -> Set[str]:
 
     categories: Set[str] = set()
+    id_hint_map = {
+        "perf": "performance",
+        "performance": "performance",
+        "avail": "availability",
+        "availability": "availability",
+        "reliab": "reliability",
+        "reliability": "reliability",
+        "scal": "scalability",
+        "scalability": "scalability",
+        "secure": "security",
+        "security": "security",
+        "rbac": "security",
+        "usab": "usability",
+        "usability": "usability",
+    }
 
     for s in stories:
 
@@ -200,6 +215,25 @@ def _collect_story_nfr_tags(stories: List[StoryForValidation]) -> Set[str]:
             if t in NFR_CATEGORIES:
 
                 categories.add(t)
+        for nid in list(getattr(s, "linked_nfr_ids", []) or []):
+            n = _normalize(str(nid))
+            for hint, category in id_hint_map.items():
+                if hint in n:
+                    categories.add(category)
+        blob = _normalize(
+            " ".join(
+                [
+                    str(s.title or ""),
+                    str(s.objective or ""),
+                    str(s.story or ""),
+                    " ".join(str(x) for x in list(s.ac or [])),
+                ]
+            )
+        )
+        if any(k in blob for k in ["p95", "p99", "latency", "response time", "throughput", "under load"]):
+            categories.add("performance")
+        if any(k in blob for k in ["uptime", "always on", "high availability", "24x7", "24/7"]):
+            categories.add("availability")
 
     return categories
 

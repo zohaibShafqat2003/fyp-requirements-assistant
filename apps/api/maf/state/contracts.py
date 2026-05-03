@@ -880,6 +880,10 @@ class RunState(BaseModel):
     max_stories:           int        | None = None    # 10 | 20 | 30
     primary_objective:     str        | None = None    # raw primary objective text
     rich_brief_schema_version: str    | None = None    # "v2" when V2 path used
+    rich_flow_matrix:      JsonObj    | None = None    # normalized flow->meta matrix from rich_capabilities
+    rich_flow_count:       int        | None = None    # count of prompt-provided flows
+    rich_capability_count: int        | None = None    # count of prompt-provided capabilities
+    rich_flow_mode:        bool       | None = None    # true when prompt capabilities include explicit flows
     baseline_story_count:  int        | None = None    # story count after BUSINESS_ANALYZE; used for AF floor
 
     # Bookkeeping
