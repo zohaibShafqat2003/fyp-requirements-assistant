@@ -640,7 +640,11 @@ def build_key_personas(
 
     governance_roles = _roles_from_agent_kit(agent_kit)
     requested_roles = _persona_candidates_from_brief(brief)
-    fallback_roles = list(_DOMAIN_PERSONA_FALLBACKS.get(canon_domain, []))
+
+    # Only use domain ontology fallbacks when the user provided no roles at all.
+    # When roles are explicitly selected, ontology personas must not be injected.
+    user_supplied = bool(governance_roles or requested_roles)
+    fallback_roles = [] if user_supplied else list(_DOMAIN_PERSONA_FALLBACKS.get(canon_domain, []))
 
     allowed_catalog = _unique_preserve(governance_roles + requested_roles + fallback_roles)
     if not allowed_catalog:

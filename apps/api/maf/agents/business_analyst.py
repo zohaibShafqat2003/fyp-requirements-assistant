@@ -1771,6 +1771,17 @@ async def run_business_analyst_agent(
         rag_hits=list(rag_hits or []),
     )
 
+    # Drop stories whose persona is not in the canonical persona list.
+    # This is a deterministic enforcement layer — when allowed_roles is explicit,
+    # no story may use a persona outside that set.
+    _allowed_personas = list((context_pack or {}).get("key_personas") or [])
+    if _allowed_personas:
+        _allowed_set = {str(p).strip().lower() for p in _allowed_personas}
+        stories = [
+            s for s in stories
+            if str(s.get("persona") or "").strip().lower() in _allowed_set
+        ]
+
     # Summaries
     roles_used = sorted({str(s.get("persona") or "") for s in stories if s.get("persona")})
     ac_counts = [len(s.get("ac") or []) for s in stories]

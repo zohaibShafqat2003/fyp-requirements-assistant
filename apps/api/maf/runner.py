@@ -240,6 +240,11 @@ from maf.utils.nfr_quarantine import (
     quarantine_nfr_like_stories_with_reasons,
     merge_dedupe_derived_nfrs,
 )
+from maf.utils.persona_resolver import choose_allowed_persona_for_flow
+from maf.utils.story_governance import (
+    add_missing_persona_story,
+    repair_unexpected_story_personas,
+)
 
 
 _UI_NODE_MESSAGES: dict[str, str] = {
@@ -1402,6 +1407,544 @@ def _is_missing_context_value(value: Any) -> bool:
 def _seq_count(value: Any) -> int:
 
     return len(value) if isinstance(value, (list, tuple)) else 0
+
+
+def sanitize_context_pack_personas(
+    context_pack: dict[str, Any],
+    allowed_roles: list[str],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Force context_pack.key_personas to exactly match allowed_roles.
+
+    Only called when allowed_roles is non-empty (i.e. the user selected roles).
+    Returns the patched context_pack dict and a sanitize report.
+    """
+    if not context_pack or not allowed_roles:
+        return dict(context_pack or {}), {
+            "status": "skipped",
+            "removed_unselected_personas": [],
+            "added_missing_selected_roles": [],
+            "final_personas": list((context_pack or {}).get("key_personas") or []),
+            "final_count": len(list((context_pack or {}).get("key_personas") or [])),
+        }
+
+    cp = dict(context_pack)
+    allowed = [str(r).strip() for r in allowed_roles if str(r).strip()]
+    allowed_set = set(allowed)
+
+    raw_personas = [str(p).strip() for p in list(cp.get("key_personas") or []) if str(p).strip()]
+    removed = sorted(set(raw_personas) - allowed_set)
+    added = sorted(allowed_set - set(raw_personas))
+
+    cp["key_personas"] = allowed
+
+    status = "pass" if not removed and not added else "repaired"
+    return cp, {
+        "status": status,
+        "removed_unselected_personas": removed,
+        "added_missing_selected_roles": added,
+        "final_personas": allowed,
+        "final_count": len(allowed),
+    }
+
+
+def ba_persona_coverage_gate(
+    *,
+    stories: list[dict[str, Any]] | None,
+    allowed_roles: list[str],
+    depth: str | None,
+    max_stories: int | None,
+) -> tuple[bool, dict[str, Any]]:
+    """Check that story personas match allowed_roles.
+
+    Strict mode (detailed depth + budget >= role count) requires every selected
+    role to appear in at least one story.  Unexpected personas always fail.
+    """
+    allowed = [str(r).strip() for r in (allowed_roles or []) if str(r).strip()]
+    if not allowed:
+        return True, {"status": "pass", "allowed_role_count": 0, "strict": False}
+
+    allowed_set = set(allowed)
+    used = sorted({
+        str(s.get("persona") or "").strip()
+        for s in (stories or [])
+        if str(s.get("persona") or "").strip()
+    })
+    used_set = set(used)
+    unexpected = sorted(used_set - allowed_set)
+    missing = sorted(allowed_set - used_set)
+
+    strict = (
+        str(depth or "").lower() == "detailed"
+        and int(max_stories or 0) >= len(allowed)
+    )
+    ok = not unexpected and (not strict or not missing)
+
+    return ok, {
+        "status": "pass" if ok else "fail",
+        "allowed_roles": allowed,
+        "used_personas": used,
+        "missing_personas": missing,
+        "unexpected_personas": unexpected,
+        "strict": strict,
+        "allowed_role_count": len(allowed),
+        "used_persona_count": len(used),
+        "missing_persona_count": len(missing),
+        "unexpected_persona_count": len(unexpected),
+    }
+
+
+def collect_required_flows(capabilities: list[dict[str, Any]] | None) -> list[str]:
+    """Flatten selected_flows + custom_flows from all capability modules."""
+    flows: list[str] = []
+    for cap in (capabilities or []):
+        if not isinstance(cap, dict):
+            continue
+        for flow in list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or []):
+            clean = str(flow).strip()
+            if clean and clean not in flows:
+                flows.append(clean)
+    return flows
+
+
+def ba_flow_coverage_gate(
+    *,
+    stories: list[dict[str, Any]] | None,
+    required_flows: list[str],
+    depth: str | None,
+) -> tuple[bool, dict[str, Any]]:
+    """Check that every required flow appears in selected_flow_refs of at least one story.
+
+    Coverage is measured at the story-set level — individual governance/audit
+    stories may omit selected_flow_refs.  In detailed mode 100% coverage is
+    required; otherwise >=80%.
+    """
+    required = [str(f).strip() for f in (required_flows or []) if str(f).strip()]
+    if not required:
+        return True, {"status": "pass", "required_flows": [], "coverage_ratio": 1.0, "strict": False}
+
+    required_set = set(required)
+    covered: set[str] = set()
+    for story in (stories or []):
+        for flow in list(story.get("selected_flow_refs") or []):
+            clean = str(flow).strip()
+            if clean:
+                covered.add(clean)
+
+    missing = sorted(required_set - covered)
+    coverage_ratio = round(len(covered & required_set) / len(required_set), 4)
+
+    strict = str(depth or "").lower() == "detailed"
+    ok = not missing if strict else coverage_ratio >= 0.80
+
+    return ok, {
+        "status": "pass" if ok else "fail",
+        "required_flows": required,
+        "covered_flows": sorted(covered & required_set),
+        "missing_flows": missing,
+        "coverage_ratio": coverage_ratio,
+        "strict": strict,
+        "required_flow_count": len(required),
+        "covered_flow_count": len(covered & required_set),
+        "missing_flow_count": len(missing),
+    }
+
+
+def _effective_ba_story_budget(
+    *,
+    state: RunState,
+    stories: list[dict[str, Any]] | None,
+    ba_target: int | None = None,
+) -> int:
+    try:
+        explicit = int(state.max_stories or 0)
+    except Exception:
+        explicit = 0
+
+    if explicit > 0:
+        return explicit
+
+    depth = str(state.depth or "").strip().lower()
+    story_count = len(list(stories or []))
+
+    if depth == "detailed":
+        return max(story_count, int(ba_target or 0), 12)
+
+    return max(story_count, int(ba_target or 0), 8)
+
+
+def _flow_tokens(text: str) -> set[str]:
+    return {t for t in re.split(r"[^a-z0-9]+", str(text or "").lower()) if t and len(t) > 2}
+
+
+def _build_ba_flow_capability_index(
+    capabilities: list[dict[str, Any]] | None,
+) -> dict[str, dict[str, Any]]:
+    index: dict[str, dict[str, Any]] = {}
+    for cap in list(capabilities or []):
+        if not isinstance(cap, dict):
+            continue
+        cap_name = str(cap.get("label") or cap.get("module_id") or "").strip()
+        cap_entities = [
+            str(x).strip()
+            for x in list(cap.get("entities") or [])
+            if str(x).strip()
+        ]
+        cap_journey = str(cap.get("module_id") or "").strip() or "general_workflow"
+        flows = [
+            str(x).strip()
+            for x in (list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or []))
+            if str(x).strip()
+        ]
+        for flow in flows:
+            if flow not in index:
+                index[flow] = {
+                    "capability_name": cap_name,
+                    "entities": cap_entities,
+                    "journey_hint": cap_journey,
+                }
+            else:
+                existing = index[flow]
+                if not existing.get("capability_name") and cap_name:
+                    existing["capability_name"] = cap_name
+                if not list(existing.get("entities") or []) and cap_entities:
+                    existing["entities"] = cap_entities
+    return index
+
+
+def _story_text_blob_for_flow_match(story: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for key in ("title", "story", "objective", "journey", "capability_name"):
+        val = str(story.get(key) or "").strip()
+        if val:
+            parts.append(val)
+    for key in ("flow", "ac", "tags", "selected_flow_refs"):
+        for item in list(story.get(key) or []):
+            text = str(item or "").strip()
+            if text:
+                parts.append(text)
+    return " ".join(parts).lower()
+
+
+def _repair_selected_flow_refs_and_metadata(
+    *,
+    stories: list[dict[str, Any]],
+    capabilities: list[dict[str, Any]] | None,
+    required_flows: list[str],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    required = [str(f).strip() for f in list(required_flows or []) if str(f).strip()]
+    if not required:
+        return list(stories or []), {
+            "status": "skipped",
+            "required_flow_count": 0,
+            "patched_story_count": 0,
+            "flows_added_count": 0,
+            "capability_name_filled_count": 0,
+            "entities_filled_count": 0,
+            "missing_flows_after_repair": [],
+        }
+
+    flow_index = _build_ba_flow_capability_index(capabilities)
+    required_tokens = {flow: _flow_tokens(flow) for flow in required}
+
+    patched_story_count = 0
+    flows_added_count = 0
+    capability_name_filled_count = 0
+    entities_filled_count = 0
+    changes: list[dict[str, Any]] = []
+    repaired: list[dict[str, Any]] = []
+
+    covered: set[str] = set()
+    for story in list(stories or []):
+        for flow in list(story.get("selected_flow_refs") or []):
+            clean = str(flow).strip()
+            if clean:
+                covered.add(clean)
+
+    missing = [flow for flow in required if flow not in covered]
+
+    for story in list(stories or []):
+        item = dict(story or {})
+        before_refs = [str(x).strip() for x in list(item.get("selected_flow_refs") or []) if str(x).strip()]
+        refs = list(dict.fromkeys(before_refs))
+        blob_tokens = _flow_tokens(_story_text_blob_for_flow_match(item))
+
+        best_missing_flow = ""
+        best_score = 0
+        for flow in list(missing):
+            overlap = len(blob_tokens & required_tokens.get(flow, set()))
+            if overlap > best_score:
+                best_score = overlap
+                best_missing_flow = flow
+
+        if best_missing_flow and best_missing_flow not in refs:
+            refs.append(best_missing_flow)
+            flows_added_count += 1
+            missing = [flow for flow in missing if flow != best_missing_flow]
+
+        if refs != before_refs:
+            item["selected_flow_refs"] = refs
+
+        if refs:
+            flow_meta = flow_index.get(refs[0], {})
+            cap_name = str(item.get("capability_name") or "").strip()
+            if not cap_name and str(flow_meta.get("capability_name") or "").strip():
+                item["capability_name"] = str(flow_meta.get("capability_name") or "").strip()
+                capability_name_filled_count += 1
+
+            entities = [str(x).strip() for x in list(item.get("entities") or []) if str(x).strip()]
+            if not entities:
+                meta_entities = [str(x).strip() for x in list(flow_meta.get("entities") or []) if str(x).strip()]
+                if meta_entities:
+                    item["entities"] = sorted(set(meta_entities))
+                    entities_filled_count += 1
+
+        if refs != before_refs:
+            patched_story_count += 1
+            changes.append(
+                {
+                    "story_id": item.get("id"),
+                    "flow_refs_before": before_refs,
+                    "flow_refs_after": refs,
+                }
+            )
+        repaired.append(item)
+
+    covered_after: set[str] = set()
+    for story in repaired:
+        for flow in list(story.get("selected_flow_refs") or []):
+            clean = str(flow).strip()
+            if clean:
+                covered_after.add(clean)
+    missing_after = [flow for flow in required if flow not in covered_after]
+
+    return repaired, {
+        "status": "pass" if not missing_after else "partial",
+        "required_flow_count": len(required),
+        "patched_story_count": patched_story_count,
+        "flows_added_count": flows_added_count,
+        "capability_name_filled_count": capability_name_filled_count,
+        "entities_filled_count": entities_filled_count,
+        "missing_flows_after_repair": missing_after,
+        "changes": changes[:40],
+    }
+
+
+def _repair_generic_role_mentions(
+    *,
+    stories: list[dict[str, Any]],
+    allowed_roles: list[str],
+    domain_id: str,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    allowed = _dedupe_trimmed_roles(allowed_roles)
+    if not allowed:
+        return list(stories or []), {"status": "skipped", "repaired_count": 0, "changes": []}
+
+    allowed_keys = {_role_key(role): role for role in allowed}
+    generic_terms = sorted(set(GENERIC_ROLE_TERMS) | set(_GENERIC_NON_CANONICAL_ROLE_TERMS))
+    repaired: list[dict[str, Any]] = []
+    changes: list[dict[str, Any]] = []
+
+    for story in list(stories or []):
+        item = dict(story or {})
+        old_persona = str(item.get("persona") or "").strip()
+        persona_key = _role_key(old_persona)
+        current_persona = allowed_keys.get(persona_key, "")
+
+        flow_hint = ""
+        flow_refs = [str(x).strip() for x in list(item.get("selected_flow_refs") or []) if str(x).strip()]
+        if flow_refs:
+            flow_hint = flow_refs[0]
+        if not flow_hint:
+            flow_hint = str(item.get("title") or item.get("objective") or "").strip()
+        journey = str(item.get("journey") or "").strip()
+
+        if not current_persona:
+            resolved = choose_allowed_persona_for_flow(
+                domain=_normalize_domain_alias(domain_id),
+                flow=flow_hint,
+                journey=journey,
+                allowed_roles=allowed,
+                journey_persona_map=None,
+            )
+            if resolved:
+                current_persona = resolved
+
+        if current_persona and current_persona != old_persona:
+            item["persona"] = current_persona
+            item["story"] = _replace_story_as_a_persona(str(item.get("story") or ""), current_persona)
+            title_before = str(item.get("title") or "")
+            if old_persona and title_before.startswith(old_persona):
+                item["title"] = title_before.replace(old_persona, current_persona, 1)
+            changes.append(
+                {
+                    "story_id": item.get("id"),
+                    "change": "persona_repaired",
+                    "from": old_persona,
+                    "to": current_persona,
+                }
+            )
+
+        actor = str(item.get("persona") or current_persona or "").strip()
+        if actor:
+            flow_updates: list[str] = []
+            ac_updates: list[str] = []
+            for line in list(item.get("flow") or []):
+                line_text = str(line or "")
+                for term in generic_terms:
+                    for verb in _ACTOR_VERBS:
+                        pattern = rf"\b{re.escape(term)}\b\s+{re.escape(verb)}\b"
+                        line_text = re.sub(pattern, f"{actor} {verb}", line_text, flags=re.IGNORECASE)
+                flow_updates.append(line_text)
+            for line in list(item.get("ac") or []):
+                line_text = str(line or "")
+                for term in generic_terms:
+                    for verb in _ACTOR_VERBS:
+                        pattern = rf"\b{re.escape(term)}\b\s+{re.escape(verb)}\b"
+                        line_text = re.sub(pattern, f"{actor} {verb}", line_text, flags=re.IGNORECASE)
+                ac_updates.append(line_text)
+            item["flow"] = flow_updates
+            item["ac"] = ac_updates
+
+        repaired.append(item)
+
+    return repaired, {
+        "status": "pass",
+        "repaired_count": len(changes),
+        "changes": changes[:40],
+    }
+
+
+def _build_ba_multipurpose_pairings(
+    *,
+    missing_personas: list[str],
+    missing_flows: list[str],
+    domain_id: str,
+) -> list[dict[str, Any]]:
+    personas = [str(p).strip() for p in list(missing_personas or []) if str(p).strip()]
+    flows = [str(f).strip() for f in list(missing_flows or []) if str(f).strip()]
+    if not personas:
+        return []
+
+    pairings: list[dict[str, Any]] = [{"persona": persona, "flows": []} for persona in personas]
+    by_persona: dict[str, list[str]] = {persona: [] for persona in personas}
+    for flow in flows:
+        resolved = choose_allowed_persona_for_flow(
+            domain=_normalize_domain_alias(domain_id),
+            flow=flow,
+            journey="",
+            allowed_roles=personas,
+            journey_persona_map=None,
+        )
+        target = resolved if resolved in by_persona else personas[0]
+        by_persona[target].append(flow)
+
+    for pairing in pairings:
+        persona = str(pairing.get("persona") or "")
+        pairing["flows"] = list(by_persona.get(persona) or [])[:2]
+
+    remaining = [flow for flow in flows if flow not in {f for p in pairings for f in list(p.get("flows") or [])}]
+    idx = 0
+    while remaining and pairings:
+        flow = remaining.pop(0)
+        target = pairings[idx % len(pairings)]
+        current = list(target.get("flows") or [])
+        if flow not in current and len(current) < 2:
+            current.append(flow)
+            target["flows"] = current
+        idx += 1
+
+    return pairings
+
+
+def _add_multipurpose_governance_stories(
+    *,
+    stories: list[dict[str, Any]],
+    missing_personas: list[str],
+    missing_flows: list[str],
+    repair_story_cap: int,
+    domain_id: str,
+    allowed_roles: list[str],
+    capabilities: list[dict[str, Any]] | None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    base_stories = list(stories or [])
+    budget_remaining = max(0, int(repair_story_cap) - len(base_stories))
+    if budget_remaining <= 0 or not missing_personas:
+        return base_stories, {
+            "status": "skipped",
+            "repair_story_cap": int(repair_story_cap),
+            "budget_remaining": budget_remaining,
+            "added_count": 0,
+            "pairings": [],
+        }
+
+    flow_index = _build_ba_flow_capability_index(capabilities)
+    pairings = _build_ba_multipurpose_pairings(
+        missing_personas=missing_personas,
+        missing_flows=missing_flows,
+        domain_id=domain_id,
+    )
+
+    added: list[dict[str, Any]] = []
+    new_stories = list(base_stories)
+    for pairing in pairings:
+        if len(added) >= budget_remaining:
+            break
+        persona = str(pairing.get("persona") or "").strip()
+        flow_bundle = [str(x).strip() for x in list(pairing.get("flows") or []) if str(x).strip()]
+        primary_flow = flow_bundle[0] if flow_bundle else ""
+        journey_hint = "general_workflow"
+        capability_name = ""
+        entity_set: set[str] = set()
+        if primary_flow:
+            meta = dict(flow_index.get(primary_flow) or {})
+            journey_hint = str(meta.get("journey_hint") or "general_workflow").strip() or "general_workflow"
+            capability_name = str(meta.get("capability_name") or "").strip()
+        for flow in flow_bundle:
+            meta = dict(flow_index.get(flow) or {})
+            for entity in list(meta.get("entities") or []):
+                clean = str(entity).strip()
+                if clean:
+                    entity_set.add(clean)
+            if not capability_name and str(meta.get("capability_name") or "").strip():
+                capability_name = str(meta.get("capability_name") or "").strip()
+
+        synthetic = add_missing_persona_story(
+            persona=persona,
+            domain=domain_id,
+            journey=journey_hint,
+            flow=primary_flow or journey_hint,
+            allowed_roles=allowed_roles,
+        )
+        synthetic_refs = list(dict.fromkeys([str(x).strip() for x in (flow_bundle or [primary_flow]) if str(x).strip()]))
+        if synthetic_refs:
+            synthetic["selected_flow_refs"] = synthetic_refs
+        if capability_name:
+            synthetic["capability_name"] = capability_name
+        if entity_set:
+            synthetic["entities"] = sorted(entity_set)
+        tags = [str(x).strip() for x in list(synthetic.get("tags") or []) if str(x).strip()]
+        if "flow_coverage_repair" not in tags:
+            tags.append("flow_coverage_repair")
+        synthetic["tags"] = sorted(set(tags))
+
+        new_stories.append(synthetic)
+        added.append(
+            {
+                "story_id": synthetic.get("id"),
+                "persona": persona,
+                "flow_bundle": synthetic_refs,
+                "capability_name": capability_name,
+            }
+        )
+
+    return new_stories, {
+        "status": "pass" if added else "skipped",
+        "repair_story_cap": int(repair_story_cap),
+        "budget_remaining": budget_remaining,
+        "added_count": len(added),
+        "added": added,
+        "pairings": pairings,
+    }
 
 
 def _context_pack_debug_summary(context_pack: dict[str, Any] | None) -> dict[str, Any]:
@@ -2759,6 +3302,14 @@ def _build_ba_persona_coverage_report(
     }
 
 
+def _ba_persona_coverage_report(
+    stories: list[dict[str, Any]] | None,
+    allowed_roles: list[str],
+) -> dict[str, Any]:
+    """Backward-compatible alias used by existing tests/tooling."""
+    return _build_ba_persona_coverage_report(stories, allowed_roles)
+
+
 def _build_ba_actor_mismatch_report(
     stories: list[dict[str, Any]] | None,
     allowed_roles: list[str],
@@ -2805,6 +3356,29 @@ def _build_ba_actor_mismatch_report(
     }
 
 
+def _ba_actor_mismatch_report(
+    stories: list[dict[str, Any]] | None,
+    allowed_roles: list[str],
+) -> dict[str, Any]:
+    """Backward-compatible alias used by existing tests/tooling."""
+    return _build_ba_actor_mismatch_report(stories, allowed_roles)
+
+
+def _strip_allowed_role_phrases(text: str, allowed_roles: list[str]) -> str:
+    """Remove allowed compound role names from text before generic term scanning.
+
+    Sorts by descending length so 'Data Protection Officer (DPO)' is removed
+    before 'Officer', preventing false-positive generic-role flags on valid roles.
+    """
+    cleaned = str(text or "")
+    for role in sorted(allowed_roles, key=len, reverse=True):
+        if not role:
+            continue
+        pattern = re.compile(r"\b" + re.escape(role) + r"\b", re.IGNORECASE)
+        cleaned = pattern.sub("", cleaned)
+    return cleaned
+
+
 def _ba_strict_role_audit(
     stories: list[dict[str, Any]] | None,
     allowed_roles: list[str],
@@ -2832,7 +3406,10 @@ def _ba_strict_role_audit(
             )
 
         text = _extract_story_role_text(story)
-        text_l = text.lower()
+        # Strip allowed compound role names before scanning for generic terms so
+        # phrases like "Hospital Admin" don't trigger a false "Admin" flag.
+        text_stripped = _strip_allowed_role_phrases(text, allowed)
+        text_l = text_stripped.lower()
         non_allowed_mentions: list[str] = []
         for term in sorted(watch_terms, key=len, reverse=True):
             term_s = str(term or "").strip()
@@ -3699,7 +4276,18 @@ async def run_with_maf(
                 if rich_brief.get("roles"):
                     _rb_patch["rich_roles"] = list(rich_brief["roles"])
                 if rich_brief.get("capabilities"):
-                    _rb_patch["rich_capabilities"] = list(rich_brief["capabilities"])
+                    # Defensive enrichment: router already enriches on V2 path;
+                    # this guard handles any caller that bypasses the router.
+                    from maf.utils.capability_entities import enrich_capability_entities as _enrich_caps_runner
+                    _rb_domain = str(
+                        (brief or {}).get("domain_hint")
+                        or rich_brief.get("domain_hint")
+                        or rich_brief.get("domain")
+                        or "generic"
+                    )
+                    _rb_patch["rich_capabilities"] = _enrich_caps_runner(
+                        list(rich_brief["capabilities"]), _rb_domain
+                    )
                 if rich_brief.get("quality_flags"):
                     _rb_patch["rich_quality_flags"] = dict(rich_brief["quality_flags"])
                 if rich_brief.get("output_pack"):
@@ -4518,7 +5106,28 @@ async def run_with_maf(
                         },
                     )
 
-                    state = state.model_copy(update={"context_pack": context_pack})
+                    # ── Persona sanitization: selected roles are canonical ───────────
+                    # When the user selected specific roles, context_pack.key_personas
+                    # must equal allowed_roles exactly — no ontology roles may leak in.
+                    _sanitize_report: dict[str, Any] = {}
+                    if state.allowed_roles and context_pack:
+                        context_pack, _sanitize_report = sanitize_context_pack_personas(
+                            context_pack, state.allowed_roles
+                        )
+                        if _sanitize_report.get("removed_unselected_personas"):
+                            logger.warning(
+                                "context_pack_persona_sanitized: removed=%s added=%s",
+                                _sanitize_report["removed_unselected_personas"],
+                                _sanitize_report["added_missing_selected_roles"],
+                            )
+
+                    state = state.model_copy(update={
+                        "context_pack": context_pack,
+                        "governance_summary": {
+                            **(state.governance_summary or {}),
+                            "system_persona_sanitize_report": _sanitize_report,
+                        },
+                    })
 
                     _thread_log(
 
@@ -5196,6 +5805,58 @@ async def run_with_maf(
                         _af_role_blockers = int(
                             (_ba_af_role_audit.get("summary") or {}).get("blocking_issue_count") or 0
                         )
+
+                        # ── Persona coverage comparison ──────────────────────────────
+                        _required_flows_for_gate = collect_required_flows(
+                            list(state.rich_capabilities or [])
+                        )
+                        _ba_native_persona_coverage_report: dict[str, Any]
+                        _ba_af_persona_coverage_report: dict[str, Any]
+                        _native_persona_ok, _ba_native_persona_coverage_report = ba_persona_coverage_gate(
+                            stories=_native_cmp_stories,
+                            allowed_roles=list(_selected_allowed_roles or []),
+                            depth=state.depth,
+                            max_stories=state.max_stories,
+                        )
+                        _af_persona_ok, _ba_af_persona_coverage_report = ba_persona_coverage_gate(
+                            stories=stories,
+                            allowed_roles=list(_selected_allowed_roles or []),
+                            depth=state.depth,
+                            max_stories=state.max_stories,
+                        )
+                        _native_missing_personas = int(
+                            _ba_native_persona_coverage_report.get("missing_persona_count") or 0
+                        )
+                        _af_missing_personas = int(
+                            _ba_af_persona_coverage_report.get("missing_persona_count") or 0
+                        )
+                        _native_unexpected_personas = int(
+                            _ba_native_persona_coverage_report.get("unexpected_persona_count") or 0
+                        )
+                        _af_unexpected_personas = int(
+                            _ba_af_persona_coverage_report.get("unexpected_persona_count") or 0
+                        )
+
+                        # ── Flow coverage comparison ─────────────────────────────────
+                        _ba_native_flow_coverage_summary: dict[str, Any]
+                        _ba_af_flow_coverage_summary: dict[str, Any]
+                        _native_flow_ok, _ba_native_flow_coverage_summary = ba_flow_coverage_gate(
+                            stories=_native_cmp_stories,
+                            required_flows=_required_flows_for_gate,
+                            depth=state.depth,
+                        )
+                        _af_flow_ok, _ba_af_flow_coverage_summary = ba_flow_coverage_gate(
+                            stories=stories,
+                            required_flows=_required_flows_for_gate,
+                            depth=state.depth,
+                        )
+                        _native_flow_ratio = float(
+                            _ba_native_flow_coverage_summary.get("coverage_ratio") or 0.0
+                        )
+                        _af_flow_ratio = float(
+                            _ba_af_flow_coverage_summary.get("coverage_ratio") or 0.0
+                        )
+
                         _ba_role_governance_decision = {
                             "allowed_roles": list(_selected_allowed_roles or []),
                             "native_role_blockers": _native_role_blockers,
@@ -5353,6 +6014,39 @@ async def run_with_maf(
                                 _jk = str((_s.get("journey") or "unknown")).strip()
                                 _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
 
+                        # ── Persona/flow coverage tiebreakers (repaired candidates) ──
+                        # Applied after quality gate — if AF currently winning but
+                        # has worse persona or flow coverage, switch to native.
+                        if _candidate_from_af and not _role_gate_force_af:
+                            if _af_unexpected_personas > _native_unexpected_personas:
+                                ba_source = BA_SOURCE_NATIVE_FALLBACK
+                                ba_fallback_reason = BA_FALLBACK_AF_ROLE_GOVERNANCE_FAILED
+                                ba_selection_reason = "native_has_fewer_unexpected_personas"
+                                _af_quality_passed = False
+                                stories = list(native_stories)
+                                derived_nfrs = list(native_derived_nfrs)
+                                _candidate_from_af = False
+                            elif _af_missing_personas > _native_missing_personas:
+                                ba_source = BA_SOURCE_NATIVE_FALLBACK
+                                ba_fallback_reason = BA_FALLBACK_AF_ROLE_GOVERNANCE_FAILED
+                                ba_selection_reason = "native_has_better_persona_coverage"
+                                _af_quality_passed = False
+                                stories = list(native_stories)
+                                derived_nfrs = list(native_derived_nfrs)
+                                _candidate_from_af = False
+                            elif _af_flow_ratio < _native_flow_ratio:
+                                ba_source = BA_SOURCE_NATIVE_FALLBACK
+                                ba_fallback_reason = BA_FALLBACK_AF_ROLE_GOVERNANCE_FAILED
+                                ba_selection_reason = "native_has_better_flow_coverage"
+                                _af_quality_passed = False
+                                stories = list(native_stories)
+                                derived_nfrs = list(native_derived_nfrs)
+                                _candidate_from_af = False
+                        if _candidate_from_af:
+                            _journey_dist = {}
+                            for _s in stories:
+                                _jk = str((_s.get("journey") or "unknown")).strip()
+                                _journey_dist[_jk] = _journey_dist.get(_jk, 0) + 1
 
 
                     # ── Hard coverage guard ───────────────────────────────────────────────
@@ -5592,6 +6286,200 @@ async def run_with_maf(
                         )
                     _ba_actor_mismatch_report = _actor_mismatch_report
                     _ba_persona_coverage_report = _persona_coverage_report
+
+                    # ── Per-candidate + selected coverage reports ────────────────────
+                    _ba_selected_persona_ok, _ba_selected_persona_coverage_report = ba_persona_coverage_gate(
+                        stories=stories,
+                        allowed_roles=list(_selected_role_audit_allowed or []),
+                        depth=state.depth,
+                        max_stories=state.max_stories,
+                    )
+                    _ba_selected_flow_coverage_report: dict[str, Any]
+                    _, _ba_selected_flow_coverage_report = ba_flow_coverage_gate(
+                        stories=stories,
+                        required_flows=collect_required_flows(list(state.rich_capabilities or [])),
+                        depth=state.depth,
+                    )
+                    if not _ba_selected_persona_ok:
+                        state = _append_warning(
+                            state,
+                            f"ba_persona_coverage_gate_fail: "
+                            f"unexpected={_ba_selected_persona_coverage_report.get('unexpected_persona_count')} "
+                            f"missing={_ba_selected_persona_coverage_report.get('missing_persona_count')}",
+                        )
+                    _missing_flows_final = list(
+                        (_ba_selected_flow_coverage_report.get("missing_flows") or [])
+                    )
+                    if _missing_flows_final:
+                        state = _append_warning(
+                            state,
+                            f"ba_flow_coverage_gate_fail: missing_flows={_missing_flows_final}",
+                        )
+
+                    # Sprint 11 final BA gate hardening: detect -> repair -> re-gate.
+                    _resolver_capabilities = list(state.rich_capabilities or [])
+                    if not _resolver_capabilities:
+                        _resolver_capabilities = list(((state.brief or {}).get("capabilities")) or [])
+                    _required_flows_final = collect_required_flows(_resolver_capabilities)
+                    _effective_max_stories = _effective_ba_story_budget(
+                        state=state,
+                        stories=stories,
+                        ba_target=_ba_target,
+                    )
+                    _repair_story_cap = _effective_max_stories + 2
+                    _strict_ba_final_governance = (
+                        os.getenv("MAF_STRICT_BA_FINAL_GOVERNANCE", "0").strip() == "1"
+                    )
+
+                    _ba_final_governance_pre_repair = {
+                        "role_blockers": int(_selected_role_blockers),
+                        "persona_gate_passed": bool(_ba_selected_persona_ok),
+                        "flow_gate_passed": not bool(_missing_flows_final),
+                        "missing_personas": list(_ba_selected_persona_coverage_report.get("missing_personas") or []),
+                        "missing_flows": list(_missing_flows_final or []),
+                    }
+
+                    stories, _ba_generic_role_repair_summary = _repair_generic_role_mentions(
+                        stories=list(stories or []),
+                        allowed_roles=list(_selected_role_audit_allowed or []),
+                        domain_id=_domain_for_quality,
+                    )
+                    stories, _ba_unexpected_persona_repair_summary = repair_unexpected_story_personas(
+                        stories=list(stories or []),
+                        allowed_roles=list(_selected_role_audit_allowed or []),
+                        domain=_normalize_domain_alias(_domain_for_quality),
+                        journey_persona_map=None,
+                    )
+                    stories, _ba_selected_flow_ref_repair_summary = _repair_selected_flow_refs_and_metadata(
+                        stories=list(stories or []),
+                        capabilities=_resolver_capabilities,
+                        required_flows=_required_flows_final,
+                    )
+
+                    _ba_selected_role_audit = _ba_strict_role_audit(stories, _selected_role_audit_allowed)
+                    _selected_role_blockers = int(
+                        (_ba_selected_role_audit.get("summary") or {}).get("blocking_issue_count") or 0
+                    )
+                    _ba_selected_persona_ok, _ba_selected_persona_coverage_report = ba_persona_coverage_gate(
+                        stories=stories,
+                        allowed_roles=list(_selected_role_audit_allowed or []),
+                        depth=state.depth,
+                        max_stories=_effective_max_stories,
+                    )
+                    _ba_selected_flow_ok, _ba_selected_flow_coverage_report = ba_flow_coverage_gate(
+                        stories=stories,
+                        required_flows=_required_flows_final,
+                        depth=state.depth,
+                    )
+                    _missing_flows_final = list(
+                        (_ba_selected_flow_coverage_report.get("missing_flows") or [])
+                    )
+
+                    _ba_multipurpose_add_summary: dict[str, Any] = {
+                        "status": "skipped",
+                        "repair_story_cap": int(_repair_story_cap),
+                        "budget_remaining": max(0, int(_repair_story_cap) - len(list(stories or []))),
+                        "added_count": 0,
+                        "added": [],
+                        "pairings": [],
+                    }
+                    _needs_synthetic_repair = (
+                        _selected_role_blockers > 0
+                        or (not _ba_selected_persona_ok)
+                        or (not _ba_selected_flow_ok)
+                    )
+                    if _needs_synthetic_repair:
+                        stories, _ba_multipurpose_add_summary = _add_multipurpose_governance_stories(
+                            stories=list(stories or []),
+                            missing_personas=list(_ba_selected_persona_coverage_report.get("missing_personas") or []),
+                            missing_flows=list(_ba_selected_flow_coverage_report.get("missing_flows") or []),
+                            repair_story_cap=_repair_story_cap,
+                            domain_id=_normalize_domain_alias(_domain_for_quality),
+                            allowed_roles=list(_selected_role_audit_allowed or []),
+                            capabilities=_resolver_capabilities,
+                        )
+                        _ba_selected_role_audit = _ba_strict_role_audit(stories, _selected_role_audit_allowed)
+                        _selected_role_blockers = int(
+                            (_ba_selected_role_audit.get("summary") or {}).get("blocking_issue_count") or 0
+                        )
+                        _ba_selected_persona_ok, _ba_selected_persona_coverage_report = ba_persona_coverage_gate(
+                            stories=stories,
+                            allowed_roles=list(_selected_role_audit_allowed or []),
+                            depth=state.depth,
+                            max_stories=_effective_max_stories,
+                        )
+                        _ba_selected_flow_ok, _ba_selected_flow_coverage_report = ba_flow_coverage_gate(
+                            stories=stories,
+                            required_flows=_required_flows_final,
+                            depth=state.depth,
+                        )
+                        _missing_flows_final = list(
+                            (_ba_selected_flow_coverage_report.get("missing_flows") or [])
+                        )
+
+                    _legacy_persona_coverage_report = _build_ba_persona_coverage_report(
+                        stories,
+                        _selected_role_audit_allowed,
+                    )
+                    _ba_persona_coverage_report = _ba_selected_persona_coverage_report
+                    _missing_persona_count = int(
+                        (_ba_selected_persona_coverage_report.get("missing_persona_count") or 0)
+                    )
+
+                    _ba_final_governance_post_repair = {
+                        "role_blockers": int(_selected_role_blockers),
+                        "persona_gate_passed": bool(_ba_selected_persona_ok),
+                        "flow_gate_passed": bool(_ba_selected_flow_ok),
+                        "missing_personas": list(_ba_selected_persona_coverage_report.get("missing_personas") or []),
+                        "missing_flows": list(_missing_flows_final or []),
+                    }
+                    _ba_final_governance_blocking = bool(
+                        _selected_role_blockers > 0
+                        or not _ba_selected_persona_ok
+                        or not _ba_selected_flow_ok
+                    )
+                    _ba_final_governance_blockers = {
+                        "role_blockers": int(_selected_role_blockers),
+                        "missing_persona_count": int(_ba_selected_persona_coverage_report.get("missing_persona_count") or 0),
+                        "missing_flow_count": int(_ba_selected_flow_coverage_report.get("missing_flow_count") or 0),
+                        "codes": sorted(
+                            [
+                                code
+                                for code, cond in (
+                                    ("ba_role_governance_blockers", _selected_role_blockers > 0),
+                                    ("ba_persona_coverage_gate_fail", not _ba_selected_persona_ok),
+                                    ("ba_flow_coverage_gate_fail", not _ba_selected_flow_ok),
+                                )
+                                if cond
+                            ]
+                        ),
+                    }
+                    _ba_final_repair_budget = {
+                        "effective_max_stories": int(_effective_max_stories),
+                        "repair_story_cap": int(_repair_story_cap),
+                        "repair_added_count": int(_ba_multipurpose_add_summary.get("added_count") or 0),
+                    }
+                    _ba_final_multipurpose_pairing_summary = {
+                        "pairings": list(_ba_multipurpose_add_summary.get("pairings") or []),
+                        "added": list(_ba_multipurpose_add_summary.get("added") or []),
+                    }
+                    if _ba_final_governance_blocking:
+                        _blocking_msg = (
+                            f"ba_final_selected_governance_failed: role_blockers={_selected_role_blockers}; "
+                            f"missing_personas={int(_ba_selected_persona_coverage_report.get('missing_persona_count') or 0)}; "
+                            f"missing_flows={int(_ba_selected_flow_coverage_report.get('missing_flow_count') or 0)}"
+                        )
+                        state = _append_warning(state, _blocking_msg)
+                        if _strict_ba_final_governance:
+                            raise RuntimeError(
+                                {
+                                    "message": "BA final selected governance failed.",
+                                    "blockers": _ba_final_governance_blockers,
+                                    "pre_repair": _ba_final_governance_pre_repair,
+                                    "post_repair": _ba_final_governance_post_repair,
+                                    "repair_budget": _ba_final_repair_budget,
+                                }
+                            )
 
                     if ba_mode == "active" and _candidate_from_af:
                         ba_source = "af_llm"
@@ -5890,9 +6778,20 @@ async def run_with_maf(
                             "ecommerce_role_repair_summary": _ba_ecommerce_role_repair_summary,
                             "ecommerce_journey_remap_summary": _ba_ecommerce_journey_remap_summary,
                             "finance_journey_remap_summary": _ba_finance_journey_remap_summary,
+                            "generic_role_repair_summary": _ba_generic_role_repair_summary if "_ba_generic_role_repair_summary" in dir() else {},
+                            "unexpected_persona_repair_summary": _ba_unexpected_persona_repair_summary if "_ba_unexpected_persona_repair_summary" in dir() else {},
+                            "selected_flow_ref_repair_summary": _ba_selected_flow_ref_repair_summary if "_ba_selected_flow_ref_repair_summary" in dir() else {},
+                            "multipurpose_add_summary": _ba_multipurpose_add_summary if "_ba_multipurpose_add_summary" in dir() else {},
                             "role_flow_policy_summary": (_ba_role_flow_policy_report.get("summary") or {}),
                             "actor_mismatch_summary": (_ba_actor_mismatch_report.get("summary") or {}),
                             "persona_coverage_summary": (_ba_persona_coverage_report.get("summary") or {}),
+                            "legacy_persona_coverage_summary": (_legacy_persona_coverage_report.get("summary") or {}) if "_legacy_persona_coverage_report" in dir() else {},
+                            "selected_flow_coverage_summary": _ba_selected_flow_coverage_report if "_ba_selected_flow_coverage_report" in dir() else {},
+                            "final_governance_pre_repair": _ba_final_governance_pre_repair if "_ba_final_governance_pre_repair" in dir() else {},
+                            "final_governance_post_repair": _ba_final_governance_post_repair if "_ba_final_governance_post_repair" in dir() else {},
+                            "final_governance_blocking": bool(_ba_final_governance_blocking) if "_ba_final_governance_blocking" in dir() else False,
+                            "final_governance_blockers": _ba_final_governance_blockers if "_ba_final_governance_blockers" in dir() else {},
+                            "final_repair_budget": _ba_final_repair_budget if "_ba_final_repair_budget" in dir() else {},
                         },
                         node_id=BUSINESS_ANALYZE,
                     )
@@ -5922,6 +6821,22 @@ async def run_with_maf(
                         "ba_ecommerce_role_repair_summary": _ba_ecommerce_role_repair_summary,
                         "ba_ecommerce_journey_remap_summary": _ba_ecommerce_journey_remap_summary,
                         "ba_persona_coverage_report": _ba_persona_coverage_report,
+                        "ba_legacy_persona_coverage_report": _legacy_persona_coverage_report if "_legacy_persona_coverage_report" in dir() else {},
+                        "ba_selected_persona_coverage_report": _ba_selected_persona_coverage_report if "_ba_selected_persona_coverage_report" in dir() else {},
+                        "ba_native_persona_coverage_report": _ba_native_persona_coverage_report if "_ba_native_persona_coverage_report" in dir() else {},
+                        "ba_af_persona_coverage_report": _ba_af_persona_coverage_report if "_ba_af_persona_coverage_report" in dir() else {},
+                        "ba_selected_flow_coverage_report": _ba_selected_flow_coverage_report if "_ba_selected_flow_coverage_report" in dir() else {},
+                        "ba_native_flow_coverage_summary": _ba_native_flow_coverage_summary if "_ba_native_flow_coverage_summary" in dir() else {},
+                        "ba_af_flow_coverage_summary": _ba_af_flow_coverage_summary if "_ba_af_flow_coverage_summary" in dir() else {},
+                        "ba_generic_role_repair_summary": _ba_generic_role_repair_summary if "_ba_generic_role_repair_summary" in dir() else {},
+                        "ba_unexpected_persona_repair_summary": _ba_unexpected_persona_repair_summary if "_ba_unexpected_persona_repair_summary" in dir() else {},
+                        "ba_selected_flow_ref_repair_summary": _ba_selected_flow_ref_repair_summary if "_ba_selected_flow_ref_repair_summary" in dir() else {},
+                        "ba_final_multipurpose_pairing_summary": _ba_final_multipurpose_pairing_summary if "_ba_final_multipurpose_pairing_summary" in dir() else {},
+                        "ba_final_governance_pre_repair": _ba_final_governance_pre_repair if "_ba_final_governance_pre_repair" in dir() else {},
+                        "ba_final_governance_post_repair": _ba_final_governance_post_repair if "_ba_final_governance_post_repair" in dir() else {},
+                        "ba_final_repair_budget": _ba_final_repair_budget if "_ba_final_repair_budget" in dir() else {},
+                        "ba_final_governance_blocking": bool(_ba_final_governance_blocking) if "_ba_final_governance_blocking" in dir() else False,
+                        "ba_final_governance_blockers": _ba_final_governance_blockers if "_ba_final_governance_blockers" in dir() else {},
                         "ba_actor_mismatch_report": _ba_actor_mismatch_report,
                         "story_role_consistency_report": _story_role_consistency_report,
                         "allowed_roles": _selected_allowed_roles or list(state.allowed_roles or []),
@@ -6031,6 +6946,17 @@ async def run_with_maf(
                             "ba_ecommerce_role_repair_summary": _ba_ecommerce_role_repair_summary,
                             "ba_ecommerce_journey_remap_summary": _ba_ecommerce_journey_remap_summary,
                             "ba_persona_coverage_report": _ba_persona_coverage_report,
+                            "ba_legacy_persona_coverage_report": _legacy_persona_coverage_report if "_legacy_persona_coverage_report" in dir() else {},
+                            "ba_selected_flow_coverage_report": _ba_selected_flow_coverage_report if "_ba_selected_flow_coverage_report" in dir() else {},
+                            "ba_generic_role_repair_summary": _ba_generic_role_repair_summary if "_ba_generic_role_repair_summary" in dir() else {},
+                            "ba_unexpected_persona_repair_summary": _ba_unexpected_persona_repair_summary if "_ba_unexpected_persona_repair_summary" in dir() else {},
+                            "ba_selected_flow_ref_repair_summary": _ba_selected_flow_ref_repair_summary if "_ba_selected_flow_ref_repair_summary" in dir() else {},
+                            "ba_final_governance_pre_repair": _ba_final_governance_pre_repair if "_ba_final_governance_pre_repair" in dir() else {},
+                            "ba_final_governance_post_repair": _ba_final_governance_post_repair if "_ba_final_governance_post_repair" in dir() else {},
+                            "ba_final_repair_budget": _ba_final_repair_budget if "_ba_final_repair_budget" in dir() else {},
+                            "ba_final_multipurpose_pairing_summary": _ba_final_multipurpose_pairing_summary if "_ba_final_multipurpose_pairing_summary" in dir() else {},
+                            "ba_final_governance_blocking": bool(_ba_final_governance_blocking) if "_ba_final_governance_blocking" in dir() else False,
+                            "ba_final_governance_blockers": _ba_final_governance_blockers if "_ba_final_governance_blockers" in dir() else {},
                             "ba_actor_mismatch_report": _ba_actor_mismatch_report,
                             "story_role_consistency_report": _story_role_consistency_report,
 
@@ -6097,6 +7023,17 @@ async def run_with_maf(
                             "ba_ecommerce_role_repair_summary": _ba_ecommerce_role_repair_summary,
                             "ba_ecommerce_journey_remap_summary": _ba_ecommerce_journey_remap_summary,
                             "ba_persona_coverage_report": _ba_persona_coverage_report,
+                            "ba_legacy_persona_coverage_report": _legacy_persona_coverage_report if "_legacy_persona_coverage_report" in dir() else {},
+                            "ba_selected_flow_coverage_report": _ba_selected_flow_coverage_report if "_ba_selected_flow_coverage_report" in dir() else {},
+                            "ba_generic_role_repair_summary": _ba_generic_role_repair_summary if "_ba_generic_role_repair_summary" in dir() else {},
+                            "ba_unexpected_persona_repair_summary": _ba_unexpected_persona_repair_summary if "_ba_unexpected_persona_repair_summary" in dir() else {},
+                            "ba_selected_flow_ref_repair_summary": _ba_selected_flow_ref_repair_summary if "_ba_selected_flow_ref_repair_summary" in dir() else {},
+                            "ba_final_governance_pre_repair": _ba_final_governance_pre_repair if "_ba_final_governance_pre_repair" in dir() else {},
+                            "ba_final_governance_post_repair": _ba_final_governance_post_repair if "_ba_final_governance_post_repair" in dir() else {},
+                            "ba_final_repair_budget": _ba_final_repair_budget if "_ba_final_repair_budget" in dir() else {},
+                            "ba_final_multipurpose_pairing_summary": _ba_final_multipurpose_pairing_summary if "_ba_final_multipurpose_pairing_summary" in dir() else {},
+                            "ba_final_governance_blocking": bool(_ba_final_governance_blocking) if "_ba_final_governance_blocking" in dir() else False,
+                            "ba_final_governance_blockers": _ba_final_governance_blockers if "_ba_final_governance_blockers" in dir() else {},
                             "ba_actor_mismatch_report": _ba_actor_mismatch_report,
                             "story_role_consistency_report": _story_role_consistency_report,
 
@@ -8253,6 +9190,8 @@ async def run_with_maf(
                             max_stories=_gap_max_stories,
                             rag_hits=rag_hits_dicts,
                             rag_manifest_hash=state.pins.rag_manifest_hash,
+                            allowed_roles=list(state.allowed_roles or []),
+                            capabilities=list(state.rich_capabilities or []),
                         )
 
                         af_res = await _af_run_node(

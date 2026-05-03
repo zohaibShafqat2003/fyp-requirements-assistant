@@ -1,7 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "Bash(python -m pytest tests/sprint5f/ -v)"
+      "Bash(python -m pytest tests/sprint5f/ -v)",
+      "Bash(python -m pytest tests/maf/test_gap_patch_acceptance.py -x -q)"
     ]
   }
 }

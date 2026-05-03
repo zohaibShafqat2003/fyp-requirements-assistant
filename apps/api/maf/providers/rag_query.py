@@ -33,22 +33,38 @@ def _brief_text(brief: dict[str, Any] | None) -> str:
         return ""
 
     parts: list[str] = []
-    for key in ("title", "requirements", "scope", "domain"):
+
+    # Top-level scalar fields
+    for key in ("title", "requirements", "scope", "domain", "domain_hint", "primary_objective"):
         v = brief.get(key)
-        if v is None:
-            continue
         if isinstance(v, str) and v.strip():
             parts.append(v.strip())
-        elif isinstance(v, list):
+
+    # Top-level list fields
+    for key in ("constraints", "roles", "allowed_roles"):
+        v = brief.get(key)
+        if isinstance(v, list):
             joined = " ".join(str(x).strip() for x in v if str(x).strip())
             if joined:
                 parts.append(joined)
-        elif isinstance(v, dict):
-            # Keep stable subset of keys (avoid huge prompt-like blobs)
-            for k2 in sorted(v.keys()):
-                vv = v.get(k2)
-                if isinstance(vv, str) and vv.strip():
-                    parts.append(vv.strip())
+
+    # Nested capability fields — include after enrichment so entities are non-empty
+    capabilities = brief.get("capabilities") or []
+    if isinstance(capabilities, list):
+        for cap in capabilities:
+            if not isinstance(cap, dict):
+                continue
+            for key in ("label", "module_id", "edge_cases"):
+                v = cap.get(key)
+                if isinstance(v, str) and v.strip():
+                    parts.append(v.strip())
+            for key in ("selected_flows", "custom_flows", "integrations", "entities"):
+                vals = cap.get(key) or []
+                if isinstance(vals, list):
+                    joined = " ".join(str(x).strip() for x in vals if str(x).strip())
+                    if joined:
+                        parts.append(joined)
+
     return " ".join(parts)
 
 

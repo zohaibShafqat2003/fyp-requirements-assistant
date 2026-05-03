@@ -651,6 +651,31 @@ def validate_outputs(
                 suggested_fix="Attach NFR criteria to a functional story or record as derived NFR.",
             )
 
+        # ── Persona governance hard rules ─────────────────────────────────
+        if _allowed_roles:
+            _story_persona = str(raw_story.get("persona") or "").strip()
+            _allowed_lower = {p.lower() for p in _allowed_roles}
+            if _story_persona and _story_persona.lower() not in _allowed_lower:
+                _add_reason(
+                    reasons,
+                    code="persona_not_in_allowed_roles",
+                    severity="fail",
+                    message=f"Story persona '{_story_persona}' is not in allowed roles.",
+                    evidence=[_story_persona],
+                    suggested_fix="Change persona to one of the selected roles.",
+                )
+            # Flag generic role actors that are NOT in allowed_roles
+            _GENERIC_ACTORS = {"User", "Staff", "Officer", "Admin", "Billing Officer"}
+            if _story_persona and _story_persona in _GENERIC_ACTORS and _story_persona.lower() not in _allowed_lower:
+                _add_reason(
+                    reasons,
+                    code="generic_role_actor_used",
+                    severity="fail",
+                    message=f"Generic role '{_story_persona}' used but not in allowed roles.",
+                    evidence=[_story_persona],
+                    suggested_fix="Replace with a concrete selected persona.",
+                )
+
         reasons.extend(_detect_role_drift_in_story(raw_story, _allowed_roles))
         reasons.extend(_semantic_drift_reasons(raw_story, _allowed_roles))
         reasons.extend(_traceability_reasons(raw_story))

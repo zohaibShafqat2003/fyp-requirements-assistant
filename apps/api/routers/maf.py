@@ -338,6 +338,13 @@ async def maf_phase3_hello(req: MafHelloRequest | None = Body(default=None)):
     if rich_brief and rich_brief.get("schema_version") == "v2":
 
         # V2 path: derive backward-compat brief from rich_brief fields
+        _v2_domain = _normalize_domain_hint(
+            rich_brief.get("domain_hint") or rich_brief.get("domain")
+        ) or "generic"
+
+        # Enrich capability entities before brief is frozen — must run before RAG
+        from maf.utils.capability_entities import enrich_capability_entities as _enrich_caps
+        _enriched_caps = _enrich_caps(list(rich_brief.get("capabilities") or []), _v2_domain)
 
         brief = {
 
@@ -347,16 +354,18 @@ async def maf_phase3_hello(req: MafHelloRequest | None = Body(default=None)):
 
             "constraints": rich_brief.get("constraints", []),
 
-            "domain_hint": _normalize_domain_hint(
-                rich_brief.get("domain") or rich_brief.get("domain_hint")
-            ),
+            "domain_hint": _v2_domain,
 
             # Brief-first: preserve actor roles and capabilities
             "roles":        list(rich_brief.get("roles") or []),
 
-            "capabilities": list(rich_brief.get("capabilities") or []),
+            "capabilities": _enriched_caps,
 
         }
+
+        # Keep rich_brief in sync so runner.py sees enriched capabilities too
+        rich_brief = dict(rich_brief)
+        rich_brief["capabilities"] = _enriched_caps
 
         logger.info(
 
