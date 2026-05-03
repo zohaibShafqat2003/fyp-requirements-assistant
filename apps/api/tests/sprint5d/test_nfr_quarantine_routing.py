@@ -89,6 +89,25 @@ def test_quarantine_keeps_functional_availability_workflow_story():
     assert routed == []
 
 
+def test_quarantine_protects_selected_functional_flow_in_rich_mode():
+    story = {
+        "id": "story_triage_perf",
+        "title": "Triage Specialist Mass Casualty Intake",
+        "journey": "patient_onboarding",
+        "persona": "Triage Specialist",
+        "story": "As a Triage Specialist, I want to handle mass casualty intake, so that critical arrivals are prioritized.",
+        "selected_flow_refs": ["mass casualty intake"],
+        "capability_name": "Advanced Triage and Trauma Flow",
+        "tags": ["performance", "availability"],
+        "flow": ["Open triage board", "Assign acuity", "Route patient"],
+        "ac": ["Critical alerts are processed under 100ms at P95 with audit logs."],
+    }
+    clean, routed, _ids = quarantine_nfr_like_stories([story], allowed_journeys={"patient_onboarding"})
+    assert len(clean) == 1
+    assert clean[0]["id"] == "story_triage_perf"
+    assert routed == []
+
+
 def test_merge_dedupe_derived_nfrs_by_identity():
     existing = [{"id": "NFR-GAP-PERFORMANCE-aa11", "category": "performance", "title": "A", "statement": "x"}]
     added = [

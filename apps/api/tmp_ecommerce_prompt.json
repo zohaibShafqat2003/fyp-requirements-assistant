@@ -1,0 +1,171 @@
+{
+  "schema_version": "v2",
+  "domain_config_version": "2026-03-04",
+  "compiler_version": "v2",
+  "title": "NovaCart Global E-Commerce & Intelligent Marketplace Platform",
+  "primary_objective": "Design a next-generation, multi-vendor e-commerce ecosystem that unifies product marketplace management, intelligent search and recommendation, order processing, payment orchestration, logistics coordination, seller operations, and customer experience personalization into a single scalable platform. The system must support real-time inventory synchronization, fraud-safe transactions, dynamic pricing intelligence, and high-volume global traffic with low latency and high availability.",
+  "domain": "ecommerce",
+  "region": "global",
+  "roles": [
+    "Chief Marketplace Operations Officer",
+    "Seller Account Manager",
+    "Customer Experience Manager",
+    "Logistics & Fulfillment Coordinator",
+    "Payment & Checkout Systems Manager",
+    "Fraud & Trust Safety Analyst",
+    "Product Catalog Data Engineer",
+    "Marketing & Growth Strategist",
+    "Inventory Supply Chain Manager",
+    "E-Commerce Data Governance Officer"
+  ],
+  "capabilities": [
+    {
+      "module_id": "custom:product_catalog_intelligence",
+      "label": "Product Catalog & Listing Intelligence",
+      "custom_flows": [
+        "multi-vendor product onboarding with validation and categorization",
+        "dynamic product attribute normalization across sellers",
+        "real-time product availability synchronization",
+        "automated duplicate listing detection and merging"
+      ],
+      "integrations": ["Product_Data_Lake", "AI_Catalog_Enrichment_Engine"],
+      "edge_cases": "Product Catalog Engineer must block listing publication if pricing or SKU metadata conflicts with existing inventory records."
+    },
+    {
+      "module_id": "custom:search_recommendation_engine",
+      "label": "Search & Recommendation Intelligence",
+      "custom_flows": [
+        "AI-powered semantic product search with intent understanding",
+        "personalized recommendation engine based on user behavior",
+        "trending product ranking based on real-time engagement",
+        "search auto-correction and query enrichment"
+      ],
+      "integrations": ["Vector_Search_Engine", "User_Behavior_Analytics_API"],
+      "edge_cases": "Recommendation system must suppress misleading or low-stock items from top-ranked suggestions."
+    },
+    {
+      "module_id": "custom:order_management_system",
+      "label": "Order Management & Checkout System",
+      "custom_flows": [
+        "cart management with real-time price and stock validation",
+        "multi-vendor order splitting and routing",
+        "order lifecycle tracking from placement to delivery",
+        "automatic refund and cancellation workflow handling"
+      ],
+      "integrations": ["Order_Processing_Service", "Checkout_Gateway_API"],
+      "edge_cases": "Checkout must fail safely if inventory changes during payment processing window."
+    },
+    {
+      "module_id": "custom:payment_processing_system",
+      "label": "Payment & Transaction Processing",
+      "custom_flows": [
+        "multi-method payment processing (card, wallet, COD)",
+        "real-time payment fraud detection and risk scoring",
+        "secure payment tokenization and encryption",
+        "automatic settlement and vendor payout processing"
+      ],
+      "integrations": ["Payment_Gateway_API", "Fraud_Detection_Engine"],
+      "edge_cases": "Payment Manager must block transaction if risk score exceeds defined fraud threshold."
+    },
+    {
+      "module_id": "custom:logistics_fulfillment_system",
+      "label": "Logistics & Fulfillment Management",
+      "custom_flows": [
+        "warehouse order picking and packing optimization",
+        "real-time shipment tracking with courier integration",
+        "delivery route optimization using geospatial data",
+        "returns and reverse logistics processing"
+      ],
+      "integrations": ["Courier_Tracking_API", "Warehouse_Management_System"],
+      "edge_cases": "Logistics Coordinator must reroute shipments automatically if delivery delay risk exceeds SLA threshold."
+    },
+    {
+      "module_id": "custom:seller_management_portal",
+      "label": "Seller & Vendor Management System",
+      "custom_flows": [
+        "seller onboarding with identity verification and approval workflow",
+        "commission tracking and payout management",
+        "seller performance scoring and ranking system",
+        "dispute resolution between buyers and sellers"
+      ],
+      "integrations": ["Seller_Dashboard_API", "Payout_Settlement_System"],
+      "edge_cases": "Seller account must be suspended automatically if repeated fraud or policy violations are detected."
+    },
+    {
+      "module_id": "custom:customer_experience_system",
+      "label": "Customer Experience & Engagement",
+      "custom_flows": [
+        "personalized storefront experience per user profile",
+        "AI chatbot for order tracking and support",
+        "review and rating system with fraud filtering",
+        "loyalty points and rewards program management"
+      ],
+      "integrations": ["Customer_App_API", "AI_Support_Assistant"],
+      "edge_cases": "Customer Experience Manager must escalate unresolved disputes exceeding 72 hours automatically."
+    },
+    {
+      "module_id": "custom:inventory_supply_chain_system",
+      "label": "Inventory & Supply Chain Management",
+      "custom_flows": [
+        "real-time stock level synchronization across warehouses",
+        "automated restock prediction using demand forecasting",
+        "supplier order placement and tracking",
+        "stockout prevention and backorder management"
+      ],
+      "integrations": ["Supply_Chain_Planning_Engine", "Warehouse_IoT_System"],
+      "edge_cases": "Inventory Manager must trigger emergency procurement when fast-moving SKU stock falls below threshold."
+    },
+    {
+      "module_id": "custom:marketing_growth_engine",
+      "label": "Marketing & Growth Intelligence",
+      "custom_flows": [
+        "personalized marketing campaign automation",
+        "dynamic discount and coupon optimization",
+        "customer segmentation based on behavior analytics",
+        "conversion rate optimization tracking"
+      ],
+      "integrations": ["Ad_Platform_API", "Customer_Analytics_Engine"],
+      "edge_cases": "Marketing Strategist must stop campaigns automatically if ROI drops below defined threshold."
+    },
+    {
+      "module_id": "custom:trust_safety_fraud_system",
+      "label": "Trust, Safety & Fraud Detection",
+      "custom_flows": [
+        "fake review detection and suppression system",
+        "fraudulent seller identification and scoring",
+        "account takeover detection using behavioral analysis",
+        "suspicious transaction monitoring and blocking"
+      ],
+      "integrations": ["Fraud_AI_Engine", "Identity_Verification_Service"],
+      "edge_cases": "Fraud Analyst must freeze accounts involved in coordinated scam patterns immediately."
+    }
+  ],
+  "constraints": [
+    "All transactions must be secure, encrypted, and logged with tamper-proof audit trails.",
+    "System must support high availability with 99.99% uptime and auto-scaling infrastructure.",
+    "All user data must comply with privacy regulations and GDPR-like standards.",
+    "Role-based access control must enforce least-privilege security model.",
+    "Payment processing must complete within 300ms under normal conditions.",
+    "System must support millions of concurrent users during peak sale events.",
+    "Inventory must remain synchronized in real-time across all channels.",
+    "Fraud detection must operate in real-time with automated blocking capabilities.",
+    "All seller and buyer actions must be fully traceable and auditable.",
+    "System must support global multi-currency and multi-language operations."
+  ],
+  "quality_flags": {
+    "rbac": true,
+    "fraud_detection": true,
+    "audit_logs": true,
+    "realtime_sync": true,
+    "availability": "24x7",
+    "dr": true,
+    "scalability": "high",
+    "latency_ms": 300,
+    "concurrent_users": 5000000,
+    "encryption": true,
+    "monitoring": true
+  },
+  "output_pack": "spec",
+  "depth": "detailed",
+  "scope": "Design a scalable global e-commerce and marketplace platform that integrates product listings, search intelligence, order processing, payment systems, logistics, seller management, customer engagement, supply chain optimization, marketing intelligence, and fraud prevention into a unified ecosystem capable of supporting high-volume global commerce with real-time responsiveness."
+}

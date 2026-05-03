@@ -46,6 +46,21 @@ STRONG_NFR_TERMS = {
     "error rate",
 }
 
+FUNCTIONAL_FLOW_TERMS = {
+    "registration",
+    "appointment",
+    "triage",
+    "prescription",
+    "lab",
+    "billing",
+    "consent",
+    "discharge",
+    "admission",
+    "tracking",
+    "handoff",
+    "order",
+}
+
 
 def _lower_set(values: Any) -> set[str]:
     return {str(v).strip().lower() for v in (values or []) if str(v).strip()}
@@ -81,6 +96,22 @@ def _has_functional_shape(story: dict[str, Any], allowed_journeys: set[str] | No
     return bool(flow or selected_flows or has_story_format)
 
 
+def _selected_functional_flow_protected(story: dict[str, Any], allowed_journeys: set[str] | None) -> bool:
+    refs = [str(x).strip().lower() for x in list(story.get("selected_flow_refs") or []) if str(x).strip()]
+    if not refs:
+        return False
+    journey = str(story.get("journey") or "").strip().lower()
+    if allowed_journeys and journey and journey not in allowed_journeys:
+        return False
+    if journey in NFR_JOURNEY_IDS:
+        return False
+    links = dict(story.get("links") or {})
+    selected_mode = bool(story.get("capability_name")) or bool(links.get("flow_matrix"))
+    if not selected_mode and not allowed_journeys:
+        return False
+    return any(any(term in ref for term in FUNCTIONAL_FLOW_TERMS) for ref in refs)
+
+
 def looks_like_nfr_story(story: dict[str, Any], allowed_journeys: set[str] | None = None) -> tuple[bool, str | None]:
     if bool(story.get("_route_to_derived_nfr")):
         return True, "explicit_route_flag"
@@ -94,6 +125,8 @@ def looks_like_nfr_story(story: dict[str, Any], allowed_journeys: set[str] | Non
 
     if isinstance(links.get("nfr"), dict) and str((links.get("nfr") or {}).get("category") or "").strip():
         return True, "links_nfr_category"
+    if _selected_functional_flow_protected(story, allowed_journeys):
+        return False, "selected_functional_flow_protected"
     if journey in NFR_JOURNEY_IDS:
         return True, "nfr_only_journey"
     if any(term in title for term in NFR_COVERAGE_TITLE_TERMS):

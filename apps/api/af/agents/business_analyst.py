@@ -32,6 +32,10 @@ from maf.agents.journey_resolver import (
     build_ba_journey_catalog,
     resolve_story_journey,
 )
+from maf.agents.persona_confidence import (
+    decide_persona_for_flow,
+    persona_repair_payload,
+)
 from af.agents.ba_domain_config import (
     canonical_ba_domain,
     get_action_api_hints,
@@ -344,7 +348,29 @@ def _journey_allowed_personas_for_af(
         if canonical and canonical not in projected:
             projected.append(canonical)
 
-    return projected or sorted(allowed_personas)
+    return projected
+
+
+def _mark_persona_repair_needed(story: dict[str, Any], *, reason: str, confidence: float, candidates: list[str]) -> dict[str, Any]:
+    out = dict(story or {})
+    links = dict(out.get("links") or {})
+    links["persona_repair"] = {
+        "needed": True,
+        "reason": str(reason or "no_confident_role_match"),
+        "confidence": float(confidence or 0.0),
+        "candidates": list(candidates or []),
+    }
+    out["links"] = links
+    return out
+
+
+def _clear_persona_repair(story: dict[str, Any]) -> dict[str, Any]:
+    out = dict(story or {})
+    links = dict(out.get("links") or {})
+    if isinstance(links.get("persona_repair"), dict):
+        links.pop("persona_repair", None)
+        out["links"] = links
+    return out
 
 
 _VAGUE_OBJECTIVE_PHRASES = {
@@ -1068,18 +1094,42 @@ def _complete_missing_journeys_with_templates(
             allowed_personas,
             domain=domain,
         ) if allowed_personas else []
-        chosen_persona = (
-            allowed_for_journey[idx % len(allowed_for_journey)]
-            if allowed_for_journey
-            else (allowed_personas[idx % len(allowed_personas)] if allowed_personas else "User")
-        )
         template = dict(by_journey.get(journey) or {})
+        refs = [str(x).strip() for x in list(template.get("selected_flow_refs") or []) if str(x).strip()]
+        flow_hint = refs[0] if refs else str(template.get("title") or journey).strip()
+        flow_rule = get_flow_persona_rule(str(domain or ""), flow_hint)
+        decision = decide_persona_for_flow(
+            flow=flow_hint,
+            allowed_roles=allowed_personas,
+            domain=domain,
+            journey=journey,
+            flow_policy_owner=str((flow_rule or {}).get("preferred") or "").strip(),
+            journey_personas=allowed_for_journey,
+        )
+        chosen_persona = str(decision.persona or "").strip()
+        if not chosen_persona:
+            if not allowed_personas:
+                continue
+            chosen_persona = str(template.get("persona") or "").strip()
+            if chosen_persona and chosen_persona not in allowed_personas:
+                chosen_persona = ""
         repaired_story = _repair_story_shape_for_journey(
             template,
             journey=journey,
-            persona=chosen_persona,
+            persona=chosen_persona or "Unassigned Role",
             domain=domain,
         )
+        if chosen_persona:
+            repaired_story["persona"] = chosen_persona
+            repaired_story = _clear_persona_repair(repaired_story)
+        else:
+            repaired_story["persona"] = ""
+            repaired_story = _mark_persona_repair_needed(
+                repaired_story,
+                reason=decision.reason,
+                confidence=decision.confidence,
+                candidates=list(decision.candidates or allowed_for_journey or allowed_personas),
+            )
         repaired.append(repaired_story)
     return repaired
 
@@ -1169,20 +1219,39 @@ def _finalize_af_journey_contract(
             domain=domain,
         )
         raw_persona = str(story.get("persona") or "").strip()
-        persona = raw_persona if raw_persona in allowed_for_journey else ""
+        refs = [str(x).strip() for x in list(story.get("selected_flow_refs") or []) if str(x).strip()]
+        flow_hint = refs[0] if refs else str(story.get("title") or target_journey).strip()
+        flow_rule = get_flow_persona_rule(str(domain or ""), flow_hint)
+        decision = decide_persona_for_flow(
+            flow=flow_hint,
+            allowed_roles=allowed_personas,
+            domain=domain,
+            journey=target_journey,
+            capability_name=str(story.get("capability_name") or ""),
+            flow_policy_owner=str((flow_rule or {}).get("preferred") or "").strip(),
+            journey_personas=allowed_for_journey,
+        )
+        persona = raw_persona if raw_persona in allowed_personas and raw_persona in allowed_for_journey else ""
         if not persona:
-            persona = (
-                allowed_for_journey[idx % len(allowed_for_journey)]
-                if allowed_for_journey
-                else (allowed_personas[idx % len(allowed_personas)] if allowed_personas else "User")
-            )
+            persona = str(decision.persona or "").strip()
 
         replacement = _repair_story_shape_for_journey(
             dict(story),
             journey=target_journey,
-            persona=persona,
+            persona=persona or "Unassigned Role",
             domain=domain,
         )
+        if persona:
+            replacement["persona"] = persona
+            replacement = _clear_persona_repair(replacement)
+        else:
+            replacement["persona"] = ""
+            replacement = _mark_persona_repair_needed(
+                replacement,
+                reason=decision.reason,
+                confidence=decision.confidence,
+                candidates=list(decision.candidates or allowed_for_journey or allowed_personas),
+            )
         replacement["id"] = str(replacement.get("id") or f"story_af_journey_fix_{idx + 1:02d}")
         fixed.append(replacement)
         counts[target_journey] = counts.get(target_journey, 0) + 1
@@ -2205,23 +2274,51 @@ def _drop_or_route_unstable_stories(
         repaired = dict(s)
         journey = str(repaired.get("journey") or "").strip() or "workflow"
         persona = str(repaired.get("persona") or "").strip()
-        if allowed and persona not in allowed_set:
-            persona = _preferred_persona_for_flow(
-                flow_refs=list(repaired.get("selected_flow_refs") or []),
+        flow_refs = [str(x).strip() for x in list(repaired.get("selected_flow_refs") or []) if str(x).strip()]
+        flow_hint = flow_refs[0] if flow_refs else str(repaired.get("title") or journey).strip()
+        if allowed and (not persona or persona not in allowed_set):
+            flow_rule = get_flow_persona_rule(str(domain or ""), flow_hint)
+            preferred = _preferred_persona_for_flow(
+                flow_refs=flow_refs,
                 allowed_personas=allowed,
                 journey=journey,
                 domain=domain,
             )
-            repaired["persona"] = persona
-        if not persona:
-            persona = allowed[0] if allowed else "User"
-            repaired["persona"] = persona
+            decision = decide_persona_for_flow(
+                flow=flow_hint,
+                allowed_roles=allowed,
+                domain=domain,
+                journey=journey,
+                capability_name=str(repaired.get("capability_name") or ""),
+                flow_policy_owner=str((flow_rule or {}).get("preferred") or "").strip(),
+                preferred_personas=[preferred] if preferred else None,
+            )
+            persona = str(decision.persona or "").strip()
+            if persona:
+                repaired["persona"] = persona
+                repaired = _clear_persona_repair(repaired)
+            else:
+                repaired["persona"] = ""
+                repaired = _mark_persona_repair_needed(
+                    repaired,
+                    reason=decision.reason,
+                    confidence=decision.confidence,
+                    candidates=list(decision.candidates or allowed),
+                )
         repaired = _repair_story_shape_for_journey(
             repaired,
             journey=journey,
-            persona=persona,
+            persona=persona or "Unassigned Role",
             domain=domain,
         )
+        if not persona:
+            repaired["persona"] = ""
+            repaired = _mark_persona_repair_needed(
+                repaired,
+                reason="no_confident_role_match",
+                confidence=0.0,
+                candidates=list(allowed),
+            )
         if allowed:
             repaired, _ = _polish_af_story(
                 repaired,

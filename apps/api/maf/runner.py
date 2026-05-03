@@ -128,6 +128,10 @@ from maf.agents.uiux_repair import (
     repair_uiux_pack_from_stories,
 )
 from maf.agents.uiux_validator import validate_uiux_pack
+from maf.agents.persona_confidence import (
+    decide_persona_for_flow,
+    persona_repair_payload,
+)
 from maf.agents.leaddev_readiness import (
     add_missing_endpoints_from_ui_contracts,
     add_patch_delete_endpoints,
@@ -219,6 +223,23 @@ def _ba_prefer_af_when_score_higher() -> bool:
 
 def _ba_force_llm_only() -> bool:
     return os.getenv("BA_FORCE_LLM_ONLY", "1").strip().lower() not in {"0", "false", "no"}
+
+
+def _persona_repair_links(story: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    row = dict(story or {})
+    links = dict(row.get("links") or {})
+    links["persona_repair"] = dict(payload or {})
+    row["links"] = links
+    return row
+
+
+def _clear_persona_repair_links(story: dict[str, Any]) -> dict[str, Any]:
+    row = dict(story or {})
+    links = dict(row.get("links") or {})
+    if isinstance(links.get("persona_repair"), dict):
+        links.pop("persona_repair", None)
+        row["links"] = links
+    return row
 
 
 LEADDEV_SOURCE_NATIVE = "native"
@@ -2188,12 +2209,12 @@ def _rewrite_unexpected_personas(
         return stories, {"rewritten_count": 0, "changes": []}
 
     changes: list[dict[str, Any]] = []
-    for story in stories:
+    unresolved_items: list[dict[str, Any]] = []
+    for idx, story in enumerate(stories):
         persona = str(story.get("persona") or "").strip()
         if not persona or persona in allowed_set:
             continue
 
-        replacement: str
         title_text = " ".join(
             [
                 str(story.get("title") or ""),
@@ -2201,23 +2222,48 @@ def _rewrite_unexpected_personas(
                 " ".join(map(str, story.get("selected_flow_refs") or [])),
             ]
         ).lower()
-        if any(k in title_text for k in ["zakat", "insurance", "bill", "clearance"]) and "Welfare Officer" in allowed_set:
-            replacement = "Welfare Officer"
-        elif any(k in title_text for k in ["audit", "privacy", "pii"]) and "Auditor" in allowed_set:
-            replacement = "Auditor"
-        elif any(k in title_text for k in ["radiology", "image"]) and "Radiologist" in allowed_set:
-            replacement = "Radiologist"
-        elif any(k in title_text for k in ["surgical", "ot"]) and "Surgical Coordinator" in allowed_set:
-            replacement = "Surgical Coordinator"
-        elif "Hospital Admin" in allowed_set:
-            replacement = "Hospital Admin"
-        else:
-            replacement = allowed[0]
+        refs = [str(x).strip() for x in list(story.get("selected_flow_refs") or []) if str(x).strip()]
+        flow_hint = refs[0] if refs else title_text
+        preferred_personas: list[str] = []
+        if any(k in title_text for k in ["zakat", "insurance", "bill", "clearance"]):
+            preferred_personas = ["Welfare Officer"]
+        elif any(k in title_text for k in ["audit", "privacy", "pii"]):
+            preferred_personas = ["Auditor", "Data Protection Officer"]
+        elif any(k in title_text for k in ["radiology", "image"]):
+            preferred_personas = ["Radiologist"]
+        elif any(k in title_text for k in ["surgical", "ot"]):
+            preferred_personas = ["Surgical Coordinator", "Surgical Lead", "Anesthesiologist"]
+        journey = str(story.get("journey") or "").strip()
+        decision = decide_persona_for_flow(
+            flow=flow_hint,
+            allowed_roles=allowed,
+            journey=journey,
+            preferred_personas=preferred_personas,
+        )
+        replacement = str(decision.persona or "").strip()
+        if not replacement:
+            unresolved_items.append(
+                {
+                    "story_id": story.get("id"),
+                    "persona": persona,
+                    "reason": decision.reason,
+                    "confidence": float(decision.confidence or 0.0),
+                    "candidates": list(decision.candidates or []),
+                }
+            )
+            stories[idx] = _persona_repair_links(story, persona_repair_payload(decision))
+            continue
 
         changes.append({"story_id": story.get("id"), "from": persona, "to": replacement})
         story["persona"] = replacement
+        stories[idx] = _clear_persona_repair_links(story)
 
-    return stories, {"rewritten_count": len(changes), "changes": changes}
+    return stories, {
+        "rewritten_count": len(changes),
+        "changes": changes,
+        "unresolved_count": len(unresolved_items),
+        "unresolved_items": unresolved_items[:100],
+    }
 
 
 def _journey_for_persona_flow(persona: str, flow: str) -> str:
@@ -2410,6 +2456,88 @@ def _preferred_personas_for_flow(flow: str, allowed_roles: list[str]) -> list[st
     return []
 
 
+def _role_fit_score_for_flow_meta(role: str, flow_meta: dict[str, Any]) -> float:
+    role_tokens = {
+        t
+        for t in re.findall(r"[a-z0-9]+", str(role or "").lower())
+        if len(t) >= 3 and t not in {"and", "for", "the", "with"}
+    }
+    if not role_tokens:
+        return 0.0
+    blob = " ".join(
+        [
+            str(flow_meta.get("capability_name") or ""),
+            str(flow_meta.get("journey") or "").replace("_", " "),
+            str(flow_meta.get("flow") or ""),
+            str(flow_meta.get("edge_cases") or ""),
+        ]
+    ).lower()
+    blob_tokens = {t for t in re.findall(r"[a-z0-9]+", blob) if len(t) >= 3}
+    if not blob_tokens:
+        return 0.0
+    overlap = role_tokens & blob_tokens
+    if not overlap:
+        return 0.0
+    # Precision-heavy score to avoid weak accidental matches.
+    return float(len(overlap)) / float(len(role_tokens))
+
+
+def _infer_capability_owner_for_flow_meta(flow_meta: dict[str, Any], allowed_roles: list[str]) -> str | None:
+    best_role = ""
+    best_score = 0.0
+    for role in list(allowed_roles or []):
+        score = _role_fit_score_for_flow_meta(str(role), flow_meta)
+        if score > best_score:
+            best_score = score
+            best_role = str(role).strip()
+    if best_role and best_score >= 0.55:
+        return best_role
+    return None
+
+
+def _rebind_story_personas_from_flow_matrix(
+    stories: list[dict[str, Any]],
+    *,
+    allowed_roles: list[str],
+    flow_matrix: dict[str, dict[str, Any]],
+) -> tuple[list[dict[str, Any]], int, int]:
+    if not stories or not allowed_roles or not flow_matrix:
+        return list(stories or []), 0, 0
+    patched: list[dict[str, Any]] = []
+    changed = 0
+    unresolved = 0
+    for row in list(stories or []):
+        story = dict(row or {})
+        refs = [str(x).strip() for x in list(story.get("selected_flow_refs") or []) if str(x).strip()]
+        if len(refs) != 1:
+            patched.append(story)
+            continue
+        meta = flow_matrix.get(_norm_flow(refs[0]))
+        if not meta:
+            patched.append(story)
+            continue
+        preferred = _preferred_personas_for_flow(str(meta.get("flow") or refs[0]), allowed_roles)
+        owner_hint = _infer_capability_owner_for_flow_meta(meta, allowed_roles)
+        decision = decide_persona_for_flow(
+            flow=str(meta.get("flow") or refs[0]),
+            allowed_roles=allowed_roles,
+            journey=str(meta.get("journey") or story.get("journey") or "").strip(),
+            capability_name=str(meta.get("capability_name") or story.get("capability_name") or "").strip(),
+            flow_policy_owner=owner_hint,
+            preferred_personas=preferred,
+        )
+        current_persona = str(story.get("persona") or "").strip()
+        if decision.persona and current_persona != str(decision.persona):
+            story["persona"] = str(decision.persona)
+            story = _clear_persona_repair_links(story)
+            changed += 1
+        elif not decision.persona:
+            story = _persona_repair_links(story, persona_repair_payload(decision))
+            unresolved += 1
+        patched.append(story)
+    return patched, int(changed), int(unresolved)
+
+
 def _story_flow_persona_mismatch(
     story: dict[str, Any],
     allowed_roles: list[str],
@@ -2470,12 +2598,20 @@ def _story_for_flow(
     from maf.agents._schema_guard import stable_story_id
 
     preferred = _preferred_personas_for_flow(flow, allowed_roles)
-    persona = preferred[0] if preferred else (allowed_roles[0] if allowed_roles else "User")
+    decision = decide_persona_for_flow(
+        flow=flow,
+        allowed_roles=allowed_roles,
+        journey=str(flow_meta.get("journey") or "").strip(),
+        capability_name=str(flow_meta.get("capability_name") or "").strip(),
+        preferred_personas=preferred,
+    )
+    persona = str(decision.persona or "").strip()
     cap_name = str(flow_meta.get("capability_name") or "Core Capability").strip() or "Core Capability"
     integrations = [str(x).strip() for x in list(flow_meta.get("integrations") or []) if str(x).strip()]
     entities = [str(x).strip() for x in list(flow_meta.get("entities") or []) if str(x).strip()] or ["AuditLog"]
-    journey = str(flow_meta.get("journey") or "").strip() or _journey_for_persona_flow(persona, flow)
-    title = f"{persona} {str(flow).title()}"
+    journey = str(flow_meta.get("journey") or "").strip() or _journey_for_persona_flow(persona or "User", flow)
+    actor = persona or "Unassigned Role"
+    title = f"{actor} {str(flow).title()}"
     payload_no_id: dict[str, Any] = {
         "title": title,
         "journey": journey,
@@ -2485,30 +2621,30 @@ def _story_for_flow(
         "entities": entities,
         "integrations": integrations,
         "story": (
-            f"As a {persona}, I want to perform {flow}, "
+            f"As a {actor}, I want to perform {flow}, "
             f"so that {cap_name} is completed accurately with audit traceability."
         ),
         "objective": (
-            f"Enable {persona} to complete {flow} within {cap_name} using validation, "
+            f"Enable {actor} to complete {flow} within {cap_name} using validation, "
             "role-based access, and integration traceability."
         ),
         "flow": [
-            f"{persona} opens the {cap_name} workspace.",
-            f"{persona} reviews the required record, status, and integration response.",
-            f"{persona} completes {flow} and the system records actor ID, timestamp, and correlation ID.",
+            f"{actor} opens the {cap_name} workspace.",
+            f"{actor} reviews the required record, status, and integration response.",
+            f"{actor} completes {flow} and the system records actor ID, timestamp, and correlation ID.",
         ],
         "ac": [
-            f"Given {persona} has permission, when {flow} is opened, then only authorized records are visible.",
+            f"Given {actor} has permission, when {flow} is opened, then only authorized records are visible.",
             (
                 f"Given {flow} requires external verification, when the action is submitted, "
                 "then the system records the integration request and response status."
             ),
             (
-                f"Given required information is missing, when {persona} submits the action, "
+                f"Given required information is missing, when {actor} submits the action, "
                 "then the system blocks completion and shows validation errors."
             ),
         ],
-        "tags": [persona, cap_name, flow, str(domain or "generic")],
+        "tags": [actor, cap_name, flow, str(domain or "generic")],
         "links": {},
         "linked_nfr_ids": ["NFR-AUD-001", "NFR-RBAC-001"],
         "trace_hints": {
@@ -2518,6 +2654,8 @@ def _story_for_flow(
             "nfr_hint_ids": ["NFR-AUD-001", "NFR-RBAC-001"],
         },
     }
+    if not persona:
+        payload_no_id = _persona_repair_links(payload_no_id, persona_repair_payload(decision))
     payload_no_id["id"] = stable_story_id(payload_no_id)
     return payload_no_id
 
@@ -2552,6 +2690,13 @@ def _rewrite_flow_steps_actor(out: dict[str, Any], persona: str) -> int:
     new_steps: list[str] = []
     for step in steps:
         s = str(step or "")
+        _p_words = [w for w in str(persona or "").split() if w]
+        if len(_p_words) >= 2:
+            _tail = " ".join(_p_words[1:])
+            _dup_prefix = f"{persona} {_tail}"
+            if s.lower().startswith(_dup_prefix.lower()):
+                s = f"{persona}{s[len(_dup_prefix):]}"
+                repairs += 1
         m = _SUBJECT_HEAD_ROLES.match(s.strip())
         if m and not _persona_matches_subject_token(persona, m.group(1)):
             s = _SUBJECT_HEAD_ROLES.sub(rf"{persona}\2", s, count=1)
@@ -2639,6 +2784,8 @@ def _build_story_accuracy_report(
     rich_flow_mode = bool(flow_matrix)
     allowed_role_set = {str(r).strip() for r in list(allowed_roles or []) if str(r).strip()}
     unexpected_persona_count = 0
+    unresolved_persona_count = 0
+    unresolved_persona_items: list[dict[str, Any]] = []
 
     coverage_rows: list[dict[str, Any]] = []
     story_list = list(stories or [])
@@ -2646,6 +2793,19 @@ def _build_story_accuracy_report(
         persona = str(story.get("persona") or "").strip()
         if persona and allowed_role_set and persona not in allowed_role_set:
             unexpected_persona_count += 1
+        links = dict(story.get("links") or {})
+        persona_repair = dict(links.get("persona_repair") or {})
+        if bool(persona_repair.get("needed")):
+            unresolved_persona_count += 1
+            if len(unresolved_persona_items) < 50:
+                unresolved_persona_items.append(
+                    {
+                        "story_id": story.get("id"),
+                        "reason": str(persona_repair.get("reason") or ""),
+                        "confidence": float(persona_repair.get("confidence") or 0.0),
+                        "candidates": list(persona_repair.get("candidates") or []),
+                    }
+                )
         ac_blob = " ".join(str(x) for x in list(story.get("ac") or []))
         if re.search(r"Only users with the [A-Za-z \-]+ role", ac_blob, flags=re.IGNORECASE):
             role_hits = re.findall(r"Only users with the ([A-Za-z \-]+) role", ac_blob, flags=re.IGNORECASE)
@@ -2716,6 +2876,7 @@ def _build_story_accuracy_report(
         or missing_flow_ref_count > 0
         or invalid_flow_ref_count > 0
         or unexpected_persona_count > 0
+        or unresolved_persona_count > 0
         or (strict_mode and rich_flow_mode and standalone_ratio + 1e-9 < standalone_threshold)
     ):
         status = "fail"
@@ -2728,6 +2889,8 @@ def _build_story_accuracy_report(
         "invalid_flow_ref_count": invalid_flow_ref_count,
         "invalid_flow_ref_examples": invalid_flow_ref_examples[:5],
         "unexpected_persona_count": unexpected_persona_count,
+        "unresolved_persona_count": unresolved_persona_count,
+        "unresolved_persona_items": unresolved_persona_items,
         "standalone_flow_coverage_ratio": standalone_ratio,
         "generic_story_count": generic_story_count,
         "standalone_flow_coverage_threshold": standalone_threshold,
@@ -2848,6 +3011,11 @@ def _postprocess_ba_candidate(
 
     split_merged_flow_story_count = 0
     if matrix and allowed_roles:
+        patched, _rebound_personas_count, _rebound_unresolved_count = _rebind_story_personas_from_flow_matrix(
+            patched,
+            allowed_roles=allowed_roles,
+            flow_matrix=matrix,
+        )
         patched, split_merged_flow_story_count = _split_merged_flow_refs_into_standalone_stories(
             patched,
             matrix,
@@ -2937,7 +3105,13 @@ def _postprocess_ba_candidate(
     )
     accuracy_report["source"] = source
     accuracy_report["unexpected_persona_rewrite_report"] = rewrite_report
+    accuracy_report["persona_confidence"] = {
+        "threshold": float(os.getenv("BA_PERSONA_CONFIDENCE_MIN", "0.60")),
+        "unresolved_from_rewrite": int(rewrite_report.get("unresolved_count") or 0),
+    }
     accuracy_report["actor_consistency_repairs"] = int(actor_repairs or 0)
+    accuracy_report["flow_matrix_persona_rebind_count"] = int(locals().get("_rebound_personas_count", 0) or 0)
+    accuracy_report["flow_matrix_persona_unresolved_count"] = int(locals().get("_rebound_unresolved_count", 0) or 0)
     accuracy_report["injected_flow_story_count"] = int(injected_flow_stories or 0)
     accuracy_report["attached_missing_flow_refs_count"] = int(attached_flow_refs or 0)
     accuracy_report["split_merged_flow_story_count"] = int(split_merged_flow_story_count or 0)
@@ -3297,6 +3471,7 @@ def _repair_story_personas_to_allowed(
     *,
     allowed_roles: list[str],
     domain_id: str | None = None,
+    drop_unresolved: bool = True,
 ) -> tuple[list[dict[str, Any]], int, int]:
     """Canonicalize story personas toward allowed roles and drop unresolved ones."""
     if not allowed_roles:
@@ -3339,6 +3514,19 @@ def _repair_story_personas_to_allowed(
                 kept.append(st)
             continue
 
+        if not drop_unresolved:
+            _patched = dict(st)
+            _decision = decide_persona_for_flow(
+                flow=" ".join(str(x).strip() for x in list(st.get("selected_flow_refs") or []) if str(x).strip())
+                or str(st.get("title") or ""),
+                allowed_roles=allowed,
+                domain=domain_id,
+                journey=str(st.get("journey") or "").strip(),
+                capability_name=str(st.get("capability_name") or "").strip(),
+            )
+            _patched = _persona_repair_links(_patched, persona_repair_payload(_decision))
+            kept.append(_patched)
+            continue
         dropped += 1
         logger.warning(
             "drop_unresolved_persona: story=%s persona=%s reason=%s allowed=%s",
@@ -7645,6 +7833,25 @@ async def run_with_maf(
                         if af_res and not bool((af_res or {}).get("ok")):
                             validate_fallback_reason = "af_runtime_error"
 
+                    _validator_governance = dict(quality_report.get("validator_governance") or {})
+                    _unresolved_persona_count = int(
+                        _validator_governance.get("unresolved_persona_role_match_count") or 0
+                    )
+                    _strict_persona_ownership = bool(
+                        _validator_governance.get("strict_persona_ownership")
+                    )
+                    if _unresolved_persona_count > 0:
+                        _persona_ids = list(_validator_governance.get("unresolved_persona_story_ids") or [])
+                        _warn_tag = (
+                            "validator_persona_unresolved_strict"
+                            if _strict_persona_ownership
+                            else "validator_persona_unresolved_warn"
+                        )
+                        state = _append_warning(
+                            state,
+                            f"{_warn_tag}:count={_unresolved_persona_count}:stories={_persona_ids[:8]}",
+                        )
+
                     # ── Dedupe first — stories are the ground truth ──────────
 
                     # Patch counts AFTER dedupe so total_stories reflects the
@@ -8030,6 +8237,8 @@ async def run_with_maf(
                             "af_selected": bool(validate_source == "llm"),
                             "schema_valid": bool(isinstance((af_res or {}).get("output"), dict)),
                             "quality_report_valid": bool(_af_qr_valid),
+                            "unresolved_persona_role_match_count": int(_unresolved_persona_count),
+                            "strict_persona_ownership": bool(_strict_persona_ownership),
                         }
                     )
                     _selected_validate_summary = {
@@ -8384,6 +8593,7 @@ async def run_with_maf(
                             new_stories,
                             allowed_roles=_gap_allowed_roles,
                             domain_id=state.domain_id,
+                            drop_unresolved=False,
                         )
                         if _repair_count:
                             state = _append_warning(state, f"gap_apply_repair_persona_alias_count:{_repair_count}")

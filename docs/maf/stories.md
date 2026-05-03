@@ -1,597 +1,971 @@
 # User Stories
 
 
-## Journey: advanced_triage_and_trauma_flow
+## Journey: billing_financial_clearance_system
 
-### Anesthesiologist Mass Casualty Intake
-**Persona:** Anesthesiologist
-**Journey:** advanced_triage_and_trauma_flow
-**Tags:** persona_coverage, hospital
+### Billing & Revenue Cycle Analyst Discharge Clearance Dependency Validation Across Departments
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** billing_financial_clearance_system
+**Tags:** Billing & Financial Clearance System, Billing & Revenue Cycle Analyst, discharge clearance dependency validation across departments, hospital
+**Linked NFRs:** NFR-AUD-001, NFR-RBAC-001, NFR-SECAPI-001
 
-**Objective:** Ensure Anesthesiologist has explicit coverage for mass casualty intake.
+**Objective:** Enable Billing & Revenue Cycle Analyst to complete discharge clearance dependency validation across departments within Billing & Financial Clearance System using validation, role-based access, and integration traceability.
 
 **Story:**
-As a Anesthesiologist, I want to complete mass casualty intake, so that my responsibility is represented with traceable accountability.
+As a Billing & Revenue Cycle Analyst, I want to perform discharge clearance dependency validation across departments, so that Billing & Financial Clearance System is completed accurately with audit traceability.
 
 **Flow:**
-1. Anesthesiologist opens the relevant Advanced Triage and Trauma Flow work queue.
-2. Anesthesiologist reviews the required record, validation status, and audit context.
-3. Anesthesiologist completes the action and the system records timestamped traceability.
+1. Billing & Revenue Cycle Analyst opens the Billing & Financial Clearance System workspace.
+2. Billing & Revenue Cycle Analyst reviews the required record, status, and integration response.
+3. Billing & Revenue Cycle Analyst completes discharge clearance dependency validation across departments and the system records actor ID, timestamp, and correlation ID.
 
 **Acceptance Criteria:**
-- Given Anesthesiologist has permission, when mass casualty intake is opened, then only authorized records are visible.
+- Given Billing & Revenue Cycle Analyst has permission, when discharge clearance dependency validation across departments is opened, then only authorized records are visible.
+- Given discharge clearance dependency validation across departments requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Billing & Revenue Cycle Analyst submits the action, then the system blocks completion and shows validation errors.
+
+### Billing & Revenue Cycle Analyst Partial Payment Tracking And Installment Plan Management
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** billing_financial_clearance_system
+**Tags:** Billing & Financial Clearance System, Billing & Revenue Cycle Analyst, hospital, partial payment tracking and installment plan management
+**Linked NFRs:** NFR-AUD-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Enable Billing & Revenue Cycle Analyst to complete partial payment tracking and installment plan management within Billing & Financial Clearance System using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Billing & Revenue Cycle Analyst, I want to perform partial payment tracking and installment plan management, so that Billing & Financial Clearance System is completed accurately with audit traceability.
+
+**Flow:**
+1. Billing & Revenue Cycle Analyst opens the Billing & Financial Clearance System workspace.
+2. Billing & Revenue Cycle Analyst reviews the required record, status, and integration response.
+3. Billing & Revenue Cycle Analyst completes partial payment tracking and installment plan management and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Billing & Revenue Cycle Analyst has permission, when partial payment tracking and installment plan management is opened, then only authorized records are visible.
+- Given partial payment tracking and installment plan management requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Billing & Revenue Cycle Analyst submits the action, then the system blocks completion and shows validation errors.
+
+### Billing & Revenue Cycle Analyst Real Time Billing Generation Based On Clinical Services Rendered
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** billing_financial_clearance_system
+**Tags:** billing, billing & revenue cycle analyst, performance, scalability, security, usability
+**Linked NFRs:** NFR-AUD-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Enable Billing & Revenue Cycle Analyst to execute real-time billing generation based on clinical services rendered workflow steps within Billing & Financial Clearance System operations.
+
+**Story:**
+As a Billing & Revenue Cycle Analyst, I want to execute real-time billing generation based on clinical services rendered workflow steps, so that real-time billing generation based on clinical services rendered outcomes are validated and auditable for Billing & Revenue Cycle Analyst.
+
+**Flow:**
+1. Open Billing & Financial Clearance System workspace.
+2. Perform real-time billing generation based on clinical services rendered with required validations.
+3. Validate outcome and confirm audit record.
+
+**Acceptance Criteria:**
+- Billing & Revenue Cycle Analyst request for real-time billing generation based on clinical services rendered is validated before completion with error feedback on failure.
+- Only authorized roles can perform this action and unauthorized attempts return 403.
+- Action writes actor ID, UTC timestamp, and correlation ID to audit log.
+- Critical alerts must be processed under 100ms at P95 with monitored latency telemetry.
+- The real-time billing generation must support peak loads of 500 requests per minute, ensuring P95 latency remains under 500ms, with all events auditable by actor ID and timestamp.
+
+### Billing & Revenue Cycle Analyst Tracks Partial Payments
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** billing_financial_clearance_system
+**Tags:** Billing & Revenue Cycle Analyst, billing, finance, usability
+**Linked NFRs:** NFR-AUD-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Provide tools for tracking partial payments and managing installment plans to ensure financial obligations are met by patients.
+
+**Story:**
+As a Billing & Revenue Cycle Analyst, I want to track partial payments and manage installment plans, so that patient financial obligations are met.
+
+**Flow:**
+1. Analyst accesses patient billing account.
+2. Analyst records a partial payment or sets up plan.
+3. System updates account balance and schedule.
+
+**Acceptance Criteria:**
+- Partial payments are validated against the total outstanding balance.
+- Only authorized Billing Analysts can create or modify installment plans.
+- All payment transactions and plan changes are logged with timestamp and actor ID.
+
+### Hospital Operations Administrator Admin Validates Discharge Dependencies
+**Persona:** Hospital Operations Administrator
+**Journey:** billing_financial_clearance_system
+**Tags:** compliance, efficiency, hospital operations, hospital operations administrator, performance
+**Linked NFRs:** NFR-AUD-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Ensure all departmental clearances are met for patient discharge to prevent delays and improve bed turnover.
+
+**Story:**
+As a Hospital Operations Administrator, I want to validate discharge clearance dependencies across departments, so that patients are discharged efficiently.
+
+**Flow:**
+1. Administrator initiates patient discharge process.
+2. System checks pending clearances from all departments.
+3. Administrator receives consolidated clearance status.
+
+**Acceptance Criteria:**
+- Discharge clearance status is updated in real-time as departments confirm completion.
+- Only authorized Hospital Administrators can trigger and view discharge clearances.
+- Audit log captures each departmental clearance action with timestamp and user ID.
+- Critical alerts must be processed under 100ms at P95 with monitored latency telemetry.
+
+
+## Journey: clinical_command_decision_intelligence
+
+### Billing & Revenue Cycle Analyst Real Time Patient Acuity Scoring Across Er And Icu Units
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** clinical_command_decision_intelligence
+**Tags:** billing & revenue cycle analyst, clinical, performance, security, usability
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Enable Billing & Revenue Cycle Analyst to execute real-time patient acuity scoring across er and icu units workflow steps within Clinical Command & Decision Intelligence operations.
+
+**Story:**
+As a Billing & Revenue Cycle Analyst, I want to execute real-time patient acuity scoring across er and icu units workflow steps, so that real-time patient acuity scoring across er and icu units outcomes are validated and auditable for Billing & Revenue Cycle Analyst.
+
+**Flow:**
+1. Open Clinical Command & Decision Intelligence workspace.
+2. Perform real-time patient acuity scoring across ER and ICU units with required validations.
+3. Validate outcome and confirm audit record.
+
+**Acceptance Criteria:**
+- Billing & Revenue Cycle Analyst request for real-time patient acuity scoring across ER and ICU units is validated before completion with error feedback on failure.
+- Only authorized roles can perform this action and unauthorized attempts return 403.
+- Action writes actor ID, UTC timestamp, and correlation ID to audit log.
+- Critical alerts must be processed under 100ms at P95 with monitored latency telemetry.
+
+### Chief Medical Information Officer Clinical Deterioration Early Warning System Using Vitals Streaming
+**Persona:** Chief Medical Information Officer
+**Journey:** clinical_command_decision_intelligence
+**Tags:** hospital, persona_coverage
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-RETAIN-001, NFR-SECAPI-001
+
+**Objective:** Ensure Chief Medical Information Officer has explicit coverage for clinical deterioration early warning system using vitals streaming.
+
+**Story:**
+As a Chief Medical Information Officer, I want to complete clinical deterioration early warning system using vitals streaming, so that my responsibility is represented with traceable accountability.
+
+**Flow:**
+1. Chief Medical Information Officer opens the relevant Clinical Command & Decision Intelligence work queue.
+2. Chief Medical Information Officer reviews the required record, validation status, and audit context.
+3. Chief Medical Information Officer completes the action and the system records timestamped traceability.
+
+**Acceptance Criteria:**
+- Given Chief Medical Information Officer has permission, when clinical deterioration early warning system using vitals streaming is opened, then only authorized records are visible.
 - Given the action is submitted, when validation passes, then the system saves actor ID, timestamp, and correlation ID.
 - Given required data is missing, when submission is attempted, then the system blocks completion and shows validation errors.
 
-### Triage Specialist Re Assesses Condition
-**Persona:** Triage Specialist
-**Journey:** advanced_triage_and_trauma_flow
-**Tags:** acuity update, patient monitoring, re-assessment, Triage Specialist
-**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-PERF-001, NFR-RBAC-001, NFR-RETAIN-001
+### Emergency Department Lead Physician Physician Order Validation With Drug-Allergy Cross-Checking
+**Persona:** Emergency Department Lead Physician
+**Journey:** clinical_command_decision_intelligence
+**Tags:** Clinical Command & Decision Intelligence, Emergency Department Lead Physician, hospital, physician order validation with drug-allergy cross-checking
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-SECAPI-001
 
-**Objective:** Continuously monitor patient status to adapt care plans based on evolving clinical needs.
-
-**Story:**
-As a Triage Specialist, I want to re-assess a patient's condition during their wait, so that their acuity can be updated if it changes.
-
-**Flow:**
-1. Perform scheduled or prompted patient re-assessment.
-2. Update patient vital signs and current condition.
-3. Adjust acuity level and care pathway if necessary.
-
-**Acceptance Criteria:**
-- Re-assessment data validated against expected ranges before saving, with error messages.
-- Triage Specialist record status reflects updated acuity and timestamp upon re-assessment.
-- Audit log entry created for re-assessment with user ID, patient ID, and UTC timestamp.
-
-### Triage Specialist Real-Time Acuity Dashboard
-**Persona:** Triage Specialist
-**Journey:** advanced_triage_and_trauma_flow
-**Tags:** Triage Specialist, Advanced Triage and Trauma Flow, real-time acuity dashboard, hospital
-**Linked NFRs:** NFR-AUD-001, NFR-RBAC-001
-
-**Objective:** Enable Triage Specialist to complete real-time acuity dashboard within Advanced Triage and Trauma Flow using validation, role-based access, and integration traceability.
+**Objective:** Enable Emergency Department Lead Physician to complete physician order validation with drug-allergy cross-checking within Clinical Command & Decision Intelligence using validation, role-based access, and integration traceability.
 
 **Story:**
-As a Triage Specialist, I want to perform real-time acuity dashboard, so that Advanced Triage and Trauma Flow is completed accurately with audit traceability.
+As a Emergency Department Lead Physician, I want to perform physician order validation with drug-allergy cross-checking, so that Clinical Command & Decision Intelligence is completed accurately with audit traceability.
 
 **Flow:**
-1. Triage Specialist opens the Advanced Triage and Trauma Flow workspace.
-2. Triage Specialist reviews the required record, status, and integration response.
-3. Triage Specialist completes real-time acuity dashboard and the system records actor ID, timestamp, and correlation ID.
+1. Emergency Department Lead Physician opens the Clinical Command & Decision Intelligence workspace.
+2. Emergency Department Lead Physician reviews the required record, status, and integration response.
+3. Emergency Department Lead Physician completes physician order validation with drug-allergy cross-checking and the system records actor ID, timestamp, and correlation ID.
 
 **Acceptance Criteria:**
-- Given Triage Specialist has permission, when real-time acuity dashboard is opened, then only authorized records are visible.
-- Given real-time acuity dashboard requires external verification, when the action is submitted, then the system records the integration request and response status.
-- Given required information is missing, when Triage Specialist submits the action, then the system blocks completion and shows validation errors.
+- Given Emergency Department Lead Physician has permission, when physician order validation with drug-allergy cross-checking is opened, then only authorized records are visible.
+- Given physician order validation with drug-allergy cross-checking requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Emergency Department Lead Physician submits the action, then the system blocks completion and shows validation errors.
 
-### Triage Specialist Trauma Bay Assignment
-**Persona:** Triage Specialist
-**Journey:** advanced_triage_and_trauma_flow
-**Tags:** Triage Specialist, Advanced Triage and Trauma Flow, trauma bay assignment, hospital
-**Linked NFRs:** NFR-AUD-001, NFR-RBAC-001
+### Emergency Department Lead Physician Validates Orders
+**Persona:** Emergency Department Lead Physician
+**Journey:** clinical_command_decision_intelligence
+**Tags:** Emergency Department Lead Physician, clinical intelligence, medication safety, validation
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-SECAPI-001
 
-**Objective:** Enable Triage Specialist to complete trauma bay assignment within Advanced Triage and Trauma Flow using validation, role-based access, and integration traceability.
+**Objective:** Ensure medication safety by validating physician orders against patient allergies and contraindications.
 
 **Story:**
-As a Triage Specialist, I want to perform trauma bay assignment, so that Advanced Triage and Trauma Flow is completed accurately with audit traceability.
+As a Emergency Department Lead Physician, I want to execute clinical deterioration early warning system using vitals streaming workflow steps, so that clinical deterioration early warning system using vitals streaming is completed accurately within Clinical Command & Decision Intelligence with full audit traceability.
 
 **Flow:**
-1. Triage Specialist opens the Advanced Triage and Trauma Flow workspace.
-2. Triage Specialist reviews the required record, status, and integration response.
-3. Triage Specialist completes trauma bay assignment and the system records actor ID, timestamp, and correlation ID.
+1. Physician enters a new medication order.
+2. System performs automated cross-checking.
+3. System provides validation feedback to physician.
 
 **Acceptance Criteria:**
-- Given Triage Specialist has permission, when trauma bay assignment is opened, then only authorized records are visible.
-- Given trauma bay assignment requires external verification, when the action is submitted, then the system records the integration request and response status.
-- Given required information is missing, when Triage Specialist submits the action, then the system blocks completion and shows validation errors.
+- Drug-allergy cross-checking is performed within 2 seconds of order entry.
+- Only authorized physicians can place medication orders.
+- All order validation events, including conflicts, are logged with timestamp and actor.
 
-### Triage Specialist Trauma Bay Assignment
-**Persona:** Triage Specialist
-**Journey:** advanced_triage_and_trauma_flow
-**Tags:** bay assignment, emergency, trauma, Triage Specialist
+### Inpatient Ward Nurse Manager Multi-Ward Clinical Escalation Routing And Alert Propagation
+**Persona:** Inpatient Ward Nurse Manager
+**Journey:** clinical_command_decision_intelligence
+**Tags:** Clinical Command & Decision Intelligence, Inpatient Ward Nurse Manager, hospital, multi-ward clinical escalation routing and alert propagation
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Enable Inpatient Ward Nurse Manager to complete multi-ward clinical escalation routing and alert propagation within Clinical Command & Decision Intelligence using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Inpatient Ward Nurse Manager, I want to perform multi-ward clinical escalation routing and alert propagation, so that Clinical Command & Decision Intelligence is completed accurately with audit traceability.
+
+**Flow:**
+1. Inpatient Ward Nurse Manager opens the Clinical Command & Decision Intelligence workspace.
+2. Inpatient Ward Nurse Manager reviews the required record, status, and integration response.
+3. Inpatient Ward Nurse Manager completes multi-ward clinical escalation routing and alert propagation and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Inpatient Ward Nurse Manager has permission, when multi-ward clinical escalation routing and alert propagation is opened, then only authorized records are visible.
+- Given multi-ward clinical escalation routing and alert propagation requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Inpatient Ward Nurse Manager submits the action, then the system blocks completion and shows validation errors.
+
+
+## Journey: emergency_department_operations
+
+### Billing & Revenue Cycle Analyst Triage Classification Using Structured Severity Scoring System
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** emergency_department_operations
+**Tags:** availability, billing & revenue cycle analyst, emergency, security, usability
 **Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-RETAIN-001
 
-**Objective:** Expedite placement of critical patients in equipped trauma bays for rapid medical intervention.
+**Objective:** Enable Billing & Revenue Cycle Analyst to execute triage classification using structured severity scoring system workflow steps within Emergency Department Operations operations.
 
 **Story:**
-As a Triage Specialist, I want to assign a critically injured patient to an available trauma bay, so that immediate life-saving interventions can begin.
+As a Billing & Revenue Cycle Analyst, I want to execute triage classification using structured severity scoring system workflow steps, so that triage classification using structured severity scoring system outcomes are validated and auditable for Billing & Revenue Cycle Analyst.
 
 **Flow:**
-1. Identify patient requires trauma bay.
-2. Locate and assign an available trauma bay.
-3. Notify trauma team of patient arrival and bay assignment.
+1. Open Emergency Department Operations workspace.
+2. Perform triage classification using structured severity scoring system with required validations.
+3. Validate outcome and confirm audit record.
 
 **Acceptance Criteria:**
-- Trauma bay assignment blocked if no bays are available, with user notification.
-- Assigned trauma bay status changes to 'Occupied' with timestamp and patient ID.
-- Audit log entry created for bay assignment with user ID, patient ID, and UTC timestamp.
+- Billing & Revenue Cycle Analyst request for triage classification using structured severity scoring system is validated before completion with error feedback on failure.
+- Only authorized roles can perform this action and unauthorized attempts return 403.
+- Action writes actor ID, UTC timestamp, and correlation ID to audit log.
 
-### Triage Specialist Updates Information For Improved Care
-**Persona:** Triage Specialist
-**Journey:** advanced_triage_and_trauma_flow
-**Tags:** care improvement, information accuracy, patient update, Triage Specialist
-**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-RETAIN-001
+### Emergency Department Lead Physician Code Blue Activation With Automated Response Team Dispatch
+**Persona:** Emergency Department Lead Physician
+**Journey:** emergency_department_operations
+**Tags:** Emergency Department Lead Physician, Emergency Department Operations, code blue activation with automated response team dispatch, hospital
+**Linked NFRs:** NFR-AUD-001, NFR-RBAC-001
 
-**Objective:** Provide accurate and current information to facilitate better clinical decision-making and care delivery.
+**Objective:** Enable Emergency Department Lead Physician to complete code blue activation with automated response team dispatch within Emergency Department Operations using validation, role-based access, and integration traceability.
 
 **Story:**
-As a Triage Specialist, I want to execute mass casualty intake workflow steps, so that mass casualty intake is completed accurately within Patient Onboarding and Registration with full audit traceability.
+As a Emergency Department Lead Physician, I want to perform code blue activation with automated response team dispatch, so that Emergency Department Operations is completed accurately with audit traceability.
 
 **Flow:**
-1. Access the patient portal.
-2. Modify relevant personal or health details.
-3. Submit updated information for the care team.
+1. Emergency Department Lead Physician opens the Emergency Department Operations workspace.
+2. Emergency Department Lead Physician reviews the required record, status, and integration response.
+3. Emergency Department Lead Physician completes code blue activation with automated response team dispatch and the system records actor ID, timestamp, and correlation ID.
 
 **Acceptance Criteria:**
-- Submitted patient information validated against required fields before processing.
-- Triage Specialist record timestamp updated to reflect latest information submission.
-- Audit log entry created for information submission with patient ID and UTC timestamp.
+- Given Emergency Department Lead Physician has permission, when code blue activation with automated response team dispatch is opened, then only authorized records are visible.
+- Given code blue activation with automated response team dispatch requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Emergency Department Lead Physician submits the action, then the system blocks completion and shows validation errors.
 
-
-## Journey: bio_medical_asset_and_iot_monitoring
-
-### Medical Bio-Engineer Critical Device Failure Alerts
-**Persona:** Medical Bio-Engineer
-**Journey:** bio_medical_asset_and_iot_monitoring
-**Tags:** bio, security, usability, Medical Bio-Engineer
+### Emergency Department Lead Physician Doctor Views Quickly
+**Persona:** Emergency Department Lead Physician
+**Journey:** emergency_department_operations
+**Tags:** Emergency Department Lead Physician, emergency department, performance, usability
 **Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-PERF-001, NFR-RBAC-001, NFR-RETAIN-001
 
-**Objective:** Enable Medical Bio-Engineer to execute execute critical device failure alerts workflow steps as part of Bio-Medical Asset and IoT Monitoring workflows with full traceability.
+**Objective:** Provide rapid access to patient medical records for emergency physicians to reduce data retrieval time and expedite critical care decisions.
 
 **Story:**
-As a Medical Bio-Engineer, I want to execute critical device failure alerts workflow steps, so that critical device failure alerts outcomes are validated and auditable for Medical Bio-Engineer.
+As a Emergency Department Lead Physician, I want to execute ambulance pre-arrival patient registration and prep workflow workflow steps, so that ambulance pre-arrival patient registration and prep workflow is completed accurately within Emergency Department Operations with full audit traceability.
 
 **Flow:**
-1. Navigate to Bio-Medical Asset and IoT Monitoring module.
-2. Perform critical device failure alerts.
-3. Perform preventive maintenance scheduling.
-4. Perform ventilator telemetry tracking.
+1. Physician initiates patient search.
+2. System retrieves pertinent patient data.
+3. Physician reviews critical information instantly.
 
 **Acceptance Criteria:**
-- System completes critical device failure alerts with a timestamped audit entry.
-- Only authorised Medical Bio-Engineer roles can initiate critical device failure alerts.
+- Search results for patient records are returned within 3 seconds at P95.
+- Physician role RBAC ensures access to all required patient chart sections.
+- System logs all patient data access events with actor, patient ID, and timestamp.
 
-### Medical Bio-Engineer Preventive Maintenance Scheduling
-**Persona:** Medical Bio-Engineer
-**Journey:** bio_medical_asset_and_iot_monitoring
-**Tags:** Medical Bio-Engineer, Bio-Medical Asset and IoT Monitoring, preventive maintenance scheduling, hospital
+### Emergency Department Lead Physician Real-Time Bed Allocation And Emergency Overflow Management
+**Persona:** Emergency Department Lead Physician
+**Journey:** emergency_department_operations
+**Tags:** emergency department lead physician, emergency department operations, hospital, performance, real-time bed allocation and emergency overflow management
 **Linked NFRs:** NFR-AUD-001, NFR-RBAC-001
 
-**Objective:** Enable Medical Bio-Engineer to complete preventive maintenance scheduling within Bio-Medical Asset and IoT Monitoring using validation, role-based access, and integration traceability.
+**Objective:** Enable Emergency Department Lead Physician to complete real-time bed allocation and emergency overflow management within Emergency Department Operations using validation, role-based access, and integration traceability.
 
 **Story:**
-As a Medical Bio-Engineer, I want to perform preventive maintenance scheduling, so that Bio-Medical Asset and IoT Monitoring is completed accurately with audit traceability.
+As a Emergency Department Lead Physician, I want to perform real-time bed allocation and emergency overflow management, so that Emergency Department Operations is completed accurately with audit traceability.
 
 **Flow:**
-1. Medical Bio-Engineer opens the Bio-Medical Asset and IoT Monitoring workspace.
-2. Medical Bio-Engineer reviews the required record, status, and integration response.
-3. Medical Bio-Engineer completes preventive maintenance scheduling and the system records actor ID, timestamp, and correlation ID.
+1. Emergency Department Lead Physician opens the Emergency Department Operations workspace.
+2. Emergency Department Lead Physician reviews the required record, status, and integration response.
+3. Emergency Department Lead Physician completes real-time bed allocation and emergency overflow management and the system records actor ID, timestamp, and correlation ID.
 
 **Acceptance Criteria:**
-- Given Medical Bio-Engineer has permission, when preventive maintenance scheduling is opened, then only authorized records are visible.
-- Given preventive maintenance scheduling requires external verification, when the action is submitted, then the system records the integration request and response status.
-- Given required information is missing, when Medical Bio-Engineer submits the action, then the system blocks completion and shows validation errors.
+- Given Emergency Department Lead Physician has permission, when real-time bed allocation and emergency overflow management is opened, then only authorized records are visible.
+- Given real-time bed allocation and emergency overflow management requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Emergency Department Lead Physician submits the action, then the system blocks completion and shows validation errors.
+- Critical alerts must be processed under 100ms at P95 with monitored latency telemetry.
 
-### Medical Bio-Engineer Ventilator Telemetry Tracking
-**Persona:** Medical Bio-Engineer
-**Journey:** bio_medical_asset_and_iot_monitoring
-**Tags:** Medical Bio-Engineer, Bio-Medical Asset and IoT Monitoring, ventilator telemetry tracking, hospital
+
+## Journey: hospital_operations_resource_management
+
+### Billing & Revenue Cycle Analyst Staff Shift Rostering With Fatigue And Workload Balancing
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** hospital_operations_resource_management
+**Tags:** Billing & Revenue Cycle Analyst, hospital, security, usability
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-PERF-001, NFR-RBAC-001, NFR-RETAIN-001
+
+**Objective:** Enable Billing & Revenue Cycle Analyst to execute staff shift rostering with fatigue and workload balancing workflow steps within Hospital Operations & Resource Management operations.
+
+**Story:**
+As a Billing & Revenue Cycle Analyst, I want to execute staff shift rostering with fatigue and workload balancing workflow steps, so that staff shift rostering with fatigue and workload balancing outcomes are validated and auditable for Billing & Revenue Cycle Analyst.
+
+**Flow:**
+1. Open Hospital Operations & Resource Management workspace.
+2. Perform staff shift rostering with fatigue and workload balancing with required validations.
+3. Validate outcome and confirm audit record.
+
+**Acceptance Criteria:**
+- Billing & Revenue Cycle Analyst request for staff shift rostering with fatigue and workload balancing is validated before completion with error feedback on failure.
+- Only authorized roles can perform this action and unauthorized attempts return 403.
+- Action writes actor ID, UTC timestamp, and correlation ID to audit log.
+
+### Hospital Operations Administrator Facility Maintenance Alerts For Critical Infrastructure Systems
+**Persona:** Hospital Operations Administrator
+**Journey:** hospital_operations_resource_management
+**Tags:** Hospital Operations & Resource Management, Hospital Operations Administrator, facility maintenance alerts for critical infrastructure systems, hospital
 **Linked NFRs:** NFR-AUD-001, NFR-RBAC-001
 
-**Objective:** Enable Medical Bio-Engineer to complete ventilator telemetry tracking within Bio-Medical Asset and IoT Monitoring using validation, role-based access, and integration traceability.
+**Objective:** Enable Hospital Operations Administrator to complete facility maintenance alerts for critical infrastructure systems within Hospital Operations & Resource Management using validation, role-based access, and integration traceability.
 
 **Story:**
-As a Medical Bio-Engineer, I want to perform ventilator telemetry tracking, so that Bio-Medical Asset and IoT Monitoring is completed accurately with audit traceability.
+As a Hospital Operations Administrator, I want to perform facility maintenance alerts for critical infrastructure systems, so that Hospital Operations & Resource Management is completed accurately with audit traceability.
 
 **Flow:**
-1. Medical Bio-Engineer opens the Bio-Medical Asset and IoT Monitoring workspace.
-2. Medical Bio-Engineer reviews the required record, status, and integration response.
-3. Medical Bio-Engineer completes ventilator telemetry tracking and the system records actor ID, timestamp, and correlation ID.
+1. Hospital Operations Administrator opens the Hospital Operations & Resource Management workspace.
+2. Hospital Operations Administrator reviews the required record, status, and integration response.
+3. Hospital Operations Administrator completes facility maintenance alerts for critical infrastructure systems and the system records actor ID, timestamp, and correlation ID.
 
 **Acceptance Criteria:**
-- Given Medical Bio-Engineer has permission, when ventilator telemetry tracking is opened, then only authorized records are visible.
-- Given ventilator telemetry tracking requires external verification, when the action is submitted, then the system records the integration request and response status.
-- Given required information is missing, when Medical Bio-Engineer submits the action, then the system blocks completion and shows validation errors.
+- Given Hospital Operations Administrator has permission, when facility maintenance alerts for critical infrastructure systems is opened, then only authorized records are visible.
+- Given facility maintenance alerts for critical infrastructure systems requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Hospital Operations Administrator submits the action, then the system blocks completion and shows validation errors.
+
+### Hospital Operations Administrator Hospital Asset Tracking Including Ventilators And Icu Equipment
+**Persona:** Hospital Operations Administrator
+**Journey:** hospital_operations_resource_management
+**Tags:** hospital, hospital asset tracking including ventilators and icu equipment, hospital operations & resource management, hospital operations administrator, performance
+**Linked NFRs:** NFR-AUD-001, NFR-RBAC-001
+
+**Objective:** Enable Hospital Operations Administrator to complete hospital asset tracking including ventilators and ICU equipment within Hospital Operations & Resource Management using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Hospital Operations Administrator, I want to perform hospital asset tracking including ventilators and ICU equipment, so that Hospital Operations & Resource Management is completed accurately with audit traceability.
+
+**Flow:**
+1. Hospital Operations Administrator opens the Hospital Operations & Resource Management workspace.
+2. Hospital Operations Administrator reviews the required record, status, and integration response.
+3. Hospital Operations Administrator completes hospital asset tracking including ventilators and ICU equipment and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Hospital Operations Administrator has permission, when hospital asset tracking including ventilators and ICU equipment is opened, then only authorized records are visible.
+- Given hospital asset tracking including ventilators and ICU equipment requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Hospital Operations Administrator submits the action, then the system blocks completion and shows validation errors.
+- Critical alerts must be processed under 100ms at P95 with monitored latency telemetry.
+
+### Hospital Operations Administrator Or Scheduling Optimization Based On Surgeon And Resource Availability
+**Persona:** Hospital Operations Administrator
+**Journey:** hospital_operations_resource_management
+**Tags:** Hospital Operations & Resource Management, Hospital Operations Administrator, OR scheduling optimization based on surgeon and resource availability, hospital
+**Linked NFRs:** NFR-AUD-001, NFR-RBAC-001
+
+**Objective:** Enable Hospital Operations Administrator to complete OR scheduling optimization based on surgeon and resource availability within Hospital Operations & Resource Management using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Hospital Operations Administrator, I want to perform OR scheduling optimization based on surgeon and resource availability, so that Hospital Operations & Resource Management is completed accurately with audit traceability.
+
+**Flow:**
+1. Hospital Operations Administrator opens the Hospital Operations & Resource Management workspace.
+2. Hospital Operations Administrator reviews the required record, status, and integration response.
+3. Hospital Operations Administrator completes OR scheduling optimization based on surgeon and resource availability and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Hospital Operations Administrator has permission, when OR scheduling optimization based on surgeon and resource availability is opened, then only authorized records are visible.
+- Given OR scheduling optimization based on surgeon and resource availability requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Hospital Operations Administrator submits the action, then the system blocks completion and shows validation errors.
 
 
-## Journey: donation_and_endowment_management
+## Journey: inpatient_care_coordination
 
-### Donor Relations Manager Manages Endowment Fund Utilization
-**Persona:** Donor Relations Manager
-**Journey:** donation_and_endowment_management
-**Tags:** compliance, endowment, fund management, Donor Relations Manager
+### Billing & Revenue Cycle Analyst Patient Discharge Planning With Multi Department Clearance
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** inpatient_care_coordination
+**Tags:** Billing & Revenue Cycle Analyst, inpatient, security, usability
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Enable Billing & Revenue Cycle Analyst to execute patient discharge planning with multi-department clearance workflow steps within Inpatient Care Coordination operations.
+
+**Story:**
+As a Billing & Revenue Cycle Analyst, I want to execute patient discharge planning with multi-department clearance workflow steps, so that patient discharge planning with multi-department clearance outcomes are validated and auditable for Billing & Revenue Cycle Analyst.
+
+**Flow:**
+1. Open Inpatient Care Coordination workspace.
+2. Perform patient discharge planning with multi-department clearance with required validations.
+3. Validate outcome and confirm audit record.
+
+**Acceptance Criteria:**
+- Billing & Revenue Cycle Analyst request for patient discharge planning with multi-department clearance is validated before completion with error feedback on failure.
+- Only authorized roles can perform this action and unauthorized attempts return 403.
+- Action writes actor ID, UTC timestamp, and correlation ID to audit log.
+
+### Inpatient Ward Nurse Manager Handover Shift Change Structured Reporting System
+**Persona:** Inpatient Ward Nurse Manager
+**Journey:** inpatient_care_coordination
+**Tags:** Inpatient Care Coordination, Inpatient Ward Nurse Manager, handover shift change structured reporting system, hospital
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Enable Inpatient Ward Nurse Manager to complete handover shift change structured reporting system within Inpatient Care Coordination using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Inpatient Ward Nurse Manager, I want to perform handover shift change structured reporting system, so that Inpatient Care Coordination is completed accurately with audit traceability.
+
+**Flow:**
+1. Inpatient Ward Nurse Manager opens the Inpatient Care Coordination workspace.
+2. Inpatient Ward Nurse Manager reviews the required record, status, and integration response.
+3. Inpatient Ward Nurse Manager completes handover shift change structured reporting system and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Inpatient Ward Nurse Manager has permission, when handover shift change structured reporting system is opened, then only authorized records are visible.
+- Given handover shift change structured reporting system requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Inpatient Ward Nurse Manager submits the action, then the system blocks completion and shows validation errors.
+
+### Inpatient Ward Nurse Manager Medication Administration Recording With Barcode Verification
+**Persona:** Inpatient Ward Nurse Manager
+**Journey:** inpatient_care_coordination
+**Tags:** Inpatient Care Coordination, Inpatient Ward Nurse Manager, hospital, medication administration recording with barcode verification
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Enable Inpatient Ward Nurse Manager to complete medication administration recording with barcode verification within Inpatient Care Coordination using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Inpatient Ward Nurse Manager, I want to perform medication administration recording with barcode verification, so that Inpatient Care Coordination is completed accurately with audit traceability.
+
+**Flow:**
+1. Inpatient Ward Nurse Manager opens the Inpatient Care Coordination workspace.
+2. Inpatient Ward Nurse Manager reviews the required record, status, and integration response.
+3. Inpatient Ward Nurse Manager completes medication administration recording with barcode verification and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Inpatient Ward Nurse Manager has permission, when medication administration recording with barcode verification is opened, then only authorized records are visible.
+- Given medication administration recording with barcode verification requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Inpatient Ward Nurse Manager submits the action, then the system blocks completion and shows validation errors.
+
+
+## Journey: laboratory_information_diagnostics
+
+### Billing & Revenue Cycle Analyst Sample Barcode Tracking From Collection To Result Delivery
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** laboratory_information_diagnostics
+**Tags:** Billing & Revenue Cycle Analyst, laboratory, security, usability
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001
+
+**Objective:** Enable Billing & Revenue Cycle Analyst to execute sample barcode tracking from collection to result delivery workflow steps within Laboratory Information & Diagnostics operations.
+
+**Story:**
+As a Billing & Revenue Cycle Analyst, I want to execute sample barcode tracking from collection to result delivery workflow steps, so that sample barcode tracking from collection to result delivery outcomes are validated and auditable for Billing & Revenue Cycle Analyst.
+
+**Flow:**
+1. Open Laboratory Information & Diagnostics workspace.
+2. Perform sample barcode tracking from collection to result delivery with required validations.
+3. Validate outcome and confirm audit record.
+
+**Acceptance Criteria:**
+- Billing & Revenue Cycle Analyst request for sample barcode tracking from collection to result delivery is validated before completion with error feedback on failure.
+- Only authorized roles can perform this action and unauthorized attempts return 403.
+- Action writes actor ID, UTC timestamp, and correlation ID to audit log.
+
+### Billing & Revenue Cycle Analyst Tracks Care Order Progress
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** laboratory_information_diagnostics
+**Tags:** Billing & Revenue Cycle Analyst, patient engagement, usability
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001
+
+**Objective:** Allow patients to actively track the progress of their care orders, fostering engagement and timely completion of their care journey.
+
+**Story:**
+As a Billing & Revenue Cycle Analyst, I want to track a care order using detailed information, so that I can complete care process.
+
+**Flow:**
+1. Billing & Revenue Cycle Analyst logs into patient portal.
+2. Billing & Revenue Cycle Analyst selects active care order.
+3. Billing & Revenue Cycle Analyst views real-time status updates.
+
+**Acceptance Criteria:**
+- Billing & Revenue Cycle Analyst care order status updates are provided within 5 minutes of state change.
+- The tracking system displays clear progress indicators for each stage of the order.
+- Audit trail shows when status updates were generated and published to the patient.
+
+### Laboratory Diagnostics Supervisor Critical Lab Result Auto-Escalation To Treating Physician
+**Persona:** Laboratory Diagnostics Supervisor
+**Journey:** laboratory_information_diagnostics
+**Tags:** Laboratory Diagnostics Supervisor, Laboratory Information & Diagnostics, critical lab result auto-escalation to treating physician, hospital
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001
+
+**Objective:** Enable Laboratory Diagnostics Supervisor to complete critical lab result auto-escalation to treating physician within Laboratory Information & Diagnostics using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Laboratory Diagnostics Supervisor, I want to perform critical lab result auto-escalation to treating physician, so that Laboratory Information & Diagnostics is completed accurately with audit traceability.
+
+**Flow:**
+1. Laboratory Diagnostics Supervisor opens the Laboratory Information & Diagnostics workspace.
+2. Laboratory Diagnostics Supervisor reviews the required record, status, and integration response.
+3. Laboratory Diagnostics Supervisor completes critical lab result auto-escalation to treating physician and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Laboratory Diagnostics Supervisor has permission, when critical lab result auto-escalation to treating physician is opened, then only authorized records are visible.
+- Given critical lab result auto-escalation to treating physician requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Laboratory Diagnostics Supervisor submits the action, then the system blocks completion and shows validation errors.
+
+### Laboratory Diagnostics Supervisor Lab Escalates Critical Results
+**Persona:** Laboratory Diagnostics Supervisor
+**Journey:** laboratory_information_diagnostics
+**Tags:** Laboratory Diagnostics Supervisor, escalation, laboratory, real-time
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001
+
+**Objective:** Ensure critical lab results are immediately escalated to the treating physician for prompt patient care decisions.
+
+**Story:**
+As a Laboratory Diagnostics Supervisor, I want to execute automated test ordering with clinical indication validation workflow steps, so that automated test ordering with clinical indication validation is completed accurately within Laboratory Information & Diagnostics with full audit traceability.
+
+**Flow:**
+1. Lab system identifies a critical result.
+2. System automatically notifies the treating physician.
+3. Physician acknowledges receipt of critical result.
+
+**Acceptance Criteria:**
+- Critical result alerts are sent to the treating physician within 2 minutes of validation.
+- Only authorized lab personnel can mark results as critical.
+- All critical result escalations are logged with patient, result, and timestamp.
+
+### Laboratory Diagnostics Supervisor Quality Control Failure Detection For Lab Equipment Calibration
+**Persona:** Laboratory Diagnostics Supervisor
+**Journey:** laboratory_information_diagnostics
+**Tags:** Laboratory Diagnostics Supervisor, Laboratory Information & Diagnostics, hospital, quality control failure detection for lab equipment calibration
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001
+
+**Objective:** Enable Laboratory Diagnostics Supervisor to complete quality control failure detection for lab equipment calibration within Laboratory Information & Diagnostics using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Laboratory Diagnostics Supervisor, I want to perform quality control failure detection for lab equipment calibration, so that Laboratory Information & Diagnostics is completed accurately with audit traceability.
+
+**Flow:**
+1. Laboratory Diagnostics Supervisor opens the Laboratory Information & Diagnostics workspace.
+2. Laboratory Diagnostics Supervisor reviews the required record, status, and integration response.
+3. Laboratory Diagnostics Supervisor completes quality control failure detection for lab equipment calibration and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Laboratory Diagnostics Supervisor has permission, when quality control failure detection for lab equipment calibration is opened, then only authorized records are visible.
+- Given quality control failure detection for lab equipment calibration requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Laboratory Diagnostics Supervisor submits the action, then the system blocks completion and shows validation errors.
+
+
+## Journey: medical_records_data_governance
+
+### Billing & Revenue Cycle Analyst Updates Personal For Safety
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** medical_records_data_governance
+**Tags:** Billing & Revenue Cycle Analyst, data governance, usability
 **Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RETAIN-001
 
-**Objective:** Ensure responsible and compliant allocation of endowment funds to support strategic initiatives.
+**Objective:** Enable patients to maintain accurate personal and medical data for improved care safety and record integrity.
 
 **Story:**
-As a Donor Relations Manager, I want to manage how endowment funds are utilized, so that funds are allocated according to donor intent and organizational needs.
+As a Billing & Revenue Cycle Analyst, I want to update my personal and medical information, so that my safety during care is enhanced.
 
 **Flow:**
-1. Review endowment fund status and available balance.
-2. Propose utilization plans aligned with fund restrictions.
-3. Obtain approval for fund allocation and disbursement.
+1. Billing & Revenue Cycle Analyst accesses profile update screen.
+2. Billing & Revenue Cycle Analyst enters and validates new information.
+3. System saves updated patient profile.
 
 **Acceptance Criteria:**
-- Fund utilization proposals validated against endowment restrictions and organizational policies.
-- Approved allocations marked with status change to 'Allocated' and timestamp.
-- Audit log entry created for fund allocation approval with user ID, fund ID, and UTC timestamp.
+- Patient's updated demographic fields are validated for correct format before saving.
+- Changes to patient profile are recorded in an audit log with actor and timestamp.
+- System confirms profile update completion with a success message to the patient.
 
-### Donor Relations Manager Manages Naming Rights For Wards
-**Persona:** Donor Relations Manager
-**Journey:** donation_and_endowment_management
-**Tags:** donor recognition, naming rights, philanthropy, Donor Relations Manager
-**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-RETAIN-001
-
-**Objective:** Formalize and track recognition agreements for significant philanthropic contributions.
-
-**Story:**
-As a Donor Relations Manager, I want to manage dedicated ward naming rights for major donors, so that their contributions are recognized and future engagement is encouraged.
-
-**Flow:**
-1. Identify eligible wards for naming rights.
-2. Negotiate and document naming rights agreements.
-3. Update ward information with donor recognition details.
-
-**Acceptance Criteria:**
-- Naming rights agreements validated for legal compliance and donor intent.
-- Ward record status updated to 'Named' with donor details and effective date.
-- Audit log entry created for naming rights management with user ID, ward ID, and UTC timestamp.
-
-### Donor Relations Manager Tracks Private Donor Contributions
-**Persona:** Donor Relations Manager
-**Journey:** donation_and_endowment_management
-**Tags:** donor tracking, fundraising, relationship management, Donor Relations Manager
-**Linked NFRs:** NFR-AUD-001
-
-**Objective:** Maintain accurate donor records and engagement history for effective philanthropic development.
-
-**Story:**
-As a Donor Relations Manager, I want to track contributions from private donors, so that I can manage relationships and acknowledge their generosity effectively.
-
-**Flow:**
-1. Record new private donor information.
-2. Log all incoming donations and pledges.
-3. Update donor contact and engagement history.
-
-**Acceptance Criteria:**
-- Donor information validated for completeness and accuracy before saving to system.
-- Donation records associated with correct donor ID and timestamped upon entry.
-- Audit log entry created for donor record update with user ID, donor ID, and UTC timestamp.
-
-### Patient Experience Advocate Dedicated Ward Naming Rights Management
-**Persona:** Patient Experience Advocate
-**Journey:** donation_and_endowment_management
-**Tags:** persona_coverage, hospital
-**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-RETAIN-001
-
-**Objective:** Ensure Patient Experience Advocate has explicit coverage for dedicated ward naming rights management.
-
-**Story:**
-As a Patient Experience Advocate, I want to complete dedicated ward naming rights management, so that my responsibility is represented with traceable accountability.
-
-**Flow:**
-1. Patient Experience Advocate Experience Advocate opens the relevant Donation and Endowment Management work queue.
-2. Patient Experience Advocate Experience Advocate reviews the required record, validation status, and audit context.
-3. Patient Experience Advocate Experience Advocate completes the action and the system records timestamped traceability.
-
-**Acceptance Criteria:**
-- Given Patient Experience Advocate has permission, when dedicated ward naming rights management is opened, then only authorized records are visible.
-- Given the action is submitted, when validation passes, then the system saves actor ID, timestamp, and correlation ID.
-- Given required data is missing, when submission is attempted, then the system blocks completion and shows validation errors.
-
-
-## Journey: epidemiology_and_infection_control
-
-### Epidemiologist Detects Outbreak Clusters
-**Persona:** Epidemiologist
-**Journey:** epidemiology_and_infection_control
-**Tags:** cluster analysis, outbreak detection, surveillance, Epidemiologist
+### Emergency Department Lead Physician Doctor Views For Care Quality
+**Persona:** Emergency Department Lead Physician
+**Journey:** medical_records_data_governance
+**Tags:** Emergency Department Lead Physician, data governance, usability
 **Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RETAIN-001
 
-**Objective:** Identify and investigate disease patterns indicative of potential outbreaks for rapid public health response.
+**Objective:** Enable physicians to access comprehensive patient records to enhance diagnostic accuracy and treatment planning.
 
 **Story:**
-As a Epidemiologist, I want to execute outbreak cluster detection workflow steps, so that outbreak cluster detection is completed accurately within Epidemiology and Infection Control with full audit traceability.
+As a Emergency Department Lead Physician, I want to view medical records, so that patient care quality is improved.
 
 **Flow:**
-1. Analyze patient data for unusual disease aggregation.
-2. Flag potential outbreak clusters for further review.
-3. Initiate preliminary investigation of flagged clusters.
+1. Emergency Department Lead Physician searches for patient record.
+2. System retrieves and displays patient chart.
+3. Emergency Department Lead Physician reviews relevant medical history.
 
 **Acceptance Criteria:**
-- Cluster detection algorithms validated for accuracy and sensitivity to minimize false positives.
-- Potential clusters marked with status change to 'Investigating' and assigned to an epidemiologist.
-- Audit log entry created for cluster detection and flagging with user ID and UTC timestamp.
+- Only authorized physicians can access patient medical records through RBAC.
+- Emergency Department Lead Physician record retrieval is completed within 5 seconds under P95 load.
+- All record access events are logged with user ID, patient ID, and timestamp.
 
-### Epidemiologist Reports Notifiable Diseases
-**Persona:** Epidemiologist
-**Journey:** epidemiology_and_infection_control
-**Tags:** compliance, disease reporting, public health, Epidemiologist
-**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-PERF-001, NFR-RBAC-001, NFR-RETAIN-001
+### Inpatient Ward Nurse Manager Updates Accurately
+**Persona:** Inpatient Ward Nurse Manager
+**Journey:** medical_records_data_governance
+**Tags:** Inpatient Ward Nurse Manager, data governance, reliability
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RETAIN-001
 
-**Objective:** Ensure compliance with public health reporting mandates for communicable diseases.
+**Objective:** Ensure nurses can accurately update patient data to maintain high-quality care and accurate medical records.
 
 **Story:**
-As a Epidemiologist, I want to execute notifiable disease reporting workflow steps, so that notifiable disease reporting is completed accurately within Epidemiology and Infection Control with full audit traceability.
+As a Inpatient Ward Nurse Manager, I want to update patient information accurately, so that patient care quality is improved.
 
 **Flow:**
-1. Identify a confirmed case of a notifiable disease.
-2. Compile required patient and case details for reporting.
-3. Submit report to the designated public health agency.
+1. Inpatient Ward Nurse Manager accesses patient record.
+2. Inpatient Ward Nurse Manager inputs updated clinical data.
+3. System saves updated patient record.
 
 **Acceptance Criteria:**
-- Disease reports validated against reporting requirements before submission, with error messages.
-- Report status changes to 'Submitted' with timestamp and recipient agency recorded.
-- Audit log entry created for disease report submission with user ID and UTC timestamp.
+- All mandatory patient data fields are validated prior to saving the update.
+- Only authorized nursing staff can modify critical patient clinical data fields.
+- Inpatient Ward Nurse Manager record status is updated to 'Modified' with actor and timestamp upon successful save.
 
-### Waste Management Supervisor Logs Sterilization Cycles
-**Persona:** Waste Management Supervisor
-**Journey:** epidemiology_and_infection_control
-**Tags:** compliance, medical waste, sterilization, Waste Management Supervisor
+### Medical Records & Data Governance Officer Centralized Ehr Data Synchronization Across Hospital Network
+**Persona:** Medical Records & Data Governance Officer
+**Journey:** medical_records_data_governance
+**Tags:** Medical Records & Data Governance, Medical Records & Data Governance Officer, centralized EHR data synchronization across hospital network, hospital
 **Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-RETAIN-001
 
-**Objective:** Document and verify sterilization processes for medical waste to meet safety and regulatory standards.
+**Objective:** Enable Medical Records & Data Governance Officer to complete centralized EHR data synchronization across hospital network within Medical Records & Data Governance using validation, role-based access, and integration traceability.
 
 **Story:**
-As a Waste Management Supervisor, I want to log sterilization cycles for medical waste, so that compliance with disposal regulations is maintained and safety is ensured.
+As a Medical Records & Data Governance Officer, I want to perform centralized EHR data synchronization across hospital network, so that Medical Records & Data Governance is completed accurately with audit traceability.
 
 **Flow:**
-1. Record details of each sterilization cycle.
-2. Input temperature, time, and pressure readings.
-3. Confirm cycle completion and log for audit.
+1. Medical Records & Data Governance Officer opens the Medical Records & Data Governance workspace.
+2. Medical Records & Data Governance Officer reviews the required record, status, and integration response.
+3. Medical Records & Data Governance Officer completes centralized EHR data synchronization across hospital network and the system records actor ID, timestamp, and correlation ID.
 
 **Acceptance Criteria:**
-- Sterilization cycle parameters validated against defined safety thresholds before logging.
-- Logged cycle status changes to 'Completed' with timestamp and supervisor verification.
-- Audit log entry created for sterilization cycle logging with user ID and UTC timestamp.
+- Given Medical Records & Data Governance Officer has permission, when centralized EHR data synchronization across hospital network is opened, then only authorized records are visible.
+- Given centralized EHR data synchronization across hospital network requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Medical Records & Data Governance Officer submits the action, then the system blocks completion and shows validation errors.
+
+### Medical Records & Data Governance Officer Role-Based Access Control For Sensitive Patient Records
+**Persona:** Medical Records & Data Governance Officer
+**Journey:** medical_records_data_governance
+**Tags:** Medical Records & Data Governance, Medical Records & Data Governance Officer, hospital, role-based access control for sensitive patient records
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-RETAIN-001, NFR-SECAPI-001
+
+**Objective:** Enable Medical Records & Data Governance Officer to complete role-based access control for sensitive patient records within Medical Records & Data Governance using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Medical Records & Data Governance Officer, I want to perform role-based access control for sensitive patient records, so that Medical Records & Data Governance is completed accurately with audit traceability.
+
+**Flow:**
+1. Medical Records & Data Governance Officer opens the Medical Records & Data Governance workspace.
+2. Medical Records & Data Governance Officer reviews the required record, status, and integration response.
+3. Medical Records & Data Governance Officer completes role-based access control for sensitive patient records and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Medical Records & Data Governance Officer has permission, when role-based access control for sensitive patient records is opened, then only authorized records are visible.
+- Given role-based access control for sensitive patient records requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Medical Records & Data Governance Officer submits the action, then the system blocks completion and shows validation errors.
 
 
-## Journey: legal_and_risk_governance
+## Journey: patient_experience_engagement
 
-### Hospital Legal Counsel Documents Malpractice Claims
-**Persona:** Hospital Legal Counsel
-**Journey:** legal_and_risk_governance
-**Tags:** claims management, legal documentation, malpractice, Hospital Legal Counsel
+### Billing & Revenue Cycle Analyst Updates For Improved Care
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** patient_experience_engagement
+**Tags:** Billing & Revenue Cycle Analyst, patient engagement, scalability, usability
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Empower patients to provide updated information, thereby improving the accuracy and effectiveness of their care delivery.
+
+**Story:**
+As a Billing & Revenue Cycle Analyst, I want to update information, so that my patient care is improved.
+
+**Flow:**
+1. Billing & Revenue Cycle Analyst logs into patient portal.
+2. Billing & Revenue Cycle Analyst navigates to information update section.
+3. Billing & Revenue Cycle Analyst submits updated details.
+
+**Acceptance Criteria:**
+- Billing & Revenue Cycle Analyst input fields are validated for required data before submission.
+- Submitted patient information is flagged for review if unusual patterns are detected.
+- System confirms information submission with a timestamp and reference ID.
+- The system must support handling 1000 concurrent patient updates without exceeding P95 response times of 2 seconds, and all updates are logged with actor and timestamp.
+
+### Patient Experience Coordinator Manages Communication Assistant
+**Persona:** Patient Experience Coordinator
+**Journey:** patient_experience_engagement
+**Tags:** Patient Experience Coordinator, chatbot, communication, patient experience
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Enhance patient engagement and reduce communication barriers by providing a multilingual chatbot assistant.
+
+**Story:**
+As a Patient Experience Coordinator, I want to execute digital appointment booking with queue estimation system workflow steps, so that digital appointment booking with queue estimation system is completed accurately within Patient Experience & Engagement with full audit traceability.
+
+**Flow:**
+1. Patient Experience Coordinator Experience Coordinator initiates chat with assistant.
+2. Chatbot processes patient query in selected language.
+3. Chatbot provides relevant information or directs query.
+
+**Acceptance Criteria:**
+- Chatbot responses are provided in selected language with accuracy within 98%.
+- Only authorized coordinators can manage chatbot's knowledge base and responses.
+- Chatbot interaction logs are stored with user ID, language, and timestamp.
+- The chatbot must process patient queries in the selected language and respond with at least 98% accuracy within 5 seconds, with all interactions logged by user ID and timestamp.
+
+### Patient Experience Coordinator Multilingual Patient Communication Assistant Chatbot
+**Persona:** Patient Experience Coordinator
+**Journey:** patient_experience_engagement
+**Tags:** Patient Experience & Engagement, Patient Experience Coordinator, hospital, multilingual patient communication assistant chatbot
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Enable Patient Experience Coordinator to complete multilingual patient communication assistant chatbot within Patient Experience & Engagement using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Patient Experience Coordinator, I want to perform multilingual patient communication assistant chatbot, so that Patient Experience & Engagement is completed accurately with audit traceability.
+
+**Flow:**
+1. Patient Experience Coordinator Experience Coordinator opens the Patient Experience & Engagement workspace.
+2. Patient Experience Coordinator Experience Coordinator reviews the required record, status, and integration response.
+3. Patient Experience Coordinator Experience Coordinator completes multilingual patient communication assistant chatbot and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Patient Experience Coordinator has permission, when multilingual patient communication assistant chatbot is opened, then only authorized records are visible.
+- Given multilingual patient communication assistant chatbot requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Patient Experience Coordinator submits the action, then the system blocks completion and shows validation errors.
+
+### Patient Experience Coordinator Patient Feedback Capture Post Consultation And Discharge
+**Persona:** Patient Experience Coordinator
+**Journey:** patient_experience_engagement
+**Tags:** Patient Experience & Engagement, Patient Experience Coordinator, hospital, patient feedback capture post consultation and discharge
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-SECAPI-001
+
+**Objective:** Enable Patient Experience Coordinator to complete patient feedback capture post consultation and discharge within Patient Experience & Engagement using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Patient Experience Coordinator, I want to perform patient feedback capture post consultation and discharge, so that Patient Experience & Engagement is completed accurately with audit traceability.
+
+**Flow:**
+1. Patient Experience Coordinator Experience Coordinator opens the Patient Experience & Engagement workspace.
+2. Patient Experience Coordinator Experience Coordinator reviews the required record, status, and integration response.
+3. Patient Experience Coordinator Experience Coordinator completes patient feedback capture post consultation and discharge and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Patient Experience Coordinator has permission, when patient feedback capture post consultation and discharge is opened, then only authorized records are visible.
+- Given patient feedback capture post consultation and discharge requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Patient Experience Coordinator submits the action, then the system blocks completion and shows validation errors.
+
+
+## Journey: pharmacy_medication_governance
+
+### Pharmacy Operations Manager Electronic Prescription Verification With Dosage Safety Checks
+**Persona:** Pharmacy Operations Manager
+**Journey:** pharmacy_medication_governance
+**Tags:** Pharmacy & Medication Governance, Pharmacy Operations Manager, electronic prescription verification with dosage safety checks, hospital
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001
+
+**Objective:** Enable Pharmacy Operations Manager to complete electronic prescription verification with dosage safety checks within Pharmacy & Medication Governance using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Pharmacy Operations Manager, I want to perform electronic prescription verification with dosage safety checks, so that Pharmacy & Medication Governance is completed accurately with audit traceability.
+
+**Flow:**
+1. Pharmacy Operations Manager opens the Pharmacy & Medication Governance workspace.
+2. Pharmacy Operations Manager reviews the required record, status, and integration response.
+3. Pharmacy Operations Manager completes electronic prescription verification with dosage safety checks and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Pharmacy Operations Manager has permission, when electronic prescription verification with dosage safety checks is opened, then only authorized records are visible.
+- Given electronic prescription verification with dosage safety checks requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Pharmacy Operations Manager submits the action, then the system blocks completion and shows validation errors.
+
+### Pharmacy Operations Manager Stock Level Prediction And Automated Procurement Triggers
+**Persona:** Pharmacy Operations Manager
+**Journey:** pharmacy_medication_governance
+**Tags:** Pharmacy & Medication Governance, Pharmacy Operations Manager, hospital, stock level prediction and automated procurement triggers
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001
+
+**Objective:** Enable Pharmacy Operations Manager to complete stock level prediction and automated procurement triggers within Pharmacy & Medication Governance using validation, role-based access, and integration traceability.
+
+**Story:**
+As a Pharmacy Operations Manager, I want to perform stock level prediction and automated procurement triggers, so that Pharmacy & Medication Governance is completed accurately with audit traceability.
+
+**Flow:**
+1. Pharmacy Operations Manager opens the Pharmacy & Medication Governance workspace.
+2. Pharmacy Operations Manager reviews the required record, status, and integration response.
+3. Pharmacy Operations Manager completes stock level prediction and automated procurement triggers and the system records actor ID, timestamp, and correlation ID.
+
+**Acceptance Criteria:**
+- Given Pharmacy Operations Manager has permission, when stock level prediction and automated procurement triggers is opened, then only authorized records are visible.
+- Given stock level prediction and automated procurement triggers requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Pharmacy Operations Manager submits the action, then the system blocks completion and shows validation errors.
+
+### Pharmacy Operations Manager Verifies Electronic Prescriptions
+**Persona:** Pharmacy Operations Manager
+**Journey:** pharmacy_medication_governance
+**Tags:** Pharmacy Operations Manager, medication governance, pharmacy, safety
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001
+
+**Objective:** Prevent medication errors by ensuring electronic prescriptions undergo rigorous verification, including dosage safety checks.
+
+**Story:**
+As a Pharmacy Operations Manager, I want to execute controlled drug dispensing audit trail with biometric access workflow steps, so that controlled drug dispensing audit trail with biometric access is completed accurately within Pharmacy & Medication Governance with full audit traceability.
+
+**Flow:**
+1. Electronic prescription is received by pharmacy.
+2. System performs automated dosage and safety checks.
+3. Pharmacist reviews validated prescription before dispensing.
+
+**Acceptance Criteria:**
+- Dosage safety checks include validation against patient history and drug interactions within 5 seconds.
+- Only authorized pharmacists can override or approve electronic prescriptions.
+- All prescription verification events and outcomes are logged with timestamp and actor.
+
+
+## Journey: radiology_imaging_workflow
+
+### Billing & Revenue Cycle Analyst Radiology Order Prioritization Based On Clinical Urgency
+**Persona:** Billing & Revenue Cycle Analyst
+**Journey:** radiology_imaging_workflow
+**Tags:** Billing & Revenue Cycle Analyst, radiology, security, usability
 **Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-RETAIN-001
 
-**Objective:** Create and manage a complete, accurate, and auditable record for all malpractice claims.
+**Objective:** Enable Billing & Revenue Cycle Analyst to execute radiology order prioritization based on clinical urgency workflow steps within Radiology & Imaging Workflow operations.
 
 **Story:**
-As a Hospital Legal Counsel, I want to document all aspects of malpractice claims, so that comprehensive records are maintained for defense and legal proceedings.
+As a Billing & Revenue Cycle Analyst, I want to execute radiology order prioritization based on clinical urgency workflow steps, so that radiology order prioritization based on clinical urgency outcomes are validated and auditable for Billing & Revenue Cycle Analyst.
 
 **Flow:**
-1. Initiate documentation for a new malpractice claim.
-2. Attach all relevant evidence, statements, and legal documents.
-3. Track claim status and deadlines for legal actions.
+1. Open Radiology & Imaging Workflow workspace.
+2. Perform radiology order prioritization based on clinical urgency with required validations.
+3. Validate outcome and confirm audit record.
 
 **Acceptance Criteria:**
-- Malpractice claim documentation validated for adherence to legal record-keeping standards.
-- Claim status updated to 'Under Review' with timestamp and assigned legal team.
-- Audit log entry created for claim documentation with user ID and UTC timestamp.
+- Billing & Revenue Cycle Analyst request for radiology order prioritization based on clinical urgency is validated before completion with error feedback on failure.
+- Only authorized roles can perform this action and unauthorized attempts return 403.
+- Action writes actor ID, UTC timestamp, and correlation ID to audit log.
 
-### Hospital Legal Counsel Files Incident Reports
-**Persona:** Hospital Legal Counsel
-**Journey:** legal_and_risk_governance
-**Tags:** incident reporting, legal, risk management, Hospital Legal Counsel
-**Linked NFRs:** NFR-AUD-001, NFR-PERF-001
-
-**Objective:** Ensure all incidents are systematically recorded to facilitate legal assessment and risk mitigation.
-
-**Story:**
-As a Hospital Legal Counsel, I want to file incident reports electronically, so that all legal and risk-related events are documented for review and action.
-
-**Flow:**
-1. Initiate a new incident report.
-2. Complete incident details, including root cause and impact.
-3. Submit report for review and archival.
-
-**Acceptance Criteria:**
-- Incident report submission blocked if mandatory fields are incomplete, with inline error messages.
-- Submitted incident report status changes to 'Filed' with submission timestamp and unique ID.
-- Audit log entry created for incident report filing with user ID and UTC timestamp.
-
-### Hospital Legal Counsel Tags Medico Legal Cases
-**Persona:** Hospital Legal Counsel
-**Journey:** legal_and_risk_governance
-**Tags:** case tagging, classification, medico-legal, Hospital Legal Counsel
-
-**Objective:** Systematically classify cases to streamline legal research, reporting, and case management.
-
-**Story:**
-As a Hospital Legal Counsel, I want to tag medico-legal cases, so that they can be easily categorized and retrieved for specific legal reviews.
-
-**Flow:**
-1. Select a medico-legal case for categorization.
-2. Apply relevant tags based on case type and legal area.
-3. Save tags for future search and reporting.
-
-**Acceptance Criteria:**
-- Case tagging validated against predefined tag schema to ensure consistency.
-- Tagged case information updated with selected tags and timestamp.
-- Audit log entry created for case tagging with user ID and UTC timestamp.
-
-### QA Specialist Incident Report Filing
-**Persona:** QA Specialist
-**Journey:** legal_and_risk_governance
-**Tags:** persona_coverage, hospital
-
-**Objective:** Ensure QA Specialist has explicit coverage for incident report filing.
-
-**Story:**
-As a QA Specialist, I want to complete incident report filing, so that my responsibility is represented with traceable accountability.
-
-**Flow:**
-1. QA Specialist opens the relevant Legal and Risk Governance work queue.
-2. QA Specialist reviews the required record, validation status, and audit context.
-3. QA Specialist completes the action and the system records timestamped traceability.
-
-**Acceptance Criteria:**
-- Given QA Specialist has permission, when incident report filing is opened, then only authorized records are visible.
-- Given the action is submitted, when validation passes, then the system saves actor ID, timestamp, and correlation ID.
-- Given required data is missing, when submission is attempted, then the system blocks completion and shows validation errors.
-
-
-## Journey: nutrition_and_dietary_management
-
-### Dietician Calculates Nasogastric Feed Regimens
-**Persona:** Dietician
-**Journey:** nutrition_and_dietary_management
-**Tags:** critical care, nasogastric feed, nutrition support, Dietician
-**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-RETAIN-001
-
-**Objective:** Ensure accurate and safe administration of specialized nutritional support for critically ill patients.
-
-**Story:**
-As a Dietician, I want to calculate precise nasogastric feed regimens, so that patients receive appropriate nutrition and hydration safely.
-
-**Flow:**
-1. Assess patient's caloric and fluid needs.
-2. Select appropriate feed formula and delivery method.
-3. Calculate feed rate and volume for administration.
-
-**Acceptance Criteria:**
-- NG feed calculations validated against patient's metabolic needs and formula guidelines.
-- Calculated feed regimen marked as 'Finalized' with timestamp and responsible Dietician.
-- Audit log entry created for NG feed calculation with user ID and UTC timestamp.
-
-### Dietician Manages Allergen Safe Kitchen Orders
-**Persona:** Dietician
-**Journey:** nutrition_and_dietary_management
-**Tags:** allergy, food safety, kitchen operations, Dietician
-**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-RETAIN-001
-
-**Objective:** Prevent adverse allergic reactions by ensuring strict adherence to allergen protocols in food preparation.
-
-**Story:**
-As a Dietician, I want to execute allergen-safe kitchen orders workflow steps, so that patients with allergies receive food that is safe for consumption.
-
-**Flow:**
-1. Receive dietary orders flagged with specific allergens.
-2. Communicate allergen information clearly to kitchen staff.
-3. Verify allergen protocols are followed during preparation.
-
-**Acceptance Criteria:**
-- Allergen information validated against patient's allergy profile before order transmission.
-- Kitchen order status updated to 'Allergen-Alert' with flag for special handling.
-- Audit log entry created for allergen order management with user ID and UTC timestamp.
-
-### Dietician Patient Meal Plan Creation
-**Persona:** Dietician
-**Journey:** nutrition_and_dietary_management
-**Tags:** Dietician, Nutrition and Dietary Management, patient meal plan creation, hospital
+### Radiology & Imaging Coordinator Dicom Image Storage And Retrieval Via Pacs System
+**Persona:** Radiology & Imaging Coordinator
+**Journey:** radiology_imaging_workflow
+**Tags:** DICOM image storage and retrieval via PACS system, Radiology & Imaging Coordinator, Radiology & Imaging Workflow, hospital
 **Linked NFRs:** NFR-AUD-001, NFR-RBAC-001
 
-**Objective:** Enable Dietician to complete patient meal plan creation within Nutrition and Dietary Management using validation, role-based access, and integration traceability.
+**Objective:** Enable Radiology & Imaging Coordinator to complete DICOM image storage and retrieval via PACS system within Radiology & Imaging Workflow using validation, role-based access, and integration traceability.
 
 **Story:**
-As a Dietician, I want to perform patient meal plan creation, so that Nutrition and Dietary Management is completed accurately with audit traceability.
+As a Radiology & Imaging Coordinator, I want to perform DICOM image storage and retrieval via PACS system, so that Radiology & Imaging Workflow is completed accurately with audit traceability.
 
 **Flow:**
-1. Dietician opens the Nutrition and Dietary Management workspace.
-2. Dietician reviews the required record, status, and integration response.
-3. Dietician completes patient meal plan creation and the system records actor ID, timestamp, and correlation ID.
+1. Radiology & Imaging Coordinator opens the Radiology & Imaging Workflow workspace.
+2. Radiology & Imaging Coordinator reviews the required record, status, and integration response.
+3. Radiology & Imaging Coordinator completes DICOM image storage and retrieval via PACS system and the system records actor ID, timestamp, and correlation ID.
 
 **Acceptance Criteria:**
-- Given Dietician has permission, when patient meal plan creation is opened, then only authorized records are visible.
-- Given patient meal plan creation requires external verification, when the action is submitted, then the system records the integration request and response status.
-- Given required information is missing, when Dietician submits the action, then the system blocks completion and shows validation errors.
+- Given Radiology & Imaging Coordinator has permission, when DICOM image storage and retrieval via PACS system is opened, then only authorized records are visible.
+- Given DICOM image storage and retrieval via PACS system requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Radiology & Imaging Coordinator submits the action, then the system blocks completion and shows validation errors.
 
+### Radiology & Imaging Coordinator Manages Imaging Anomaly Detection
+**Persona:** Radiology & Imaging Coordinator
+**Journey:** radiology_imaging_workflow
+**Tags:** AI, Radiology & Imaging Coordinator, diagnostics, radiology
+**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RETAIN-001
 
-## Journey: physical_and_mental_rehabilitation
-
-### Mental Health Counselor Logs Psychological Assessments
-**Persona:** Mental Health Counselor
-**Journey:** physical_and_mental_rehabilitation
-**Tags:** counseling, mental health, psychological assessment, Mental Health Counselor
-**Linked NFRs:** NFR-AUD-001, NFR-CONF-001, NFR-RBAC-001, NFR-RETAIN-001
-
-**Objective:** Maintain a comprehensive record of patient psychological evaluations and treatment interventions.
+**Objective:** Enhance diagnostic accuracy and speed by leveraging AI for automated anomaly detection in radiology imaging scans.
 
 **Story:**
-As a Mental Health Counselor, I want to log psychological assessments for patients, so that their mental health status and treatment progress are accurately documented.
+As a Radiology & Imaging Coordinator, I want to execute ai-assisted anomaly detection in imaging scans workflow steps, so that ai-assisted anomaly detection in imaging scans is completed accurately within Radiology & Imaging Workflow with full audit traceability.
 
 **Flow:**
-1. Administer standard psychological assessment tools.
-2. Record assessment findings and patient responses.
-3. Document interpretation and treatment recommendations.
+1. Radiology scan is completed and uploaded.
+2. AI analyzes scan for anomalies.
+3. Radiologist reviews AI findings and report.
 
 **Acceptance Criteria:**
-- Psychological assessment entries validated for completeness and adherence to diagnostic criteria.
-- Assessment record status changes to 'Completed' with timestamp and counselor ID.
-- Audit log entry created for assessment logging with user ID and UTC timestamp.
+- AI anomaly detection runs automatically and provides results within 15 minutes.
+- Only authorized radiologists can review and act on AI anomaly reports.
+- AI analysis events and radiologist review actions are logged with timestamp.
 
-### Physiotherapist Long-Term Rehab Scheduling
-**Persona:** Physiotherapist
-**Journey:** physical_and_mental_rehabilitation
-**Tags:** Physiotherapist, Physical and Mental Rehabilitation, long-term rehab scheduling, hospital
+### Radiology & Imaging Coordinator Radiologist Reporting And Second Opinion Routing System
+**Persona:** Radiology & Imaging Coordinator
+**Journey:** radiology_imaging_workflow
+**Tags:** Radiology & Imaging Coordinator, Radiology & Imaging Workflow, hospital, radiologist reporting and second opinion routing system
 **Linked NFRs:** NFR-AUD-001, NFR-RBAC-001
 
-**Objective:** Enable Physiotherapist to complete long-term rehab scheduling within Physical and Mental Rehabilitation using validation, role-based access, and integration traceability.
+**Objective:** Enable Radiology & Imaging Coordinator to complete radiologist reporting and second opinion routing system within Radiology & Imaging Workflow using validation, role-based access, and integration traceability.
 
 **Story:**
-As a Physiotherapist, I want to perform long-term rehab scheduling, so that Physical and Mental Rehabilitation is completed accurately with audit traceability.
+As a Radiology & Imaging Coordinator, I want to perform radiologist reporting and second opinion routing system, so that Radiology & Imaging Workflow is completed accurately with audit traceability.
 
 **Flow:**
-1. Physiotherapist opens the Physical and Mental Rehabilitation workspace.
-2. Physiotherapist reviews the required record, status, and integration response.
-3. Physiotherapist completes long-term rehab scheduling and the system records actor ID, timestamp, and correlation ID.
+1. Radiology & Imaging Coordinator opens the Radiology & Imaging Workflow workspace.
+2. Radiology & Imaging Coordinator reviews the required record, status, and integration response.
+3. Radiology & Imaging Coordinator completes radiologist reporting and second opinion routing system and the system records actor ID, timestamp, and correlation ID.
 
 **Acceptance Criteria:**
-- Given Physiotherapist has permission, when long-term rehab scheduling is opened, then only authorized records are visible.
-- Given long-term rehab scheduling requires external verification, when the action is submitted, then the system records the integration request and response status.
-- Given required information is missing, when Physiotherapist submits the action, then the system blocks completion and shows validation errors.
-
-### Physiotherapist Mobility Goal Tracking
-**Persona:** Physiotherapist
-**Journey:** physical_and_mental_rehabilitation
-**Tags:** Physiotherapist, Physical and Mental Rehabilitation, mobility goal tracking, hospital
-**Linked NFRs:** NFR-AUD-001, NFR-RBAC-001
-
-**Objective:** Enable Physiotherapist to complete mobility goal tracking within Physical and Mental Rehabilitation using validation, role-based access, and integration traceability.
-
-**Story:**
-As a Physiotherapist, I want to perform mobility goal tracking, so that Physical and Mental Rehabilitation is completed accurately with audit traceability.
-
-**Flow:**
-1. Physiotherapist opens the Physical and Mental Rehabilitation workspace.
-2. Physiotherapist reviews the required record, status, and integration response.
-3. Physiotherapist completes mobility goal tracking and the system records actor ID, timestamp, and correlation ID.
-
-**Acceptance Criteria:**
-- Given Physiotherapist has permission, when mobility goal tracking is opened, then only authorized records are visible.
-- Given mobility goal tracking requires external verification, when the action is submitted, then the system records the integration request and response status.
-- Given required information is missing, when Physiotherapist submits the action, then the system blocks completion and shows validation errors.
+- Given Radiology & Imaging Coordinator has permission, when radiologist reporting and second opinion routing system is opened, then only authorized records are visible.
+- Given radiologist reporting and second opinion routing system requires external verification, when the action is submitted, then the system records the integration request and response status.
+- Given required information is missing, when Radiology & Imaging Coordinator submits the action, then the system blocks completion and shows validation errors.
 
 
 # Non-Functional Requirements
 
-## Dietician Creates Patient Meal Plans
+## Hospital Operations Administrator Admin Manages Maintenance Alerts
+**Category:** availability
+
+**Statement:**
+The system shall monitor availability of critical services and alert on downtime exceeding configured thresholds.
+
+## Hospital Operations Administrator Admin Manages Or Scheduling
+**Category:** availability
+
+**Statement:**
+The system shall monitor availability of critical services and alert on downtime exceeding configured thresholds.
+
+## Hospital Operations Administrator Admin Tracks Assets
+**Category:** availability
+
+**Statement:**
+The system shall monitor availability of critical services and alert on downtime exceeding configured thresholds.
+
+## Emergency Department Lead Physician Ed Monitors Clinical Deterioration
 **Category:** reliability
 
 **Statement:**
 The system shall enforce non-functional controls with measurable thresholds for reliability, monitoring, and operational resilience.
 
-## Medical Bio-Engineer Schedules Preventive Maintenance
+## Inpatient Ward Nurse Manager Views For Safety
 **Category:** reliability
 
 **Statement:**
 The system shall enforce non-functional controls with measurable thresholds for reliability, monitoring, and operational resilience.
 
-## Medical Bio-Engineer Tracks Ventilator Telemetry
+## Inpatient Ward Nurse Manager Views For Safety Maintenance
 **Category:** reliability
 
 **Statement:**
 The system shall enforce non-functional controls with measurable thresholds for reliability, monitoring, and operational resilience.
 
-## Physiotherapist Schedules Long Term Rehabilitation
+## Patient Experience Coordinator Manages Appointment Booking
 **Category:** reliability
 
 **Statement:**
 The system shall enforce non-functional controls with measurable thresholds for reliability, monitoring, and operational resilience.
 
-## Physiotherapist Tracks Mobility Goals
+## Radiology & Imaging Coordinator Manages Image Storage
 **Category:** reliability
 
 **Statement:**

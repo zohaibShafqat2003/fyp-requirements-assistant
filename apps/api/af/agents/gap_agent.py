@@ -15,6 +15,7 @@ import af.runtime as af_runtime
 from maf.agents.gap_agent import _sorted_gaps, _make_story_for_gap
 from maf.agents._schema_guard import canonicalize_stories
 from maf.agents.normalize_guard import resolve_persona_to_canonical
+from maf.agents.persona_confidence import decide_persona_for_flow, persona_repair_payload
 
 from .base import AgentResult, BaseAFAgent, af_mock_mode, run_with_schema, stable_json
 
@@ -555,6 +556,7 @@ async def run_gap_agent_af(
     def _canonicalize_action_personas(raw_actions: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int, int]:
         """Canonicalize persona in add_story/update_story gap actions."""
         _domain = str((domain_pack or {}).get("domain") or "")
+        _story_index = {str(s.get("id") or ""): dict(s) for s in list(_stories_d or []) if str(s.get("id") or "")}
         out: list[dict[str, Any]] = []
         mapped_count = 0
         dropped_count = 0
@@ -565,6 +567,15 @@ async def run_gap_agent_af(
             if op == "add_story" and isinstance(a.get("story"), dict):
                 story = dict(a["story"])
                 raw_persona = str(story.get("persona") or "").strip()
+                refs = [str(x).strip() for x in list(story.get("selected_flow_refs") or []) if str(x).strip()]
+                flow_hint = refs[0] if refs else str(story.get("title") or story.get("journey") or "").strip()
+                decision = decide_persona_for_flow(
+                    flow=flow_hint,
+                    allowed_roles=_allowed_roles,
+                    domain=_domain,
+                    journey=str(story.get("journey") or "").strip(),
+                    capability_name=str(story.get("capability_name") or "").strip(),
+                )
                 if raw_persona:
                     resolved, was_mapped, _reason = resolve_persona_to_canonical(
                         raw_role=raw_persona,
@@ -573,16 +584,39 @@ async def run_gap_agent_af(
                     )
                     if was_mapped:
                         mapped_count += 1
-                    if _allowed_roles and resolved not in _allowed_roles:
+                    if _allowed_roles and resolved in _allowed_roles:
+                        raw_persona = resolved
+                if decision.persona:
+                    story["persona"] = str(decision.persona)
+                    links = dict(story.get("links") or {})
+                    if isinstance(links.get("persona_repair"), dict):
+                        links.pop("persona_repair", None)
+                    story["links"] = links
+                else:
+                    if _allowed_roles and raw_persona not in _allowed_roles:
                         dropped_count += 1
                         continue
-                    story["persona"] = resolved
+                    story["persona"] = raw_persona
+                    links = dict(story.get("links") or {})
+                    links["persona_repair"] = persona_repair_payload(decision)
+                    story["links"] = links
                 a["story"] = story
 
             if op == "update_story" and isinstance(a.get("fields"), dict):
                 fields = dict(a["fields"])
                 raw_persona = str(fields.get("persona") or "").strip()
                 if raw_persona:
+                    sid = str(a.get("story_id") or "")
+                    current = dict(_story_index.get(sid) or {})
+                    refs = [str(x).strip() for x in list(current.get("selected_flow_refs") or []) if str(x).strip()]
+                    flow_hint = refs[0] if refs else str(current.get("title") or current.get("journey") or "").strip()
+                    decision = decide_persona_for_flow(
+                        flow=flow_hint,
+                        allowed_roles=_allowed_roles,
+                        domain=_domain,
+                        journey=str(current.get("journey") or fields.get("journey") or "").strip(),
+                        capability_name=str(current.get("capability_name") or "").strip(),
+                    )
                     resolved, was_mapped, _reason = resolve_persona_to_canonical(
                         raw_role=raw_persona,
                         allowed_roles=_allowed_roles,
@@ -590,11 +624,15 @@ async def run_gap_agent_af(
                     )
                     if was_mapped:
                         mapped_count += 1
-                    if _allowed_roles and resolved not in _allowed_roles:
+                    if decision.persona:
+                        fields["persona"] = str(decision.persona)
+                    elif _allowed_roles and resolved not in _allowed_roles:
                         fields.pop("persona", None)
                         dropped_count += 1
                     else:
-                        fields["persona"] = resolved
+                        # Keep existing story persona when confidence is unresolved.
+                        fields.pop("persona", None)
+                        dropped_count += 1
                 a["fields"] = fields
 
             out.append(a)

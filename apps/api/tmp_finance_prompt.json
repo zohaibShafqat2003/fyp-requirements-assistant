@@ -1,0 +1,183 @@
+{
+  "schema_version": "v2",
+  "domain_config_version": "2026-03-04",
+  "compiler_version": "v2",
+  "title": "AegisFin Global Financial Management System (GFMS)",
+  "primary_objective": "Design a next-generation, multi-institution financial management ecosystem that unifies banking operations, digital payments, credit risk intelligence, fraud detection, regulatory compliance, investment portfolio management, and customer financial services into a single intelligent platform. The system must ensure real-time transaction processing, enforce financial security controls, support regulatory compliance across jurisdictions, and provide high-availability decision support for retail banking, corporate finance, microfinance institutions, and digital fintech platforms.",
+  "domain": "finance",
+  "region": "pakistan",
+  "roles": [
+    "Chief Financial Information Officer",
+    "Risk & Compliance Director",
+    "Fraud Detection Analyst",
+    "Core Banking Operations Manager",
+    "Loan & Credit Portfolio Manager",
+    "Investment & Wealth Advisor",
+    "Digital Payments Operations Lead",
+    "Customer Financial Experience Manager",
+    "Treasury & Liquidity Controller",
+    "Financial Data Governance Officer"
+  ],
+  "capabilities": [
+    {
+      "module_id": "custom:core_banking_transaction_engine",
+      "label": "Core Banking Transaction Engine",
+      "selected_flows": [],
+      "custom_flows": [
+        "real-time account balance updates across distributed banking nodes",
+        "instant fund transfer processing with interbank settlement validation",
+        "multi-currency transaction conversion with live FX rate synchronization",
+        "transaction rollback and reconciliation in case of settlement failure"
+      ],
+      "integrations": ["RTGS_Payment_Network", "Interbank_Settlement_Gateway"],
+      "edge_cases": "Core Banking Operations Manager must halt processing if ledger imbalance exceeds tolerance threshold in real-time reconciliation."
+    },
+    {
+      "module_id": "custom:fraud_risk_detection_intelligence",
+      "label": "Fraud Detection & Risk Intelligence",
+      "selected_flows": [],
+      "custom_flows": [
+        "real-time transaction anomaly detection using behavioral modeling",
+        "suspicious login detection with geolocation mismatch alerts",
+        "credit card fraud scoring using AI-based risk classification",
+        "high-risk transaction auto-freeze with escalation workflow"
+      ],
+      "integrations": ["Fraud_Analytics_Engine", "AML_Monitoring_System"],
+      "edge_cases": "Fraud Detection Analyst must immediately freeze accounts involved in suspected synthetic identity fraud patterns."
+    },
+    {
+      "module_id": "custom:credit_lending_portfolio_system",
+      "label": "Credit & Lending Portfolio System",
+      "selected_flows": [],
+      "custom_flows": [
+        "automated credit scoring using financial history and behavioral data",
+        "loan eligibility validation with income and collateral verification",
+        "loan repayment schedule tracking with delinquency prediction",
+        "dynamic interest rate adjustment based on risk category"
+      ],
+      "integrations": ["Credit_Bureau_API", "Loan_Management_System"],
+      "edge_cases": "Loan Manager must block disbursement if credit score falls below regulatory minimum threshold."
+    },
+    {
+      "module_id": "custom:digital_payments_wallet_system",
+      "label": "Digital Payments & Wallet System",
+      "selected_flows": [],
+      "custom_flows": [
+        "QR-based instant payment processing with merchant validation",
+        "mobile wallet top-up and withdrawal tracking",
+        "peer-to-peer transfers with fraud risk screening",
+        "payment gateway reconciliation and settlement reporting"
+      ],
+      "integrations": ["UPI_Gateway", "Mobile_Wallet_API"],
+      "edge_cases": "Digital Payments Lead must delay settlement if transaction velocity exceeds fraud threshold."
+    },
+    {
+      "module_id": "custom:investment_wealth_management",
+      "label": "Investment & Wealth Management",
+      "selected_flows": [],
+      "custom_flows": [
+        "portfolio diversification analysis based on market volatility",
+        "real-time stock and bond portfolio valuation updates",
+        "automated mutual fund investment recommendations",
+        "risk-adjusted return forecasting using market indicators"
+      ],
+      "integrations": ["Stock_Market_Data_API", "Wealth_Planning_Engine"],
+      "edge_cases": "Investment Advisor must warn clients if portfolio exposure exceeds defined risk tolerance level."
+    },
+    {
+      "module_id": "custom:treasury_liquidity_management",
+      "label": "Treasury & Liquidity Management",
+      "selected_flows": [],
+      "custom_flows": [
+        "real-time cash flow monitoring across branches",
+        "liquidity forecasting using historical transaction patterns",
+        "central bank reserve requirement compliance tracking",
+        "inter-branch fund balancing and optimization"
+      ],
+      "integrations": ["Central_Bank_Reporting_API"],
+      "edge_cases": "Treasury Controller must trigger liquidity injection alerts if reserve ratio falls below mandated threshold."
+    },
+    {
+      "module_id": "custom:financial_compliance_governance",
+      "label": "Financial Compliance & Governance",
+      "selected_flows": [],
+      "custom_flows": [
+        "anti-money laundering (AML) transaction screening",
+        "know-your-customer (KYC) verification and onboarding",
+        "regulatory reporting for central bank audits",
+        "suspicious activity report (SAR) generation workflow"
+      ],
+      "integrations": ["Regulatory_Compliance_Portal", "NADRA_KYC_Verification_API"],
+      "edge_cases": "Compliance Officer must freeze accounts flagged for potential AML violations pending investigation."
+    },
+    {
+      "module_id": "custom:customer_financial_experience",
+      "label": "Customer Financial Experience System",
+      "selected_flows": [],
+      "custom_flows": [
+        "digital onboarding with identity verification and biometric checks",
+        "multichannel customer support chatbot for financial queries",
+        "loan and credit application tracking portal",
+        "personalized financial insights and spending analytics"
+      ],
+      "integrations": ["Customer_Banking_App", "AI_Financial_Assistant"],
+      "edge_cases": "Customer Experience Manager must escalate unresolved high-priority financial complaints within 48 hours."
+    },
+    {
+      "module_id": "custom:financial_data_governance",
+      "label": "Financial Data Governance & Security",
+      "selected_flows": [],
+      "custom_flows": [
+        "audit logging of all financial transactions and modifications",
+        "role-based access control for sensitive financial data",
+        "encryption of all customer financial records at rest and in transit",
+        "data anonymization for analytics and reporting"
+      ],
+      "integrations": ["Secure_Data_Lake", "Financial_Audit_System"],
+      "edge_cases": "Data Governance Officer must be alerted on any unauthorized attempt to access high-value corporate accounts."
+    },
+    {
+      "module_id": "custom:payment_settlement_clearing_system",
+      "label": "Payment Settlement & Clearing System",
+      "selected_flows": [],
+      "custom_flows": [
+        "interbank settlement reconciliation and validation",
+        "batch payment clearing and netting optimization",
+        "real-time transaction settlement tracking",
+        "failed transaction retry and reversal handling"
+      ],
+      "integrations": ["National_Payment_Switch", "Clearing_House_System"],
+      "edge_cases": "Settlement system must halt batch processing if clearing mismatch is detected in ledger balancing."
+    }
+  ],
+  "constraints": [
+    "All financial transactions must be immutably logged with tamper-evident audit trails.",
+    "System must enforce strict role-based access control and least privilege principles.",
+    "All customer financial data must be encrypted at rest and in transit.",
+    "System must comply with central bank regulations and international financial compliance standards.",
+    "System must support real-time fraud detection with automated blocking capabilities.",
+    "System must maintain 99.99% uptime with disaster recovery failover mechanisms.",
+    "System must support multi-factor authentication for all privileged financial operations.",
+    "System must process transactions within 200ms under normal load conditions.",
+    "System must scale to support at least 1 million concurrent users.",
+    "System must provide full traceability from transaction initiation to settlement completion."
+  ],
+  "quality_flags": {
+    "rbac": true,
+    "mfa": true,
+    "audit_logs": true,
+    "fraud_detection": true,
+    "availability": "24x7",
+    "dr": true,
+    "compliance_level": "strict",
+    "concurrent_users": 1000000,
+    "latency_ms": 200,
+    "encryption": true,
+    "monitoring": true
+  },
+  "output_pack": "spec",
+  "depth": "detailed",
+  "max_stories": 60,
+  "scope": "Design a next-generation, multi-institution financial management ecosystem that unifies banking operations, digital payments, credit risk intelligence, fraud detection, regulatory compliance, investment portfolio management, and customer financial services into a single intelligent platform. The system must ensure real-time transaction processing, enforce financial security controls, support regulatory compliance across jurisdictions, and provide high-availability decision support for retail banking, corporate finance, microfinance institutions, and digital fintech platforms.",
+  "domain_hint": "finance"
+}

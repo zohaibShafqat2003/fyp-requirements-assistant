@@ -72,8 +72,17 @@ def canonicalize_resource_name(resource: str) -> str:
 
 
 def _model_tokens(name: str) -> set[str]:
-    text = re.sub(r"[^a-z0-9]+", " ", str(name or "").strip().lower())
-    return {t for t in text.split() if t}
+    raw = str(name or "").strip()
+    if not raw:
+        return set()
+    # Split CamelCase/PascalCase first so model names like "LabOrder" become
+    # {"lab", "order"} instead of {"laborder"}.
+    camel_split = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", raw)
+    text = re.sub(r"[^a-z0-9]+", " ", camel_split.lower())
+    tokens = {t for t in text.split() if t}
+    # Lightweight singularization improves overlap for pluralized wording.
+    singular = {t[:-1] for t in tokens if len(t) > 3 and t.endswith("s")}
+    return tokens | singular
 
 
 def _infer_models_from_resource_or_story(

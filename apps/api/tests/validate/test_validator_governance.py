@@ -148,3 +148,57 @@ def test_validator_exposes_official_quality_score_and_breakdown() -> None:
         "grounding_score",
     ):
         assert key in breakdown
+
+
+def test_validator_flags_unresolved_persona_role_match_in_strict_mode(monkeypatch) -> None:
+    monkeypatch.setenv("BA_PERSONA_UNRESOLVED_STRICT", "1")
+    stories = [
+        {
+            "id": "story_persona_pending",
+            "title": "Role pending assignment",
+            "story": "As a User, I want to complete triage workflow, so that care starts quickly.",
+            "persona": "",
+            "journey": "patient_onboarding",
+            "flow": ["Open queue", "Collect details", "Submit"],
+            "ac": ["Submission validates required fields and records actor ID with UTC timestamp."],
+            "links": {"persona_repair": {"needed": True, "reason": "no_confident_role_match"}},
+        }
+    ]
+    quality, _ = validate_outputs(
+        stories=stories,
+        domain="hospital",
+        ontology_ref="hospital-v1",
+        key_personas=["Patient", "Nurse"],
+        core_journeys=["patient_onboarding"],
+    )
+    reasons = list((quality["story_scores"][0]).get("reasons") or [])
+    reason = next((r for r in reasons if str(r.get("code") or "") == "unresolved_persona_role_match"), None)
+    assert reason is not None
+    assert str(reason.get("severity") or "") == "fail"
+
+
+def test_validator_warns_unresolved_persona_role_match_in_non_strict_mode(monkeypatch) -> None:
+    monkeypatch.setenv("BA_PERSONA_UNRESOLVED_STRICT", "0")
+    stories = [
+        {
+            "id": "story_persona_pending_warn",
+            "title": "Role pending assignment",
+            "story": "As a User, I want to complete triage workflow, so that care starts quickly.",
+            "persona": "",
+            "journey": "patient_onboarding",
+            "flow": ["Open queue", "Collect details", "Submit"],
+            "ac": ["Submission validates required fields and records actor ID with UTC timestamp."],
+            "links": {"persona_repair": {"needed": True, "reason": "no_confident_role_match"}},
+        }
+    ]
+    quality, _ = validate_outputs(
+        stories=stories,
+        domain="hospital",
+        ontology_ref="hospital-v1",
+        key_personas=["Patient", "Nurse"],
+        core_journeys=["patient_onboarding"],
+    )
+    reasons = list((quality["story_scores"][0]).get("reasons") or [])
+    reason = next((r for r in reasons if str(r.get("code") or "") == "unresolved_persona_role_match"), None)
+    assert reason is not None
+    assert str(reason.get("severity") or "") == "warn"

@@ -26,3 +26,19 @@ def test_gap_apply_repairs_aliases_before_dropping_unresolved_personas():
     assert "Receptionist" in personas
     assert repaired_count == 2
     assert dropped_count == 1
+
+
+def test_gap_apply_keeps_unresolved_persona_when_drop_disabled():
+    stories = [{"id": "US-1", "persona": "Unknown Role", "title": "Unknown workflow"}]
+    repaired_stories, repaired_count, dropped_count = _repair_story_personas_to_allowed(
+        stories,
+        allowed_roles=["Hospital Admin", "Receptionist"],
+        domain_id="hospital",
+        drop_unresolved=False,
+    )
+
+    assert repaired_count == 0
+    assert dropped_count == 0
+    assert len(repaired_stories) == 1
+    repair = ((repaired_stories[0].get("links") or {}).get("persona_repair") or {})
+    assert bool(repair.get("needed")) is True

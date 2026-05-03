@@ -6,6 +6,7 @@ from maf.runner import (
     _rewrite_unexpected_personas,
     _story_for_missing_persona,
 )
+from maf.agents.persona_confidence import decide_persona_for_flow
 
 
 def test_all_prompt_roles_are_used_after_ba_repair():
@@ -95,3 +96,32 @@ def test_hospital_journey_map_includes_prompt_specialists():
     assert "Surgical Coordinator" in hospital_map["surgery_and_inpatient_care"]
     assert "Auditor" in hospital_map["audit_and_compliance"]
     assert "Data Protection Officer" in hospital_map["audit_and_compliance"]
+
+
+def test_persona_confidence_decision_returns_unresolved_below_threshold():
+    decision = decide_persona_for_flow(
+        flow="completely unrelated verb",
+        allowed_roles=["Radiologist", "Welfare Officer"],
+        domain="hospital",
+        min_confidence=0.9,
+    )
+    assert decision.persona is None
+    assert decision.reason == "no_confident_role_match"
+
+
+def test_rewrite_unexpected_personas_marks_unresolved_when_no_confident_match():
+    roles = ["Radiologist", "Surgical Lead"]
+    stories = [
+        {
+            "id": "story_weak_role",
+            "persona": "Billing Officer",
+            "title": "Generic workflow",
+            "story": "As a Billing Officer, I want to process items.",
+            "selected_flow_refs": ["generic item flow"],
+        }
+    ]
+    fixed, report = _rewrite_unexpected_personas(stories, roles)
+    assert fixed[0]["persona"] == "Billing Officer"
+    links = dict(fixed[0].get("links") or {})
+    assert bool((links.get("persona_repair") or {}).get("needed")) is True
+    assert int(report.get("unresolved_count") or 0) == 1

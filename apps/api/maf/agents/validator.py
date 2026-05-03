@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import os
 from time import perf_counter
 from typing import Any
 
@@ -186,6 +187,10 @@ def _traceability_reasons(story: dict[str, Any]) -> list[ValidationReason]:
     return findings
 
 
+def _persona_unresolved_strict_mode() -> bool:
+    return str(os.getenv("BA_PERSONA_UNRESOLVED_STRICT", "1")).strip().lower() not in {"0", "false", "no"}
+
+
 def _semantic_drift_reasons(story: dict[str, Any], allowed_roles: list[str]) -> list[ValidationReason]:
     persona = str(story.get("persona") or "").strip()
     if not persona:
@@ -292,6 +297,8 @@ def _recommended_action_for_reason_codes(issue_codes: list[str]) -> str:
     if "weak_acceptance_criteria" in codes or "ambiguous_term" in codes:
         return "add_acceptance_criterion"
     if "role_drift_in_story_content" in codes or "persona_story_mismatch" in codes:
+        return "update_story"
+    if "unresolved_persona_role_match" in codes:
         return "update_story"
     if "missing_evidence" in codes or "missing_trace_hints" in codes:
         return "add_traceability"
@@ -524,6 +531,8 @@ def validate_outputs(
     rag_hits: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     _normalized_stories: list[dict[str, Any]] = []
+    _persona_unresolved_by_story: dict[str, dict[str, Any]] = {}
+    _persona_unresolved_items: list[dict[str, Any]] = []
     _allowed_roles = sorted({str(r).strip() for r in (key_personas or []) if str(r).strip()})
     for story in stories:
         s_norm = dict(story)
@@ -538,6 +547,18 @@ def validate_outputs(
                 s_norm["persona"] = resolved
             elif reason.startswith("unresolved"):
                 s_norm["_persona_resolution_reason"] = reason
+        links = dict(s_norm.get("links") or {})
+        persona_repair = dict(links.get("persona_repair") or {})
+        if bool(persona_repair.get("needed")):
+            sid = str(s_norm.get("id") or "")
+            marker = {
+                "story_id": sid,
+                "reason": str(persona_repair.get("reason") or "no_confident_role_match"),
+                "confidence": float(persona_repair.get("confidence") or 0.0),
+                "candidates": list(persona_repair.get("candidates") or []),
+            }
+            _persona_unresolved_by_story[sid] = marker
+            _persona_unresolved_items.append(marker)
         _normalized_stories.append(s_norm)
 
     vstories = [_to_story_for_validation(s) for s in _normalized_stories]
@@ -566,6 +587,18 @@ def validate_outputs(
         raw_story = story_raw_by_id.get(story.id, {})
         notes: list[str] = []
         reasons: list[ValidationReason] = []
+        unresolved_marker = _persona_unresolved_by_story.get(story.id)
+        unresolved_alias = str(raw_story.get("_persona_resolution_reason") or "").strip().startswith("unresolved")
+        if unresolved_marker or unresolved_alias:
+            strict_persona_gate = _persona_unresolved_strict_mode()
+            _add_reason(
+                reasons,
+                code="unresolved_persona_role_match",
+                severity="fail" if strict_persona_gate else "warn",
+                message="Persona ownership is unresolved and requires confidence-gated repair.",
+                evidence=[story.id],
+                suggested_fix="Run gap repair with persona confidence gating; assign only when confidence meets threshold.",
+            )
 
         if inv.total_invest < 4.3:
             notes.append("INVEST score below recommended threshold (4.3).")
@@ -883,6 +916,9 @@ def validate_outputs(
         "af_advice_used": False,
         "official_score_authoritative": True,
         "score_mutation_allowed": False,
+        "strict_persona_ownership": _persona_unresolved_strict_mode(),
+        "unresolved_persona_role_match_count": len(_persona_unresolved_items),
+        "unresolved_persona_story_ids": [str(x.get("story_id") or "") for x in _persona_unresolved_items if str(x.get("story_id") or "")][:100],
     }
 
     return report_dict, gaps.model_dump()

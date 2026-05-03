@@ -1,0 +1,204 @@
+{
+  "schema_version": "v2",
+  "domain_config_version": "2026-03-04",
+  "compiler_version": "v2",
+  "title": "AegisCare Hospital Management Information System (HMIS)",
+  "primary_objective": "Design a next-generation, multi-hospital HMIS that unifies clinical care delivery, hospital operations, diagnostics orchestration, pharmaceutical governance, and patient financial workflows into a single intelligent ecosystem. The system must ensure real-time interoperability across departments, enforce clinical safety rules, support regulatory compliance, and provide high-availability decision support for both urban tertiary hospitals and rural satellite clinics.",
+  "domain": "healthcare",
+  "region": "pakistan",
+  "roles": [
+    "Billing & Revenue Cycle Analyst",
+    "Chief Medical Information Officer",
+    "Emergency Department Lead Physician",
+    "Hospital Operations Administrator",
+    "Inpatient Ward Nurse Manager",
+    "Laboratory Diagnostics Supervisor",
+    "Medical Records & Data Governance Officer",
+    "Patient Experience Coordinator",
+    "Pharmacy Operations Manager",
+    "Radiology & Imaging Coordinator"
+  ],
+  "capabilities": [
+    {
+      "module_id": "custom:billing_financial_clearance_system",
+      "label": "Billing & Financial Clearance System",
+      "selected_flows": [],
+      "custom_flows": [
+        "automated insurance eligibility verification at admission",
+        "discharge clearance dependency validation across departments",
+        "partial payment tracking and installment plan management",
+        "real-time billing generation based on clinical services rendered"
+      ],
+      "integrations": [],
+      "edge_cases": "Billing Analyst must block discharge if insurance authorization is pending for high-cost procedures",
+      "entities": []
+    },
+    {
+      "module_id": "custom:clinical_command_decision_intelligence",
+      "label": "Clinical Command & Decision Intelligence",
+      "selected_flows": [],
+      "custom_flows": [
+        "clinical deterioration early warning system using vitals streaming",
+        "multi-ward clinical escalation routing and alert propagation",
+        "physician order validation with drug-allergy cross-checking",
+        "real-time patient acuity scoring across ER and ICU units"
+      ],
+      "integrations": [
+        "Clinical_Decision_Support_Engine"
+      ],
+      "edge_cases": "Chief Medical Information Officer must be alerted if multiple ICU patients exceed critical SOFA score thresholds simultaneously",
+      "entities": []
+    },
+    {
+      "module_id": "custom:emergency_department_operations",
+      "label": "Emergency Department Operations",
+      "selected_flows": [],
+      "custom_flows": [
+        "ambulance pre-arrival patient registration and prep workflow",
+        "code blue activation with automated response team dispatch",
+        "real-time bed allocation and emergency overflow management",
+        "triage classification using structured severity scoring system"
+      ],
+      "integrations": [
+        "Emergency_Response_System"
+      ],
+      "edge_cases": "Emergency Physician must override system recommendations only with logged justification when diverting critical patients",
+      "entities": []
+    },
+    {
+      "module_id": "custom:hospital_operations_resource_management",
+      "label": "Hospital Operations & Resource Management",
+      "selected_flows": [],
+      "custom_flows": [
+        "OR scheduling optimization based on surgeon and resource availability",
+        "facility maintenance alerts for critical infrastructure systems",
+        "hospital asset tracking including ventilators and ICU equipment",
+        "staff shift rostering with fatigue and workload balancing"
+      ],
+      "integrations": [],
+      "edge_cases": "Hospital Administrator must receive alert if ICU occupancy exceeds 90% threshold",
+      "entities": []
+    },
+    {
+      "module_id": "custom:inpatient_care_coordination",
+      "label": "Inpatient Care Coordination",
+      "selected_flows": [],
+      "custom_flows": [
+        "daily nursing rounds documentation with vitals trend logging",
+        "handover shift change structured reporting system",
+        "medication administration recording with barcode verification",
+        "patient discharge planning with multi-department clearance"
+      ],
+      "integrations": [],
+      "edge_cases": "Ward Nurse Manager must flag patients missing physician review for more than 24 hours",
+      "entities": []
+    },
+    {
+      "module_id": "custom:laboratory_information_diagnostics",
+      "label": "Laboratory Information & Diagnostics",
+      "selected_flows": [],
+      "custom_flows": [
+        "automated test ordering with clinical indication validation",
+        "critical lab result auto-escalation to treating physician",
+        "quality control failure detection for lab equipment calibration",
+        "sample barcode tracking from collection to result delivery"
+      ],
+      "integrations": [
+        "HL7_Result_Transmission_Service",
+        "Lab_Analyzer_IoT_Integration"
+      ],
+      "edge_cases": "Laboratory Supervisor must block result publication if QC calibration drift exceeds threshold tolerance",
+      "entities": []
+    },
+    {
+      "module_id": "custom:medical_records_data_governance",
+      "label": "Medical Records & Data Governance",
+      "selected_flows": [],
+      "custom_flows": [
+        "audit logging of every clinical data modification event",
+        "centralized EHR data synchronization across hospital network",
+        "role-based access control for sensitive patient records"
+      ],
+      "integrations": [],
+      "edge_cases": "Data Governance Officer must be alerted if unauthorized access attempt to VIP patient records occurs",
+      "entities": []
+    },
+    {
+      "module_id": "custom:patient_experience_engagement",
+      "label": "Patient Experience & Engagement",
+      "selected_flows": [],
+      "custom_flows": [
+        "digital appointment booking with queue estimation system",
+        "multilingual patient communication assistant chatbot",
+        "patient feedback capture post consultation and discharge"
+      ],
+      "integrations": [],
+      "edge_cases": "Patient Experience Coordinator must escalate unresolved complaints older than 72 hours.",
+      "entities": []
+    },
+    {
+      "module_id": "custom:pharmacy_medication_governance",
+      "label": "Pharmacy & Medication Governance",
+      "selected_flows": [],
+      "custom_flows": [
+        "controlled drug dispensing audit trail with biometric access",
+        "electronic prescription verification with dosage safety checks",
+        "stock level prediction and automated procurement triggers"
+      ],
+      "integrations": [],
+      "edge_cases": "Pharmacy Operations Manager must receive immediate alert if controlled narcotics stock reconciliation mismatch is detected",
+      "entities": []
+    },
+    {
+      "module_id": "custom:radiology_imaging_workflow",
+      "label": "Radiology & Imaging Workflow",
+      "selected_flows": [],
+      "custom_flows": [
+        "AI-assisted anomaly detection in imaging scans",
+        "DICOM image storage and retrieval via PACS system",
+        "radiologist reporting and second opinion routing system",
+        "radiology order prioritization based on clinical urgency"
+      ],
+      "integrations": [
+        "PACS_System_API"
+      ],
+      "edge_cases": "Radiology Coordinator must ensure STAT emergency scans bypass normal queue automatically",
+      "entities": []
+    }
+  ],
+  "constraints": [
+    "All critical operations must be audit-logged with tamper-evident, non-repudiable records.",
+    "Health data must be handled with strict confidentiality, role-based access controls, and access logging.",
+    "System must comply with applicable national data protection and privacy regulations.",
+    "System must enforce role-based access control with least-privilege principles.",
+    "System must have a tested Disaster Recovery plan with defined RPO and RTO.",
+    "System must maintain 24×7 availability with automated failover and defined recovery capabilities.",
+    "System must meet strict regulatory compliance requirements with documented evidence of conformance.",
+    "System must require multi-factor authentication for all privileged accounts.",
+    "System must respond within 300ms under normal load conditions.",
+    "System must support at least 1000 concurrent users without performance degradation."
+  ],
+  "quality_flags": {
+    "rbac": true,
+    "mfa": true,
+    "audit_logs": true,
+    "rate_limits": false,
+    "availability": "24x7",
+    "backups": false,
+    "dr": true,
+    "monitoring": false,
+    "caching": false,
+    "compliance_level": "strict",
+    "concurrent_users": 1000,
+    "latency_ms": 300,
+    "payment_provider": false,
+    "sms_email": false,
+    "external_api": false
+  },
+  "output_pack": "spec",
+  "depth": "detailed",
+  "max_stories": 50,
+  "success_metrics": [],
+  "scope": "Design a next-generation, multi-hospital HMIS that unifies clinical care delivery, hospital operations, diagnostics orchestration, pharmaceutical governance, and patient financial workflows into a single intelligent ecosystem. The system must ensure real-time interoperability across departments, enforce clinical safety rules, support regulatory compliance, and provide high-availability decision support for both urban tertiary hospitals and rural satellite clinics., enables Billing & Revenue Cycle Analyst, Chief Medical Information Officer, Emergency Department Lead Physician, Hospital Operations Administrator, Inpatient Ward Nurse Manager, Laboratory Diagnostics Supervisor, Medical Records & Data Governance Officer, Patient Experience Coordinator, Pharmacy Operations Manager, and Radiology & Imaging Coordinator to perform core workflows, with support for Clinical Command & Decision Intelligence, Emergency Department Operations, Laboratory Information & Diagnostics, Pharmacy & Medication Governance, Radiology & Imaging Workflow, Inpatient Care Coordination, Billing & Financial Clearance System, Hospital Operations & Resource Management, Patient Experience & Engagement, and Medical Records & Data Governance.",
+  "domain_hint": "healthcare"
+}
