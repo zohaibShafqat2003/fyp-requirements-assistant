@@ -2726,7 +2726,7 @@ def _repair_ecommerce_role_flow_ownership(
     return repaired, {"domain": "ecommerce", "repaired_count": len(repairs), "repairs": repairs[:40]}
 
 
-def _ba_persona_coverage_report(
+def _build_ba_persona_coverage_report(
     stories: list[dict[str, Any]] | None,
     allowed_roles: list[str],
 ) -> dict[str, Any]:
@@ -5561,7 +5561,7 @@ async def run_with_maf(
                     _actor_mismatch_blockers = int(
                         (_actor_mismatch_report.get("summary") or {}).get("blocking_issue_count") or 0
                     )
-                    _persona_coverage_report = _ba_persona_coverage_report(
+                    _persona_coverage_report = _build_ba_persona_coverage_report(
                         stories,
                         _selected_role_audit_allowed,
                     )
