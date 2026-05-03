@@ -2759,7 +2759,7 @@ def _ba_persona_coverage_report(
     }
 
 
-def _ba_actor_mismatch_report(
+def _build_ba_actor_mismatch_report(
     stories: list[dict[str, Any]] | None,
     allowed_roles: list[str],
 ) -> dict[str, Any]:
@@ -5554,7 +5554,7 @@ async def run_with_maf(
                     _role_flow_blockers = int(
                         (_ba_role_flow_policy_report.get("summary") or {}).get("blocking_issue_count") or 0
                     )
-                    _actor_mismatch_report = _ba_actor_mismatch_report(
+                    _actor_mismatch_report = _build_ba_actor_mismatch_report(
                         stories,
                         _selected_role_audit_allowed,
                     )
