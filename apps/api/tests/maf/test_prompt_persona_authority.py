@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+from af.agents.ba_domain_config import BA_JOURNEY_PERSONA_MAP
+from maf.runner import (
+    _persona_coverage_report,
+    _rewrite_unexpected_personas,
+    _story_for_missing_persona,
+)
+
+
+def test_all_prompt_roles_are_used_after_ba_repair():
+    roles = [
+        "Patient",
+        "Doctor",
+        "Nurse",
+        "Receptionist",
+        "Lab Technician",
+        "Pharmacist",
+        "Hospital Admin",
+        "Auditor",
+        "Data Protection Officer",
+        "Surgical Lead",
+        "Surgical Coordinator",
+        "Radiologist",
+        "Welfare Officer",
+    ]
+    stories = [
+        {"persona": "Patient"},
+        {"persona": "Doctor"},
+        {"persona": "Nurse"},
+    ]
+
+    report = _persona_coverage_report(stories, roles)
+    assert report["missing_persona_count"] == 10
+
+    for persona in report["missing_personas"]:
+        stories.append(
+            _story_for_missing_persona(
+                persona=persona,
+                capabilities=[],
+                allowed_roles=roles,
+                domain="hospital",
+            )
+        )
+
+    final = _persona_coverage_report(stories, roles)
+    assert final["status"] == "pass"
+    assert final["missing_persona_count"] == 0
+    assert final["used_persona_count"] == 13
+
+
+def test_billing_officer_rewritten_to_welfare_officer_when_not_selected():
+    roles = ["Patient", "Hospital Admin", "Welfare Officer"]
+    stories = [
+        {
+            "id": "story_1",
+            "persona": "Billing Officer",
+            "title": "Billing Officer Clear Discharge Bill",
+            "story": "As a Billing Officer, I want to clear discharge bills, so that patients can leave safely.",
+            "selected_flow_refs": ["bill clearance"],
+        }
+    ]
+
+    fixed, report = _rewrite_unexpected_personas(stories, roles)
+    assert fixed[0]["persona"] == "Welfare Officer"
+    assert report["rewritten_count"] == 1
+
+
+def test_hospital_journey_map_includes_prompt_specialists():
+    hospital_map = BA_JOURNEY_PERSONA_MAP["hospital"]
+
+    assert "Radiologist" in hospital_map["lab_management"]
+    assert "Welfare Officer" in hospital_map["transaction_processing"]
+    assert "Surgical Lead" in hospital_map["surgery_and_inpatient_care"]
+    assert "Surgical Coordinator" in hospital_map["surgery_and_inpatient_care"]
+    assert "Auditor" in hospital_map["audit_and_compliance"]
+    assert "Data Protection Officer" in hospital_map["audit_and_compliance"]

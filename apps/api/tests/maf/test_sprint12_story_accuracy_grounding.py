@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+from maf.runner import (
+    _ba_select_winner_with_tolerance,
+    _build_prompt_flow_matrix,
+    _build_story_accuracy_report,
+    _force_actor_consistency,
+    _preferred_personas_for_flow,
+)
+
+
+def test_prompt_flow_matrix_includes_selected_and_custom_flows():
+    matrix = _build_prompt_flow_matrix(
+        [
+            {
+                "name": "Bio-Medical Asset and IoT Monitoring",
+                "selected_flows": ["ventilator telemetry tracking"],
+                "custom_flows": ["critical device failure alerts"],
+                "integrations": ["Smart_Hospital_IoT_Gateway"],
+                "edge_cases": "Battery less than 20 percent must alert Bio-Engineer.",
+            }
+        ]
+    )
+    assert "ventilator telemetry tracking" in matrix
+    assert "critical device failure alerts" in matrix
+    assert matrix["critical device failure alerts"]["capability_name"] == "Bio-Medical Asset and IoT Monitoring"
+
+
+def test_preferred_personas_for_specialized_flows():
+    allowed = ["Triage Specialist", "Medical Bio-Engineer", "Dietician", "Insurance Liaison"]
+    assert _preferred_personas_for_flow("mass casualty intake", allowed) == ["Triage Specialist"]
+    assert _preferred_personas_for_flow("ventilator telemetry tracking", allowed) == ["Medical Bio-Engineer"]
+    assert _preferred_personas_for_flow("patient meal plan creation", allowed) == ["Dietician"]
+    assert _preferred_personas_for_flow("insurance claim verification", allowed) == ["Insurance Liaison"]
+
+
+def test_force_actor_consistency_repairs_mismatched_role_mentions():
+    story = {
+        "persona": "Mental Health Counselor",
+        "title": "Mental Health Counselor Nurse Schedule Appointment",
+        "objective": "Enable nurses to schedule appointments accurately.",
+        "story": "As a Mental Health Counselor, I want to schedule appointments, so that care quality improves.",
+        "ac": [
+            "Only users with the Nurse role can finalize appointment bookings.",
+            "Only authorised Nurse roles can confirm appointment execution.",
+        ],
+    }
+    fixed, repairs = _force_actor_consistency(story, ["Mental Health Counselor", "Nurse"])
+    assert repairs > 0
+    assert "Nurse role" not in " ".join(list(fixed.get("ac") or []))
+    assert "Mental Health Counselor role" in " ".join(list(fixed.get("ac") or []))
+    assert "Enable Mental Health Counselor" in str(fixed.get("objective") or "")
+    assert "Mental Health Counselor Nurse " not in str(fixed.get("title") or "")
+
+
+def test_story_accuracy_report_flags_mismatch_and_generic_patterns():
+    flow_matrix = _build_prompt_flow_matrix(
+        [
+            {
+                "name": "Donation and Endowment Management",
+                "selected_flows": ["private donor tracking"],
+            }
+        ]
+    )
+    stories = [
+        {
+            "id": "s1",
+            "persona": "Anesthesiologist",
+            "title": "Anesthesiologist Appointment Appointment",
+            "story": "As a Anesthesiologist, I want to execute workflow steps, so that manage actions in transaction processing are completed.",
+            "objective": "Enable nurses to schedule appointments.",
+            "ac": ["Only users with the Nurse role can perform this action."],
+            "selected_flow_refs": ["private donor tracking"],
+            "capability_name": "Wrong Capability",
+        }
+    ]
+    report = _build_story_accuracy_report(
+        stories=stories,
+        allowed_roles=["Anesthesiologist", "Donor Relations Manager", "Nurse"],
+        flow_matrix=flow_matrix,
+        depth="detailed",
+        output_pack="full",
+    )
+    assert report["status"] == "fail"
+    assert report["actor_conflict_count"] >= 1
+    assert report["persona_flow_mismatch_count"] >= 1
+    assert report["wrong_capability_ref_count"] >= 1
+    assert report["generic_story_count"] >= 1
+
+
+def test_winner_selection_prefers_better_semantic_report():
+    winner = _ba_select_winner_with_tolerance(
+        native_score=0.95,
+        af_score=0.96,
+        threshold=0.05,
+        hard_gate_errors=[],
+        native_report={
+            "actor_conflict_count": 0,
+            "persona_flow_mismatch_count": 0,
+            "missing_flow_ref_count": 0,
+            "standalone_flow_coverage_ratio": 0.8,
+        },
+        af_report={
+            "actor_conflict_count": 2,
+            "persona_flow_mismatch_count": 3,
+            "missing_flow_ref_count": 5,
+            "standalone_flow_coverage_ratio": 0.2,
+        },
+    )
+    assert winner == "native"

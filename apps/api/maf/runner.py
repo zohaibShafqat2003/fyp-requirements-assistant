@@ -55,6 +55,8 @@ import copy
 
 import logging
 
+import re
+
 import time
 
 import os
@@ -872,9 +874,30 @@ def _ba_select_winner_with_tolerance(
     af_score: float,
     threshold: float,
     hard_gate_errors: list[str] | None,
+    native_report: dict[str, Any] | None = None,
+    af_report: dict[str, Any] | None = None,
 ) -> str:
     if list(hard_gate_errors or []):
         return "native"
+    if isinstance(native_report, dict) and isinstance(af_report, dict):
+        native_rank = (
+            int(native_report.get("actor_conflict_count") or 0),
+            int(native_report.get("persona_flow_mismatch_count") or 0),
+            int(native_report.get("missing_flow_ref_count") or 0),
+            -float(native_report.get("standalone_flow_coverage_ratio") or 0.0),
+            -float(native_score or 0.0),
+        )
+        af_rank = (
+            int(af_report.get("actor_conflict_count") or 0),
+            int(af_report.get("persona_flow_mismatch_count") or 0),
+            int(af_report.get("missing_flow_ref_count") or 0),
+            -float(af_report.get("standalone_flow_coverage_ratio") or 0.0),
+            -float(af_score or 0.0),
+        )
+        if af_rank < native_rank:
+            return "af"
+        if native_rank < af_rank:
+            return "native"
     score_gap_native_over_af = float(native_score or 0.0) - float(af_score or 0.0)
     return "af" if score_gap_native_over_af <= float(threshold or 0.0) else "native"
 
@@ -1938,6 +1961,568 @@ def _append_warning(state: RunState, warning: str) -> RunState:
     return state.model_copy(update={"run_warnings": [*(state.run_warnings or []), warning]})
 
 
+def _selected_roles_from_state(state: RunState) -> list[str]:
+    roles: list[str] = []
+    rich_brief = getattr(state, "rich_brief", None)
+    brief = getattr(state, "brief", None)
+    for source in (
+        getattr(state, "allowed_roles", None),
+        getattr(state, "rich_roles", None),
+        (rich_brief or {}).get("roles") if isinstance(rich_brief, dict) else None,
+        (brief or {}).get("roles") if isinstance(brief, dict) else None,
+    ):
+        if isinstance(source, list):
+            for role in source:
+                clean = str(role or "").strip()
+                if clean and clean not in roles:
+                    roles.append(clean)
+    return roles
+
+
+def _sanitize_context_personas_to_selected_roles(
+    context_pack: dict[str, Any] | None,
+    selected_roles: list[str],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    cp = dict(context_pack or {})
+    selected = [str(r).strip() for r in selected_roles if str(r).strip()]
+    selected_set = set(selected)
+    raw = [
+        str(p).strip()
+        for p in list(cp.get("key_personas") or [])
+        if str(p).strip()
+    ]
+    removed = sorted(set(raw) - selected_set)
+    added = sorted(selected_set - set(raw))
+    if selected:
+        cp["key_personas"] = selected
+    return cp, {
+        "status": "pass" if not removed and not added else "repaired",
+        "removed_unselected_personas": removed,
+        "added_missing_selected_roles": added,
+        "final_personas": selected,
+        "final_count": len(selected),
+    }
+
+
+def _persona_coverage_report(
+    stories: list[dict[str, Any]],
+    allowed_roles: list[str],
+) -> dict[str, Any]:
+    used = sorted(
+        {
+            str(s.get("persona") or "").strip()
+            for s in list(stories or [])
+            if str(s.get("persona") or "").strip()
+        }
+    )
+    allowed = [str(r).strip() for r in allowed_roles if str(r).strip()]
+    missing = sorted(set(allowed) - set(used))
+    unexpected = sorted(set(used) - set(allowed))
+    return {
+        "allowed_roles": allowed,
+        "used_personas": used,
+        "missing_personas": missing,
+        "unexpected_personas": unexpected,
+        "allowed_role_count": len(allowed),
+        "used_persona_count": len(used),
+        "missing_persona_count": len(missing),
+        "unexpected_persona_count": len(unexpected),
+        "status": "pass" if not missing and not unexpected else "fail",
+    }
+
+
+def _rewrite_unexpected_personas(
+    stories: list[dict[str, Any]],
+    allowed_roles: list[str],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    allowed = [str(r).strip() for r in allowed_roles if str(r).strip()]
+    allowed_set = set(allowed)
+    if not allowed:
+        return stories, {"rewritten_count": 0, "changes": []}
+
+    changes: list[dict[str, Any]] = []
+    for story in stories:
+        persona = str(story.get("persona") or "").strip()
+        if not persona or persona in allowed_set:
+            continue
+
+        replacement: str
+        title_text = " ".join(
+            [
+                str(story.get("title") or ""),
+                str(story.get("story") or ""),
+                " ".join(map(str, story.get("selected_flow_refs") or [])),
+            ]
+        ).lower()
+        if any(k in title_text for k in ["zakat", "insurance", "bill", "clearance"]) and "Welfare Officer" in allowed_set:
+            replacement = "Welfare Officer"
+        elif any(k in title_text for k in ["audit", "privacy", "pii"]) and "Auditor" in allowed_set:
+            replacement = "Auditor"
+        elif any(k in title_text for k in ["radiology", "image"]) and "Radiologist" in allowed_set:
+            replacement = "Radiologist"
+        elif any(k in title_text for k in ["surgical", "ot"]) and "Surgical Coordinator" in allowed_set:
+            replacement = "Surgical Coordinator"
+        elif "Hospital Admin" in allowed_set:
+            replacement = "Hospital Admin"
+        else:
+            replacement = allowed[0]
+
+        changes.append({"story_id": story.get("id"), "from": persona, "to": replacement})
+        story["persona"] = replacement
+
+    return stories, {"rewritten_count": len(changes), "changes": changes}
+
+
+def _journey_for_persona_flow(persona: str, flow: str) -> str:
+    text = f"{persona} {flow}".lower()
+    if any(k in text for k in ["radiology", "image", "dicom", "lab", "sample", "result"]):
+        return "lab_management"
+    if any(k in text for k in ["zakat", "insurance", "bill", "invoice", "clearance", "payment"]):
+        return "transaction_processing"
+    if any(k in text for k in ["surgical", "ot", "pre-op", "ward", "vitals"]):
+        return "surgery_and_inpatient_care"
+    if any(k in text for k in ["audit", "rbac", "mfa", "privacy", "pii", "access"]):
+        return "audit_and_compliance"
+    if any(k in text for k in ["prescription", "narcotics", "dispensing", "stock"]):
+        return "prescription_management"
+    if any(k in text for k in ["appointment", "reminder"]):
+        return "appointment_management"
+    if any(k in text for k in ["registration", "biometric"]):
+        return "patient_onboarding"
+    return "record_management"
+
+
+def _build_prompt_flow_matrix(capabilities: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    matrix: dict[str, dict[str, Any]] = {}
+    for cap in list(capabilities or []):
+        cap_name = str(
+            cap.get("name")
+            or cap.get("label")
+            or cap.get("module_id")
+            or ""
+        ).strip()
+        flows = list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or [])
+        integrations = [str(x).strip() for x in list(cap.get("integrations") or []) if str(x).strip()]
+        entities = [str(x).strip() for x in list(cap.get("entities") or []) if str(x).strip()]
+        edge_cases = str(cap.get("edge_cases") or "").strip()
+        for flow in flows:
+            flow_name = str(flow or "").strip()
+            if not flow_name:
+                continue
+            matrix[flow_name.lower()] = {
+                "flow": flow_name,
+                "capability_name": cap_name,
+                "integrations": integrations,
+                "entities": entities,
+                "edge_cases": edge_cases,
+            }
+    return matrix
+
+
+def _preferred_personas_for_flow(flow: str, allowed_roles: list[str]) -> list[str]:
+    text = str(flow or "").lower()
+    rules: list[tuple[list[str], list[str]]] = [
+        (["mass casualty", "triage", "trauma", "acuity"], ["Triage Specialist", "Anesthesiologist"]),
+        (["ventilator", "device", "telemetry", "maintenance", "biomedical", "battery"], ["Medical Bio-Engineer"]),
+        (["meal", "allergen", "nasogastric", "nutrition", "diet"], ["Dietician"]),
+        (["outbreak", "disease", "infection", "sterilization", "isolation"], ["Epidemiologist", "Waste Management Supervisor"]),
+        (["medico", "legal", "incident", "malpractice", "court", "notary"], ["Hospital Legal Counsel", "QA Specialist"]),
+        (["mobility", "rehab", "physio"], ["Physiotherapist"]),
+        (["psychological", "mental", "counseling"], ["Mental Health Counselor"]),
+        (["donor", "endowment", "ward naming", "donation", "zakat"], ["Donor Relations Manager"]),
+        (["insurance", "coverage", "claim"], ["Insurance Liaison"]),
+        (["biohazard", "waste", "clearance"], ["Waste Management Supervisor"]),
+        (["quality", "qa", "data integrity", "audit"], ["QA Specialist"]),
+        (["feedback", "experience", "complaint"], ["Patient Experience Advocate"]),
+    ]
+    for keywords, personas in rules:
+        if any(k in text for k in keywords):
+            hits = [p for p in personas if p in allowed_roles]
+            if hits:
+                return hits
+    return []
+
+
+def _story_flow_persona_mismatch(
+    story: dict[str, Any],
+    allowed_roles: list[str],
+    flow_matrix: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    issues: list[dict[str, Any]] = []
+    persona = str(story.get("persona") or "").strip()
+    refs = [str(f).strip() for f in list(story.get("selected_flow_refs") or []) if str(f).strip()]
+    for flow in refs:
+        flow_key = flow.lower()
+        preferred = _preferred_personas_for_flow(flow, allowed_roles)
+        if not preferred and flow_key in flow_matrix:
+            preferred = _preferred_personas_for_flow(str(flow_matrix[flow_key].get("flow") or ""), allowed_roles)
+        if preferred and persona not in preferred:
+            issues.append(
+                {
+                    "story_id": story.get("id"),
+                    "persona": persona,
+                    "flow": flow,
+                    "preferred_personas": preferred,
+                    "type": "persona_flow_mismatch",
+                }
+            )
+    return issues
+
+
+def _find_story_for_flow(
+    stories: list[dict[str, Any]],
+    flow: str,
+    allowed_roles: list[str],
+) -> int | None:
+    preferred = _preferred_personas_for_flow(flow, allowed_roles)
+    flow_l = str(flow or "").strip().lower()
+    for idx, story in enumerate(list(stories or [])):
+        persona = str(story.get("persona") or "").strip()
+        if preferred and persona not in preferred:
+            continue
+        blob = " ".join(
+            [
+                str(story.get("title") or ""),
+                str(story.get("story") or ""),
+                str(story.get("objective") or ""),
+                " ".join(map(str, story.get("flow") or [])),
+            ]
+        ).lower()
+        if flow_l in blob:
+            return idx
+    return None
+
+
+def _story_for_flow(
+    *,
+    flow: str,
+    flow_meta: dict[str, Any],
+    allowed_roles: list[str],
+    domain: str,
+) -> dict[str, Any]:
+    from maf.agents._schema_guard import stable_story_id
+
+    preferred = _preferred_personas_for_flow(flow, allowed_roles)
+    persona = preferred[0] if preferred else (allowed_roles[0] if allowed_roles else "User")
+    cap_name = str(flow_meta.get("capability_name") or "Core Capability").strip() or "Core Capability"
+    integrations = [str(x).strip() for x in list(flow_meta.get("integrations") or []) if str(x).strip()]
+    entities = [str(x).strip() for x in list(flow_meta.get("entities") or []) if str(x).strip()] or ["AuditLog"]
+    journey = _journey_for_persona_flow(persona, flow)
+    title = f"{persona} {str(flow).title()}"
+    payload_no_id: dict[str, Any] = {
+        "title": title,
+        "journey": journey,
+        "persona": persona,
+        "capability_name": cap_name,
+        "selected_flow_refs": [flow],
+        "entities": entities,
+        "integrations": integrations,
+        "story": (
+            f"As a {persona}, I want to perform {flow}, "
+            f"so that {cap_name} is completed accurately with audit traceability."
+        ),
+        "objective": (
+            f"Enable {persona} to complete {flow} within {cap_name} using validation, "
+            "role-based access, and integration traceability."
+        ),
+        "flow": [
+            f"{persona} opens the {cap_name} workspace.",
+            f"{persona} reviews the required record, status, and integration response.",
+            f"{persona} completes {flow} and the system records actor ID, timestamp, and correlation ID.",
+        ],
+        "ac": [
+            f"Given {persona} has permission, when {flow} is opened, then only authorized records are visible.",
+            (
+                f"Given {flow} requires external verification, when the action is submitted, "
+                "then the system records the integration request and response status."
+            ),
+            (
+                f"Given required information is missing, when {persona} submits the action, "
+                "then the system blocks completion and shows validation errors."
+            ),
+        ],
+        "tags": [persona, cap_name, flow, str(domain or "generic")],
+        "links": {},
+        "linked_nfr_ids": ["NFR-AUD-001", "NFR-RBAC-001"],
+        "trace_hints": {
+            "screen_hints": [f"{cap_name} Workbench"],
+            "api_hints": [f"/{journey.replace('_', '-')}/{str(flow).lower().replace(' ', '-')}"],
+            "entity_hints": entities,
+            "nfr_hint_ids": ["NFR-AUD-001", "NFR-RBAC-001"],
+        },
+    }
+    payload_no_id["id"] = stable_story_id(payload_no_id)
+    return payload_no_id
+
+
+def _force_actor_consistency(story: dict[str, Any], allowed_roles: list[str]) -> tuple[dict[str, Any], int]:
+    out = dict(story or {})
+    persona = str(out.get("persona") or "").strip()
+    if not persona:
+        return out, 0
+    repairs = 0
+    old_ac = list(out.get("ac") or [])
+    new_ac: list[str] = []
+    for ac in old_ac:
+        text = str(ac or "")
+        replaced = re.sub(
+            r"Only users with the [A-Za-z \-]+ role",
+            f"Only users with the {persona} role",
+            text,
+            flags=re.IGNORECASE,
+        )
+        replaced = re.sub(
+            r"Only authorised [A-Za-z \-]+ roles",
+            f"Only authorised {persona} roles",
+            replaced,
+            flags=re.IGNORECASE,
+        )
+        if replaced != text:
+            repairs += 1
+        new_ac.append(replaced)
+    out["ac"] = new_ac
+
+    role_mentions = [str(r).strip() for r in list(allowed_roles or []) if str(r).strip()]
+    for field in ("objective", "story"):
+        value = str(out.get(field) or "")
+        updated = value
+        for role in role_mentions:
+            if role == persona:
+                continue
+            updated = re.sub(rf"\b{re.escape(role)}\b", persona, updated, flags=re.IGNORECASE)
+        if updated != value:
+            out[field] = updated
+            repairs += 1
+
+    title = str(out.get("title") or "")
+    for role in role_mentions:
+        if role != persona and title.startswith(f"{persona} {role} "):
+            out["title"] = title.replace(f"{persona} {role} ", f"{persona} ", 1)
+            repairs += 1
+            break
+    return out, repairs
+
+
+def _build_story_accuracy_report(
+    *,
+    stories: list[dict[str, Any]],
+    allowed_roles: list[str],
+    flow_matrix: dict[str, dict[str, Any]],
+    depth: str | None,
+    output_pack: str | None,
+) -> dict[str, Any]:
+    actor_conflict_count = 0
+    persona_flow_issues: list[dict[str, Any]] = []
+    wrong_capability_ref_count = 0
+    missing_flow_ref_count = 0
+    generic_story_count = 0
+    generic_patterns = [
+        "execute workflow steps",
+        "manage actions in",
+        "mandatory standalone flows workspace",
+        "appointment appointment",
+    ]
+
+    coverage_rows: list[dict[str, Any]] = []
+    story_list = list(stories or [])
+    for story in story_list:
+        persona = str(story.get("persona") or "").strip()
+        ac_blob = " ".join(str(x) for x in list(story.get("ac") or []))
+        if re.search(r"Only users with the [A-Za-z \-]+ role", ac_blob, flags=re.IGNORECASE):
+            role_hits = re.findall(r"Only users with the ([A-Za-z \-]+) role", ac_blob, flags=re.IGNORECASE)
+            for role_hit in role_hits:
+                if str(role_hit).strip().lower() != persona.lower():
+                    actor_conflict_count += 1
+        persona_flow_issues.extend(_story_flow_persona_mismatch(story, allowed_roles, flow_matrix))
+        refs = [str(f).strip() for f in list(story.get("selected_flow_refs") or []) if str(f).strip()]
+        if not refs:
+            missing_flow_ref_count += 1
+        cap = str(story.get("capability_name") or "").strip()
+        for flow in refs:
+            meta = flow_matrix.get(flow.lower())
+            if meta and cap and str(meta.get("capability_name") or "").strip() and cap.lower() != str(meta.get("capability_name")).strip().lower():
+                wrong_capability_ref_count += 1
+        blob = " ".join(
+            [
+                str(story.get("title") or ""),
+                str(story.get("story") or ""),
+                str(story.get("objective") or ""),
+            ]
+        ).lower()
+        if any(p in blob for p in generic_patterns):
+            generic_story_count += 1
+
+    for flow_key, meta in sorted(flow_matrix.items()):
+        refs = []
+        standalone = False
+        for story in story_list:
+            story_refs = [str(x).strip().lower() for x in list(story.get("selected_flow_refs") or []) if str(x).strip()]
+            if flow_key in story_refs:
+                refs.append(story)
+                if len(story_refs) == 1:
+                    preferred = _preferred_personas_for_flow(str(meta.get("flow") or ""), allowed_roles)
+                    persona = str(story.get("persona") or "").strip()
+                    if (not preferred) or (persona in preferred):
+                        standalone = True
+        coverage_type = "missing"
+        if standalone:
+            coverage_type = "standalone_story"
+        elif refs:
+            coverage_type = "merged_reference"
+        coverage_rows.append({"flow": str(meta.get("flow") or flow_key), "coverage_type": coverage_type})
+
+    total_flows = len(coverage_rows)
+    standalone_count = sum(1 for row in coverage_rows if row.get("coverage_type") == "standalone_story")
+    standalone_ratio = round((float(standalone_count) / float(total_flows)) if total_flows else 1.0, 4)
+    detailed_full = str(depth or "").lower() == "detailed" or str(output_pack or "").lower() in {"full", "spec"}
+    standalone_threshold = 0.70 if detailed_full else 0.50
+    status = "pass"
+    if (
+        actor_conflict_count > 0
+        or len(persona_flow_issues) > 0
+        or wrong_capability_ref_count > 0
+        or (detailed_full and standalone_ratio < standalone_threshold)
+    ):
+        status = "fail"
+    return {
+        "status": status,
+        "actor_conflict_count": actor_conflict_count,
+        "persona_flow_mismatch_count": len(persona_flow_issues),
+        "wrong_capability_ref_count": wrong_capability_ref_count,
+        "missing_flow_ref_count": missing_flow_ref_count,
+        "standalone_flow_coverage_ratio": standalone_ratio,
+        "generic_story_count": generic_story_count,
+        "standalone_flow_coverage_threshold": standalone_threshold,
+        "coverage_by_flow": coverage_rows[:200],
+        "persona_flow_mismatch_examples": persona_flow_issues[:50],
+    }
+
+
+def _build_rag_query_from_state(state: RunState) -> str:
+    brief = dict(state.brief or {})
+    lines: list[str] = []
+    lines.append(str(brief.get("title") or "").strip())
+    lines.append(str(brief.get("scope") or "").strip())
+    lines.append(" ".join(str(x).strip() for x in list(brief.get("constraints") or []) if str(x).strip()))
+    lines.append(" ".join(str(x).strip() for x in list(state.rich_roles or []) if str(x).strip()))
+    lines.append(" ".join(str(x).strip() for x in list(brief.get("success_metrics") or []) if str(x).strip()))
+    for cap in list(state.rich_capabilities or []):
+        lines.append(str(cap.get("name") or cap.get("label") or cap.get("module_id") or "").strip())
+        lines.append(" ".join(str(x).strip() for x in list(cap.get("selected_flows") or []) if str(x).strip()))
+        lines.append(" ".join(str(x).strip() for x in list(cap.get("custom_flows") or []) if str(x).strip()))
+        lines.append(" ".join(str(x).strip() for x in list(cap.get("integrations") or []) if str(x).strip()))
+        lines.append(str(cap.get("edge_cases") or "").strip())
+    query = " ".join([x for x in lines if x]).strip()
+    return query or "requirements"
+
+
+def _story_for_missing_persona(
+    *,
+    persona: str,
+    capabilities: list[dict[str, Any]],
+    allowed_roles: list[str],
+    domain: str,
+) -> dict[str, Any]:
+    from maf.agents._schema_guard import stable_story_id
+
+    _ = allowed_roles
+    persona_l = str(persona or "").strip().lower()
+    preferred_keywords = {
+        "radiologist": ["image", "radiology", "dicom", "pacs"],
+        "welfare officer": ["zakat", "insurance", "welfare", "bill", "clearance"],
+        "surgical lead": ["surgical", "code red", "pre-op", "ot"],
+        "surgical coordinator": ["ot", "scheduling", "pre-op", "ward transfer"],
+        "auditor": ["audit", "compliance", "log"],
+        "data protection officer": ["pii", "rbac", "mfa", "access", "privacy"],
+        "pharmacist": ["prescription", "narcotics", "dispensing", "stock"],
+        "lab technician": ["lab", "sample", "result"],
+        "receptionist": ["registration", "appointment", "reminder"],
+        "nurse": ["vitals", "handoff", "ward", "monitoring"],
+        "doctor": ["clinical", "diagnosis", "handoff", "telemedicine"],
+        "hospital admin": ["rbac", "billing", "reporting", "administration"],
+        "patient": ["appointment", "telemedicine", "discharge", "registration"],
+    }
+    keywords = preferred_keywords.get(persona_l, [])
+    selected_cap: dict[str, Any] | None = None
+    selected_flow: str | None = None
+
+    for cap in list(capabilities or []):
+        flows = list(cap.get("selected_flows") or []) + list(cap.get("custom_flows") or [])
+        cap_text = " ".join(
+            [
+                str(cap.get("name") or cap.get("label") or cap.get("module_id") or ""),
+                " ".join(map(str, flows)),
+                str(cap.get("edge_cases") or ""),
+            ]
+        ).lower()
+        if any(k in cap_text for k in keywords):
+            selected_cap = cap
+            selected_flow = str(flows[0]).strip() if flows else None
+            for flow in flows:
+                flow_text = str(flow).strip()
+                if any(k in flow_text.lower() for k in keywords):
+                    selected_flow = flow_text
+                    break
+            break
+
+    if not selected_cap and capabilities:
+        selected_cap = capabilities[0]
+        flows = list(selected_cap.get("selected_flows") or []) + list(selected_cap.get("custom_flows") or [])
+        selected_flow = str(flows[0]).strip() if flows else "core workflow"
+
+    cap_name = str(
+        (selected_cap or {}).get("name")
+        or (selected_cap or {}).get("label")
+        or (selected_cap or {}).get("module_id")
+        or "Core Capability"
+    )
+    flow_name = str(selected_flow or cap_name).strip()
+    journey = _journey_for_persona_flow(persona, flow_name)
+    payload_no_id: dict[str, Any] = {
+        "journey": journey,
+        "persona": persona,
+        "title": f"{persona} {flow_name.title()}",
+        "story": (
+            f"As a {persona}, I want to complete {flow_name}, "
+            "so that my responsibility is represented with traceable accountability."
+        ),
+        "objective": f"Ensure {persona} has explicit coverage for {flow_name}.",
+        "flow": [
+            f"{persona} opens the relevant {cap_name} work queue.",
+            f"{persona} reviews the required record, validation status, and audit context.",
+            f"{persona} completes the action and the system records timestamped traceability.",
+        ],
+        "ac": [
+            (
+                f"Given {persona} has permission, when {flow_name} is opened, "
+                "then only authorized records are visible."
+            ),
+            (
+                "Given the action is submitted, when validation passes, "
+                "then the system saves actor ID, timestamp, and correlation ID."
+            ),
+            (
+                "Given required data is missing, when submission is attempted, "
+                "then the system blocks completion and shows validation errors."
+            ),
+        ],
+        "tags": ["persona_coverage", str(domain or "").strip().lower() or "generic"],
+        "links": {},
+        "linked_nfr_ids": [],
+        "entities": list((selected_cap or {}).get("entities") or ["AuditLog"]),
+        "selected_flow_refs": [flow_name],
+        "capability_name": cap_name,
+        "trace_hints": {
+            "screen_hints": [f"{cap_name} Workbench"],
+            "api_hints": [f"/{journey.replace('_', '-')}/{{id}}"],
+            "entity_hints": list((selected_cap or {}).get("entities") or ["AuditLog"]),
+            "nfr_hint_ids": [],
+        },
+    }
+    payload_no_id["id"] = stable_story_id(payload_no_id)
+    return payload_no_id
+
+
 def _repair_story_personas_to_allowed(
     stories: list[dict[str, Any]],
     *,
@@ -2601,6 +3186,14 @@ async def run_with_maf(
                 _rb_patch["rich_brief_schema_version"] = rich_brief.get("schema_version", "v2")
                 if _rb_patch:
                     state = state.model_copy(update=_rb_patch)
+                    _selected_roles = _selected_roles_from_state(state)
+                    if _selected_roles:
+                        state = state.model_copy(
+                            update={
+                                "allowed_roles": _selected_roles,
+                                "rich_roles": _selected_roles,
+                            }
+                        )
 
             # Apply canonical role governance state from router.
             if role_state:
@@ -2674,6 +3267,10 @@ async def run_with_maf(
             )
 
 
+
+        _selected_roles = _selected_roles_from_state(state)
+        if _selected_roles:
+            state = state.model_copy(update={"allowed_roles": _selected_roles, "rich_roles": _selected_roles})
 
         # ── Stamp provenance hashes onto state.pins at run start ─────────────
 
@@ -3051,7 +3648,7 @@ async def run_with_maf(
 
                     domain_id = _domain_id_from_domain_pack(state.domain_pack)
 
-                    query = str((state.brief or {}).get("scope") or "requirements").strip()
+                    query = _build_rag_query_from_state(state)
 
                     k = int(getattr(settings, "MAF_RAG_K", 8))
 
@@ -3399,6 +3996,21 @@ async def run_with_maf(
                         },
                     )
 
+                    _selected_roles = _selected_roles_from_state(state)
+                    if _selected_roles and isinstance(context_pack, dict):
+                        context_pack, _system_persona_report = _sanitize_context_personas_to_selected_roles(
+                            context_pack,
+                            _selected_roles,
+                        )
+                        state = state.model_copy(
+                            update={
+                                "governance_summary": {
+                                    **dict(state.governance_summary or {}),
+                                    "system_persona_sanitize_report": _system_persona_report,
+                                }
+                            }
+                        )
+
                     state = state.model_copy(update={"context_pack": context_pack})
 
                     _thread_log(
@@ -3626,6 +4238,13 @@ async def run_with_maf(
                     _ba_quality_breakdown: dict[str, dict[str, float]] = {"native": {}, "af": {}}
                     _ba_af_quality_errors: list[str] = []
                     _ba_story_quality_samples: list[dict[str, Any]] = []
+                    _selected_roles_for_accuracy = _selected_roles_from_state(state)
+                    _capability_matrix_source = list(state.rich_capabilities or [])
+                    if not _capability_matrix_source:
+                        _capability_matrix_source = list((_ba_brief.get("capabilities") or []))
+                    _flow_matrix = _build_prompt_flow_matrix(_capability_matrix_source)
+                    _native_story_accuracy_report: dict[str, Any] = {}
+                    _af_story_accuracy_report: dict[str, Any] = {}
                     _ba_native_preview = _ba_preview(native_stories)
                     _agent_grounding_summary = _af_agent_status.get("grounding_summary") if isinstance(_af_agent_status, dict) else None
                     _agent_trace_summary = _af_agent_status.get("trace_summary") if isinstance(_af_agent_status, dict) else None
@@ -3967,6 +4586,20 @@ async def run_with_maf(
                             af_agent_status=_af_agent_status if isinstance(_af_agent_status, dict) else None,
                             stories=stories,
                         )
+                        _native_story_accuracy_report = _build_story_accuracy_report(
+                            stories=_native_cmp_stories,
+                            allowed_roles=_selected_roles_for_accuracy,
+                            flow_matrix=_flow_matrix,
+                            depth=state.depth,
+                            output_pack=state.output_pack,
+                        )
+                        _af_story_accuracy_report = _build_story_accuracy_report(
+                            stories=stories,
+                            allowed_roles=_selected_roles_for_accuracy,
+                            flow_matrix=_flow_matrix,
+                            depth=state.depth,
+                            output_pack=state.output_pack,
+                        )
                         _hard_gate_errors, _hard_gate_metrics = _ba_runner_hard_gate_errors(
                             diagnostic_errors=_ba_af_quality_errors,
                             malformed_dropped_count=_malformed_story_dropped_count,
@@ -3974,11 +4607,17 @@ async def run_with_maf(
                             critical_missing_flows=_critical_missing_flows,
                             nfr_leak_count=_nfr_leak_count,
                         )
+                        _standalone_ratio = float(_af_story_accuracy_report.get("standalone_flow_coverage_ratio") or 0.0)
+                        _standalone_threshold = float(_af_story_accuracy_report.get("standalone_flow_coverage_threshold") or 0.0)
+                        if _standalone_ratio + 1e-9 < _standalone_threshold:
+                            _hard_gate_errors = sorted(set(list(_hard_gate_errors or []) + ["standalone_flow_coverage_below_threshold"]))
                         _ba_selected_winner = _ba_select_winner_with_tolerance(
                             native_score=_native_quality_score,
                             af_score=_af_quality_score,
                             threshold=_ba_quality_threshold,
                             hard_gate_errors=_hard_gate_errors,
+                            native_report=_native_story_accuracy_report,
+                            af_report=_af_story_accuracy_report,
                         )
                         _ba_quality_compare = {
                             "native_score": _native_quality_score,
@@ -4009,6 +4648,8 @@ async def run_with_maf(
                                 "errors": list(_ba_af_quality_errors),
                                 "hard_gate_errors": list(_hard_gate_errors),
                                 "hard_gate_metrics": dict(_hard_gate_metrics),
+                                "native_story_accuracy_report": _native_story_accuracy_report,
+                                "af_story_accuracy_report": _af_story_accuracy_report,
                             },
                             node_id=BUSINESS_ANALYZE,
                         )
@@ -4209,6 +4850,67 @@ async def run_with_maf(
                         if _k not in _nfr_merge_final:
                             _nfr_merge_final[_k] = _n
                     derived_nfrs = [_nfr_merge_final[k] for k in sorted(_nfr_merge_final.keys())]
+                    _selected_roles = _selected_roles_from_state(state)
+                    _unexpected_persona_rewrite_report: dict[str, Any] = {"rewritten_count": 0, "changes": []}
+                    _ba_persona_coverage = _persona_coverage_report(stories, _selected_roles)
+                    _actor_consistency_repairs = 0
+                    _missing_flow_story_injected_count = 0
+                    _flow_matrix_final = _build_prompt_flow_matrix(_capability_matrix_source)
+                    if _selected_roles:
+                        stories, _unexpected_persona_rewrite_report = _rewrite_unexpected_personas(
+                            stories,
+                            _selected_roles,
+                        )
+                        if _flow_matrix_final:
+                            for _flow_key, _flow_meta in sorted(_flow_matrix_final.items()):
+                                _flow = str(_flow_meta.get("flow") or _flow_key).strip()
+                                _hit_idx = _find_story_for_flow(stories, _flow, _selected_roles)
+                                _already_ref = any(
+                                    _flow_key in [str(x).strip().lower() for x in list((s or {}).get("selected_flow_refs") or [])]
+                                    for s in list(stories or [])
+                                )
+                                if _already_ref:
+                                    continue
+                                if _hit_idx is None:
+                                    stories.append(
+                                        _story_for_flow(
+                                            flow=_flow,
+                                            flow_meta=_flow_meta,
+                                            allowed_roles=_selected_roles,
+                                            domain=str((_ba_cp or {}).get("domain") or state.domain_id or "generic"),
+                                        )
+                                    )
+                                    _missing_flow_story_injected_count += 1
+                        _ba_persona_coverage = _persona_coverage_report(stories, _selected_roles)
+                        if _ba_persona_coverage.get("missing_personas"):
+                            _inject_capabilities = list(state.rich_capabilities or [])
+                            if not _inject_capabilities:
+                                _inject_capabilities = list(((state.brief or {}).get("capabilities")) or [])
+                            _inject_domain = str((_ba_cp or {}).get("domain") or state.domain_id or "generic")
+                            for _persona in list(_ba_persona_coverage.get("missing_personas") or []):
+                                stories.append(
+                                    _story_for_missing_persona(
+                                        persona=str(_persona),
+                                        capabilities=_inject_capabilities,
+                                        allowed_roles=_selected_roles,
+                                        domain=_inject_domain,
+                                    )
+                                )
+                            _ba_persona_coverage = _persona_coverage_report(stories, _selected_roles)
+                        _fixed_stories: list[dict[str, Any]] = []
+                        for _story in list(stories or []):
+                            _fixed, _repairs = _force_actor_consistency(_story, _selected_roles)
+                            _actor_consistency_repairs += int(_repairs or 0)
+                            _fixed_stories.append(_fixed)
+                        stories = _fixed_stories
+
+                    _ba_story_accuracy_report = _build_story_accuracy_report(
+                        stories=stories,
+                        allowed_roles=_selected_roles,
+                        flow_matrix=_flow_matrix_final,
+                        depth=state.depth,
+                        output_pack=state.output_pack,
+                    )
 
                     from maf.agents._schema_guard import sha256_of_obj
                     _af_raw_output_summary = {
@@ -4474,6 +5176,16 @@ async def run_with_maf(
                         "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                         "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                         "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                        "ba_persona_coverage_report": _ba_persona_coverage,
+                        "ba_selected_persona_coverage_report": _ba_persona_coverage,
+                        "ba_story_accuracy_report": _ba_story_accuracy_report,
+                        "governance_summary": {
+                            **dict(state.governance_summary or {}),
+                            "ba_unexpected_persona_rewrite_report": _unexpected_persona_rewrite_report,
+                            "ba_actor_consistency_repairs": int(_actor_consistency_repairs or 0),
+                            "ba_missing_flow_story_injected_count": int(_missing_flow_story_injected_count or 0),
+                            "ba_flow_matrix_size": int(len(_flow_matrix_final)),
+                        },
                         "selected_story_count": len(stories or []),
                         "selected_derived_nfrs_count": len(derived_nfrs or []),
                     })
@@ -4526,6 +5238,12 @@ async def run_with_maf(
                             "ba_af_duplicate_summary": _ba_af_duplicate_summary,
                             "ba_af_flow_stability_summary": _ba_af_flow_stability_summary,
                             "ba_af_semantic_repair_summary": _ba_af_semantic_repair_summary,
+                            "ba_persona_coverage_report": _ba_persona_coverage,
+                            "ba_unexpected_persona_rewrite_report": _unexpected_persona_rewrite_report,
+                            "ba_story_accuracy_report": _ba_story_accuracy_report,
+                            "ba_actor_consistency_repairs": int(_actor_consistency_repairs or 0),
+                            "ba_missing_flow_story_injected_count": int(_missing_flow_story_injected_count or 0),
+                            "ba_flow_matrix_size": int(len(_flow_matrix_final)),
 
                             "coverage_collapse_fallback": _ba_collapsed,
 

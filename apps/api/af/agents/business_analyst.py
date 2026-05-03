@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 import json
@@ -132,6 +132,16 @@ class BusinessAnalystAFAgent(BaseAFAgent):
         _personas: list[str] = list(_cp.get("key_personas") or [])
         if rich_roles:
             _personas = sorted(set(_personas + rich_roles))
+        _persona_count = len(_personas)
+        _target_meta["target_min"] = max(int(_target_meta.get("target_min") or 0), _persona_count)
+        _target_meta["target_recommended"] = max(
+            int(_target_meta.get("target_recommended") or 0),
+            _persona_count,
+        )
+        _target_meta["target_final_generation_limit"] = max(
+            int(_target_meta.get("target_final_generation_limit") or 0),
+            _persona_count,
+        )
 
         # V2: build capability context block â€” structured as explicit coverage requirements
         _cap_block = ""
@@ -153,6 +163,18 @@ class BusinessAnalystAFAgent(BaseAFAgent):
             _cap_block = "\n" + "\n".join(lines)
 
         _objective_block = f"\nPrimary Objective: {primary_objective}" if primary_objective else ""
+        _canon_domain = canonical_ba_domain((context_pack or {}).get("domain") or brief.get("domain_hint"))
+        _hospital_specialist_contract = ""
+        if _canon_domain == "hospital":
+            _hospital_specialist_contract = (
+                "  - If a specialized persona is allowed, map it to the most relevant selected flow:\n"
+                "    Radiologist -> imaging/radiology flows.\n"
+                "    Welfare Officer -> insurance, Zakat, welfare, bill clearance flows.\n"
+                "    Surgical Lead -> surgical approval, Code Red, clinical handoff flows.\n"
+                "    Surgical Coordinator -> OT scheduling, pre-op checklist, ward transfer flows.\n"
+                "    Auditor -> audit log review and compliance evidence flows.\n"
+                "    Data Protection Officer -> PII, RBAC, MFA, access anomaly flows.\n"
+            )
 
         return [
             {
@@ -170,6 +192,14 @@ class BusinessAnalystAFAgent(BaseAFAgent):
                     "  - NEVER anchor to domain_pack.journey alone ('labs' etc.).\n"
                     "  - Every story must have non-empty 'journey' and 'persona' fields.\n"
                     "  - When roles are provided, use them as the primary persona source.\n"
+                    "PERSONA COVERAGE CONTRACT:\n"
+                    "  - The allowed personas list is authoritative.\n"
+                    "  - Use ONLY personas from the allowed personas list.\n"
+                    "  - Do not invent aliases such as Staff, Clerk, User, Officer, or Admin.\n"
+                    "  - Do not use domain default personas unless they appear exactly in the allowed personas list.\n"
+                    "  - In detailed/full output, every allowed persona must appear in at least one story "
+                    "when story budget is equal to or greater than persona count.\n"
+                    f"{_hospital_specialist_contract}"
                     "  - When capabilities are provided, ensure each major capability has coverage.\n"
                     "ANTI-GENERIC RULES (Sprint 5F):\n"
                     "  - Every story title must use a concrete operational verb "
@@ -195,7 +225,10 @@ class BusinessAnalystAFAgent(BaseAFAgent):
                     f"Canonical journey IDs ({len(_core_journeys)}): {_core_journeys}\n"
                     "Canonical journey catalog (journey must be one of these ids):\n"
                     f"{_journey_catalog_block}\n"
-                    f"Allowed personas ({len(_personas)}): {_personas}\n"
+                    f"Allowed personas EXACTLY ({len(_personas)}): {_personas}\n"
+                    "Persona coverage required: yes\n"
+                    "Every allowed persona must appear in at least one story if story budget allows.\n"
+                    "Missing persona coverage is unacceptable in detailed/full mode.\n"
                     f"Coverage target (recommended): {_target_meta['target_recommended']}\n"
                     f"Coverage target (minimum): {_target_meta['target_min']}\n"
                     f"Soft cap (brief max_stories): {_target_meta['target_soft_cap']}\n"
@@ -1481,7 +1514,17 @@ def _preferred_persona_for_flow(
     text = " ".join(str(x or "") for x in list(flow_refs or [])).lower()
     rules: list[tuple[list[str], list[str]]] = [
         (["doctor schedule setup"], ["Doctor", "Hospital Admin", "Receptionist"]),
-        (["invoice generation", "payment receipt", "insurance claim", "outstanding dues"], ["Billing Officer"]),
+        (
+            [
+                "invoice generation",
+                "payment receipt",
+                "insurance claim",
+                "outstanding dues",
+                "bill clearance",
+                "zakat",
+            ],
+            ["Welfare Officer", "Hospital Admin"],
+        ),
         (["lab test ordering"], ["Doctor"]),
         (["sample collection", "result entry", "critical result"], ["Lab Technician"]),
         (["emergency intake"], ["Receptionist", "Nurse"]),
@@ -1489,6 +1532,19 @@ def _preferred_persona_for_flow(
         (["prescription generation"], ["Doctor"]),
         (["renew"], ["Doctor"]),
         (["dispensing", "substitution", "verify prescription"], ["Pharmacist"]),
+        (["image", "radiology", "dicom", "pacs"], ["Radiologist", "Doctor"]),
+        (
+            ["audit", "rbac", "mfa", "privacy", "pii", "access anomaly"],
+            ["Auditor", "Data Protection Officer", "Hospital Admin"],
+        ),
+        (
+            ["ot", "operation theatre", "pre-op", "surgical", "ward transfer"],
+            ["Surgical Coordinator", "Surgical Lead", "Nurse"],
+        ),
+        (
+            ["zakat", "sehat", "insurance", "welfare", "claim"],
+            ["Welfare Officer", "Hospital Admin"],
+        ),
         (["role-based access", "department and user administration", "department/user administration", "audit logging", "dashboard", "reporting"], ["Hospital Admin"]),
         (["portal", "view", "download", "reminder", "notification"], ["Patient"]),
     ]
