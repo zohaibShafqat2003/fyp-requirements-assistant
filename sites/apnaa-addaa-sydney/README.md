@@ -2,6 +2,13 @@
 
 Static, dependency-free website concept for **Apnaa Addaa Sydney**, a pure vegetarian Indian & Gujarati street food spot in Pendle Hill, NSW.
 
+## Live preview
+
+Deployed via GitHub Pages (see `.github/workflows/deploy-apnaa-addaa-pages.yml`):
+**https://zohaibshafqat2003.github.io/AIMARES-AI-Assisted-Multi-Agent-Requirements-Engineering-System/**
+
+If that link 404s, GitHub Pages likely still needs its one-time source toggle — see the repo's Settings → Pages, set "Build and deployment → Source" to **GitHub Actions**, then re-run the workflow.
+
 ## Preview locally
 
 No build step required. From this folder:
